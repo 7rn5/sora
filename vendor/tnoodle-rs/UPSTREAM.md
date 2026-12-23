@@ -17,6 +17,8 @@ The vendored source includes the official 1.3.1 changes relevant to this port:
 
 This project keeps the generator implementation in Rust and exposes it to browser code through wasm-bindgen. Do not add a parallel JavaScript scramble algorithm.
 
+The root `tests/tnoodle_differential.rs` test and `tests/fixtures/puzzles.json` are adapted from the upstream Java differential suite. They cover all 17 registry puzzles, seeded scrambles, SVG drawings, move behavior, and solver results. The four FTO SVG fixture outputs were updated to the official 1.3.1 one-pixel stroke width.
+
 ## Important compatibility note
 
 The upstream Rust port documents a few implementation-level differences from the Java implementation (for example, nondeterministic identity-hash ordering and OS-entropy-backed solver randomness). The 3x3 generator is configured here with TNoodle's 200 ms minimum search time. These details should remain covered by differential tests when the source is updated; do not describe all scramble outputs as byte-for-byte identical without a matching official fixture test.
