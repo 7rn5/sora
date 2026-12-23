@@ -87,6 +87,18 @@ mod tests {
     }
 
     #[test]
+    fn previous_version_one_backup_defaults_to_three_by_three() {
+        let json = r#"{
+            "version": 1,
+            "solves": [],
+            "sessions": [{"id":"default","name":"メイン","created_at_ms":0}],
+            "active_session_id": "default"
+        }"#;
+        let backup: BackupDocument = serde_json::from_str(json).expect("old v1 backup should deserialize");
+        assert_eq!(backup.active_puzzle_key, "333");
+    }
+
+    #[test]
     fn versioned_backup_keeps_session_metadata() {
         let backup = BackupDocument {
             version: 1,
