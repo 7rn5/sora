@@ -57,5 +57,6 @@ trunk build --release
 - Manual time entry and CSV export
 - Responsive white-and-black interface with customizable color tokens
 - Browser-facing Rust/WASM scramble API (`window.sora.generateScrambles`, 1–50 results)
+- Rust-generated puzzle SVGs (`window.sora.drawScrambleSvg`)
 
 The application keeps timing, scramble generation, statistics, data migration, and session management in Rust. Browser integrations call the Rust/WASM API; an internet-facing HTTP service is a separate deployment concern.
