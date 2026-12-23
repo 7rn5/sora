@@ -47,7 +47,7 @@ impl Default for Preferences {
             button_color: "#111111".to_string(),
             button_text_color: "#ffffff".to_string(),
             selection_color: "#e8e8e8".to_string(),
-            success_color: "#2f7d55".to_string(),
+            success_color: "#111111".to_string(),
             warning_color: "#9a6700".to_string(),
             danger_color: "#c23a3a".to_string(),
             inspection_enabled: false,
