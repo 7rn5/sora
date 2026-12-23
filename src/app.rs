@@ -259,6 +259,7 @@ pub fn App() -> impl IntoView {
     let (editing_solve_id, set_editing_solve_id) = signal(None::<u64>);
     let (solve_search, set_solve_search) = signal(String::new());
     let (solve_sort, set_solve_sort) = signal("newest".to_string());
+    let (distribution_bucket_ms, set_distribution_bucket_ms) = signal(5_000_u64);
     let (scramble_diagram_visible, set_scramble_diagram_visible) = signal(preferences.get_untracked().show_scramble_diagram);
     let (target_single_input, set_target_single_input) = signal(initial_single_goal);
     let (target_ao5_input, set_target_ao5_input) = signal(initial_ao5_goal);
@@ -1166,7 +1167,7 @@ pub fn App() -> impl IntoView {
             .map(timer::format_time_ms)
             .unwrap_or_else(|| "—".to_string())
     };
-    let distribution = move || stats::time_distribution(&selected_solves(), 5_000);
+    let distribution = move || stats::time_distribution(&selected_solves(), distribution_bucket_ms.get());
 
     let mean_display = move || {
         stat()
@@ -1709,7 +1710,27 @@ pub fn App() -> impl IntoView {
                                     </div>
                                 </div>
                                 <div class="panel distribution-panel">
-                                    <div class="side-heading"><span>"タイム分布"</span><span class="muted-count">"5秒ごと / DNF除外"</span></div>
+                                    <div class="distribution-heading">
+                                        <div class="side-heading"><span>"タイム分布"</span><span class="muted-count">"DNF除外"</span></div>
+                                        <label class="distribution-size-control">
+                                            <span>"幅"</span>
+                                            <select
+                                                class="select-input"
+                                                aria-label="タイム分布の幅"
+                                                prop:value=move || distribution_bucket_ms.get().to_string()
+                                                on:change=move |event| {
+                                                    let value = event_target_value(&event).parse::<u64>().unwrap_or(5_000);
+                                                    if matches!(value, 2_000 | 5_000 | 10_000) {
+                                                        set_distribution_bucket_ms.set(value);
+                                                    }
+                                                }
+                                            >
+                                                <option value="2000">"2秒"</option>
+                                                <option value="5000">"5秒"</option>
+                                                <option value="10000">"10秒"</option>
+                                            </select>
+                                        </label>
+                                    </div>
                                     {move || {
                                         let buckets = distribution();
                                         if buckets.is_empty() {
