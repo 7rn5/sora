@@ -1534,6 +1534,7 @@ pub fn App() -> impl IntoView {
                                     <div class="times-header"><span>"番号"</span><span>"タイム"</span><span>"スクランブル"</span><span>"操作"</span></div>
                                     {move || {
                                         let entries = filtered_solves();
+                                        let personal_best_ms = selected_solves().iter().filter_map(Solve::effective_time_ms).min();
                                         if entries.is_empty() {
                                             view! { <div class="empty-state"><strong>"まだ記録がありません"</strong><span>"タイマーで計測すると、ここに結果が追加されます。"</span></div> }.into_any()
                                         } else {
@@ -1544,10 +1545,18 @@ pub fn App() -> impl IntoView {
                                                 let penalty = solve.penalty;
                                                 let scramble_text = solve.scramble.clone();
                                                 let time_text = solve_label(solve);
+                                                let is_personal_best = solve.effective_time_ms().is_some_and(|time| Some(time) == personal_best_ms);
                                                 view! {
                                                     <div class="times-row">
                                                         <span class="row-number">{format!("{:03}", solve_number)}</span>
-                                                        <strong class="row-time">{time_text}</strong>
+                                                        <div class="row-time-cell">
+                                                            <strong class="row-time">{time_text}</strong>
+                                                            {if is_personal_best {
+                                                                view! { <span class="pb-tag">"PB"</span> }.into_any()
+                                                            } else {
+                                                                view! {}.into_any()
+                                                            }}
+                                                        </div>
                                                         <div class="row-scramble-cell">
                                                             <span class="row-scramble" title=scramble_text.clone()>{scramble_text}</span>
                                                             <input
