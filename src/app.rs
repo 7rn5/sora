@@ -607,6 +607,11 @@ pub fn App() -> impl IntoView {
         let Some(file) = input.files().and_then(|files| files.get(0)) else {
             return;
         };
+        if file.size() > 2.0 * 1024.0 * 1024.0 {
+            set_status_message.set("背景画像は2MB以下のファイルを選択してください".to_string());
+            input.set_value("");
+            return;
+        }
         let Ok(reader) = FileReader::new() else {
             set_status_message.set("画像ファイルを読み込めません".to_string());
             return;
@@ -1356,7 +1361,7 @@ pub fn App() -> impl IntoView {
                                 <section class="panel settings-card">
                                     <div class="settings-card-heading"><div class="settings-symbol">"▧"</div><div><h2>"タイマー背景画像"</h2><p>"選択した画像はこのブラウザー内に保存され、タイマー画面の背景に表示されます。"</p></div></div>
                                     <div class="setting-row">
-                                        <div><strong>"画像ファイル"</strong><small>"端末内の画像を選択します。大きな画像は保存容量を多く使用します。"</small></div>
+                                        <div><strong>"画像ファイル"</strong><small>"端末内の2MB以下の画像を選択します。"</small></div>
                                         <input class="file-input" type="file" accept="image/*" on:change=handle_image_upload />
                                     </div>
                                     <div class="setting-row">
