@@ -78,6 +78,7 @@ mod tests {
         assert_eq!(preferences.active_puzzle_key, "333");
         assert_eq!(preferences.sessions.len(), 1);
         assert_eq!(preferences.sessions[0].name, "メイン");
+        assert!(preferences.saved_scrambles.is_empty());
         assert_eq!(preferences.timer_color, "#111111");
         assert_eq!(preferences.target_single_ms, None);
         assert_eq!(preferences.target_ao5_ms, None);
