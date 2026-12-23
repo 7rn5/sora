@@ -138,6 +138,7 @@ pub trait PuzzleState: Clone + Eq + Hash + Debug + Send + Sync {
         true
     }
 
+    /// Finds a solution within `n` moves using the default breadth-first search.
     fn solve_in(&self, n: i32) -> Option<String> {
         solve_in_bfs(self, n)
     }
