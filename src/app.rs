@@ -1431,6 +1431,7 @@ pub fn App() -> impl IntoView {
                                         } else {
                                             entries.iter().rev().enumerate().map(|(index, solve)| {
                                                 let solve_id = solve.id;
+                                                let solve_time_ms = solve.time_ms;
                                                 let penalty = solve.penalty;
                                                 let scramble_text = solve.scramble.clone();
                                                 let time_text = solve_label(solve);
@@ -1451,7 +1452,7 @@ pub fn App() -> impl IntoView {
                                                             />
                                                         </div>
                                                         <div class="row-actions">
-                                                            <button class="row-edit" title="タイムを編集" aria-label="タイムを編集" on:click=move |_| start_edit_solve(solve_id, solve.time_ms)>"✎"</button>
+                                                            <button class="row-edit" title="タイムを編集" aria-label="タイムを編集" on:click=move |_| start_edit_solve(solve_id, solve_time_ms)>"✎"</button>
                                                             <button class:chosen=penalty == Penalty::None title="OK" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::None)>"OK"</button>
                                                             <button class:chosen=penalty == Penalty::PlusTwo title="+2" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::PlusTwo)>"+2"</button>
                                                             <button class:chosen=penalty == Penalty::Dnf title="DNF" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::Dnf)>"DNF"</button>
