@@ -16,8 +16,12 @@ pub fn format_time_ms(milliseconds: u64) -> String {
     let hundredths = centiseconds % 100;
     let minutes = seconds / 60;
     let seconds_remainder = seconds % 60;
+    let hours = minutes / 60;
+    let minutes_remainder = minutes % 60;
 
-    if minutes > 0 {
+    if hours > 0 {
+        format!("{hours}:{minutes_remainder:02}:{seconds_remainder:02}.{hundredths:02}")
+    } else if minutes > 0 {
         format!("{minutes}:{seconds_remainder:02}.{hundredths:02}")
     } else {
         format!("{seconds_remainder}.{hundredths:02}")
@@ -126,6 +130,7 @@ mod tests {
         assert_eq!(format_time_ms(59_990), "59.99");
         assert_eq!(format_time_ms(60_010), "1:00.01");
         assert_eq!(format_time_ms(125_670), "2:05.67");
+        assert_eq!(format_time_ms(3_723_456), "1:02:03.45");
     }
 
     #[test]
