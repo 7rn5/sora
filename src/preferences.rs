@@ -54,3 +54,19 @@ impl Default for Preferences {
         }
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_preferences_receive_default_session_and_palette() {
+        let json = r##"{"background_color":"#ffffff"}"##;
+        let preferences: Preferences = serde_json::from_str(json).expect("legacy preferences should deserialize");
+        assert_eq!(preferences.active_session_id, "default");
+        assert_eq!(preferences.sessions.len(), 1);
+        assert_eq!(preferences.sessions[0].name, "メイン");
+        assert_eq!(preferences.timer_color, "#111111");
+    }
+}
