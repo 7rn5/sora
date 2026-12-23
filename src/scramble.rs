@@ -115,6 +115,17 @@ pub fn generate_seeded_many(
 }
 
 
+pub fn validate_scramble(choice: PuzzleChoice, scramble: &str) -> Result<(), String> {
+    let normalized = scramble.trim();
+    if normalized.is_empty() {
+        return Err("スクランブルを入力してください。".to_string());
+    }
+    if normalized.chars().count() > 4_096 {
+        return Err("スクランブルは4,096文字以内で入力してください。".to_string());
+    }
+    draw_svg(choice, normalized).map(|_| ())
+}
+
 pub fn draw_svg(choice: PuzzleChoice, scramble: &str) -> Result<String, String> {
     let drawing = match choice.key {
         "333" | "333oh" => CubePuzzle::three_by_three().draw_scramble(Some(scramble), None),
@@ -181,6 +192,15 @@ mod tests {
         let svg = draw_svg(choice, "R U R'").expect("scramble drawing should succeed");
         assert!(svg.starts_with("<svg"));
         assert!(svg.contains("</svg>"));
+    }
+
+    #[test]
+    fn validates_and_rejects_custom_three_by_three_scrambles() {
+        let choice = PUZZLES.iter().find(|puzzle| puzzle.key == "333").copied().unwrap();
+        assert!(validate_scramble(choice, "R U R'").is_ok());
+        assert!(validate_scramble(choice, "").is_err());
+        assert!(validate_scramble(choice, "R X R").is_err());
+        assert!(validate_scramble(choice, "R ".repeat(2_050).as_str()).is_err());
     }
 
     #[test]
