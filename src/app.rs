@@ -237,6 +237,8 @@ pub fn App() -> impl IntoView {
     let (new_session_name, set_new_session_name) = signal(String::new());
     let (rename_session_name, set_rename_session_name) = signal(String::new());
     let (manual_time, set_manual_time) = signal(String::new());
+    let (solve_search, set_solve_search) = signal(String::new());
+    let (solve_sort, set_solve_sort) = signal("newest".to_string());
     let (target_single_input, set_target_single_input) = signal(initial_single_goal);
     let (target_ao5_input, set_target_ao5_input) = signal(initial_ao5_goal);
 
@@ -871,6 +873,25 @@ pub fn App() -> impl IntoView {
         let session_id = preferences.get().active_session_id;
         solves.get().into_iter().filter(|solve| solve.puzzle_key == puzzle_key && solve.session_id == session_id).collect::<Vec<_>>()
     };
+    let filtered_solves = move || {
+        let query = solve_search.get().trim().to_lowercase();
+        let mut entries = selected_solves();
+        if !query.is_empty() {
+            entries.retain(|solve| {
+                solve.scramble.to_lowercase().contains(&query)
+                    || solve.comment.to_lowercase().contains(&query)
+            });
+        }
+        match solve_sort.get().as_str() {
+            "oldest" => entries.sort_by_key(|solve| solve.timestamp_ms),
+            "fastest" => entries.sort_by_key(|solve| solve.effective_time_ms().unwrap_or(u64::MAX)),
+            "slowest" => entries.sort_by_key(|solve| std::cmp::Reverse(solve.effective_time_ms().unwrap_or(u64::MAX))),
+            _ => entries.sort_by_key(|solve| std::cmp::Reverse(solve.timestamp_ms)),
+        }
+        entries
+    };
+    let visible_history_count = move || filtered_solves().len();
+
     let stat = move || stats::calculate(&selected_solves());
     let history_count = move || selected_solves().len();
 
@@ -1294,7 +1315,7 @@ pub fn App() -> impl IntoView {
                             <section class="content-page">
                                 <div class="page-heading">
                                     <div><div class="eyebrow">"セッション / 記録"</div><h1>"タイム詳細"</h1><p>"個々の結果とスクランブルを確認・編集できます。"</p></div>
-                                    <div class="times-toolbar"><span class="session-pill">{history_count}" 件"</span><button class="secondary-button" on:click=download_csv>"CSVを保存"</button><button class="secondary-button" on:click=copy_csv>"CSVをコピー"</button></div>
+                                    <div class="times-toolbar"><span class="session-pill">{visible_history_count}" 件"</span><button class="secondary-button" on:click=download_csv>"CSVを保存"</button><button class="secondary-button" on:click=copy_csv>"CSVをコピー"</button></div>
                                 </div>
                                 <div class="panel manual-entry-panel">
                                     <div class="manual-entry-copy">
@@ -1316,10 +1337,32 @@ pub fn App() -> impl IntoView {
                                         on:click=add_manual_time
                                     >"追加"</button>
                                 </div>
+                                <div class="panel times-filter-panel">
+                                    <input
+                                        class="session-name-input"
+                                        type="search"
+                                        placeholder="スクランブル・コメントを検索"
+                                        aria-label="記録を検索"
+                                        prop:value=move || solve_search.get()
+                                        on:input=move |event| set_solve_search.set(event_target_value(&event))
+                                    />
+                                    <select
+                                        class="select-input times-sort-select"
+                                        aria-label="記録の並べ替え"
+                                        prop:value=move || solve_sort.get()
+                                        on:change=move |event| set_solve_sort.set(event_target_value(&event))
+                                    >
+                                        <option value="newest">"新しい順"</option>
+                                        <option value="oldest">"古い順"</option>
+                                        <option value="fastest">"速い順"</option>
+                                        <option value="slowest">"遅い順"</option>
+                                    </select>
+                                    <button class="secondary-button" disabled=move || solve_search.get().is_empty() on:click=move |_| set_solve_search.set(String::new())>"検索解除"</button>
+                                </div>
                                 <section class="panel times-panel">
                                     <div class="times-header"><span>"番号"</span><span>"タイム"</span><span>"スクランブル"</span><span>"操作"</span></div>
                                     {move || {
-                                        let entries = selected_solves();
+                                        let entries = filtered_solves();
                                         if entries.is_empty() {
                                             view! { <div class="empty-state"><strong>"まだ記録がありません"</strong><span>"タイマーで計測すると、ここに結果が追加されます。"</span></div> }.into_any()
                                         } else {
