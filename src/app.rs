@@ -197,7 +197,7 @@ fn apply_palette(current: &mut Preferences, preset: &str) {
         _ => [
             "#ffffff", "#f4f4f4", "#111111", "#666666", "#111111",
             "#dedede", "#111111", "#111111", "#f4f4f4", "#111111",
-            "#ffffff", "#e8e8e8", "#2f7d55", "#9a6700", "#c23a3a",
+            "#ffffff", "#e8e8e8", "#111111", "#9a6700", "#c23a3a",
         ],
     };
 
