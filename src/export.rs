@@ -1,4 +1,4 @@
-use crate::models::{BackupDocument, Penalty, Session, Solve};
+use crate::models::{BackupDocument, Penalty, SavedScramble, Session, Solve};
 use crate::timer;
 
 /// Builds a versioned JSON backup containing every event and practice session.
@@ -7,6 +7,7 @@ pub fn backup_json(
     sessions: &[Session],
     active_session_id: &str,
     active_puzzle_key: &str,
+    saved_scrambles: &[SavedScramble],
 ) -> Result<String, String> {
     let backup = BackupDocument {
         version: 1,
@@ -14,6 +15,7 @@ pub fn backup_json(
         sessions: sessions.to_vec(),
         active_session_id: active_session_id.to_string(),
         active_puzzle_key: active_puzzle_key.to_string(),
+        saved_scrambles: saved_scrambles.to_vec(),
     };
 
     serde_json::to_string_pretty(&backup).map_err(|error| error.to_string())
@@ -143,7 +145,7 @@ mod tests {
             name: "メイン".to_string(),
             created_at_ms: 0,
         }];
-        let json = backup_json(&[sample_solve("")], &sessions, "default", "333")
+        let json = backup_json(&[sample_solve("")], &sessions, "default", "333", &[])
             .expect("backup should serialize");
         let restored: BackupDocument =
             serde_json::from_str(&json).expect("backup should deserialize");
