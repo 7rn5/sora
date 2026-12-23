@@ -246,6 +246,7 @@ pub fn App() -> impl IntoView {
     let (sidebar_expanded, set_sidebar_expanded) = signal(false);
     let (status_message, set_status_message) = signal("準備完了".to_string());
     let (batch_count, set_batch_count) = signal(10_u32);
+    let (batch_seed, set_batch_seed) = signal(String::new());
     let (batch_results, set_batch_results) = signal(Vec::<String>::new());
     let (preview_large, set_preview_large) = signal(false);
     let (preview_position, set_preview_position) = signal(None::<(i32, i32)>);
@@ -659,13 +660,25 @@ pub fn App() -> impl IntoView {
     };
 
     let generate_batch = move |_| {
-        match scramble::generate_many(selected_puzzle.get_untracked(), batch_count.get_untracked() as usize) {
+        let choice = selected_puzzle.get_untracked();
+        let count = batch_count.get_untracked() as usize;
+        let seed = batch_seed.get_untracked().trim().to_string();
+        let generated = if seed.is_empty() {
+            scramble::generate_many(choice, count)
+        } else {
+            scramble::generate_seeded_many(choice, &seed, count)
+        };
+        match generated {
             Ok(results) => {
                 set_batch_results.set(results);
-                set_status_message.set("一括生成が完了しました".to_string());
+                set_status_message.set(if seed.is_empty() {
+                    "ランダムスクランブルを生成しました".to_string()
+                } else {
+                    "シード付きスクランブルを生成しました".to_string()
+                });
             }
             Err(error) => {
-                web_sys::console::error_1(&error.into());
+                web_sys::console::error_1(&error.clone().into());
                 set_status_message.set(error);
             }
         }
@@ -1654,6 +1667,20 @@ pub fn App() -> impl IntoView {
                                             view! { <button class:chosen=move || selected.get() == choice on:click=move |_| select(choice)>{choice.label}</button> }
                                         }).collect_view()}
                                     </div>
+                                    <div class="api-seed-row">
+                                        <label for="batch-seed">"シード（任意）"</label>
+                                        <input
+                                            id="batch-seed"
+                                            type="text"
+                                            maxlength="128"
+                                            autocomplete="off"
+                                            spellcheck="false"
+                                            placeholder="例: sora-practice-001"
+                                            prop:value=move || batch_seed.get()
+                                            on:input=move |event| set_batch_seed.set(event_target_value(&event))
+                                        />
+                                        <span>"同じシードなら同じ生成条件を再利用できます。空欄はランダム生成です。"</span>
+                                    </div>
                                     <div class="api-form-row">
                                         <label for="batch-count">"生成数"</label>
                                         <input id="batch-count" type="number" min="1" max="50" prop:value=move || batch_count.get().to_string()
@@ -1686,8 +1713,8 @@ pub fn App() -> impl IntoView {
                                     <div class="section-kicker">"公開関数"</div>
                                     <code>sora_generate_scrambles(puzzle_key, count)</code>
                                     <p>"戻り値はスクランブル文字列のJSON配列です。countは1〜50に制限されます。"</p>
-                                    <pre>"const scrambles = window.sora.generateScrambles(\"333\", 10);\nconst svg = window.sora.drawScrambleSvg(\"333\", scrambles[0]);\nconsole.log(svg, window.sora.supportedPuzzles);"</pre>
-                                    <small>"WASM初期化後、window.soraからRust製ジェネレーターを呼び出せます。返り値は文字列配列です。countは1〜50に制限されます。"</small>
+                                    <pre>"const scrambles = window.sora.generateScrambles(\"333\", 10);\nconst repeated = window.sora.generateSeededScrambles(\"333\", \"practice-001\", 10);\nconst svg = window.sora.drawScrambleSvg(\"333\", scrambles[0]);\nconsole.log(svg, repeated, window.sora.supportedPuzzles);"</pre>
+                                    <small>"ランダム生成とシード付き生成のどちらもRustで処理します。シード付き生成は同じ条件を再利用するための機能です。countは1〜50に制限されます。"</small>
                                 </section>
                             </section>
                         }.into_any(),
