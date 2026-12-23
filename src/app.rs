@@ -569,6 +569,17 @@ pub fn App() -> impl IntoView {
                 return;
             }
 
+            let known_sessions: std::collections::HashSet<&str> =
+                imported_sessions.iter().map(|session| session.id.as_str()).collect();
+            if imported_solves.iter().any(|solve| !known_sessions.contains(solve.session_id.as_str())) {
+                set_status_message.set("記録が存在しないセッションを参照しています".to_string());
+                return;
+            }
+            if imported_solves.iter().any(|solve| !PUZZLES.iter().any(|puzzle| puzzle.key == solve.puzzle_key)) {
+                set_status_message.set("未対応の種目を含むバックアップです".to_string());
+                return;
+            }
+
             let mut current_preferences = preferences.get_untracked();
             current_preferences.sessions = imported_sessions;
             current_preferences.active_session_id = active_session_id;
