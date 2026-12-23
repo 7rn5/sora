@@ -821,6 +821,7 @@ pub fn App() -> impl IntoView {
             &current.sessions,
             &current.active_session_id,
             &current.active_puzzle_key,
+            &current.saved_scrambles,
         ) {
             Ok(json) => {
                 copy_text(&json);
@@ -840,6 +841,7 @@ pub fn App() -> impl IntoView {
             &current.sessions,
             &current.active_session_id,
             &current.active_puzzle_key,
+            &current.saved_scrambles,
         ) {
             Ok(json) => match export::download_text(
                 "sora-backup.json",
@@ -871,7 +873,7 @@ pub fn App() -> impl IntoView {
                 return;
             };
 
-            let (mut imported_solves, imported_sessions, active_session_id, active_puzzle_key) =
+            let (mut imported_solves, imported_sessions, active_session_id, active_puzzle_key, imported_saved_scrambles) =
                 match serde_json::from_str::<BackupDocument>(&raw) {
                     Ok(backup) => {
                         if backup.version != 1 {
@@ -894,7 +896,7 @@ pub fn App() -> impl IntoView {
                             set_status_message.set("選択中セッションが見つかりません".to_string());
                             return;
                         }
-                        (backup.solves, backup.sessions, backup.active_session_id, backup.active_puzzle_key)
+                        (backup.solves, backup.sessions, backup.active_session_id, backup.active_puzzle_key, backup.saved_scrambles)
                     }
                     Err(_) => {
                         match serde_json::from_str::<Vec<Solve>>(&raw) {
@@ -917,7 +919,7 @@ pub fn App() -> impl IntoView {
                                 for solve in &mut legacy_solves {
                                     solve.session_id = legacy_session_id.clone();
                                 }
-                                (legacy_solves, current.sessions, legacy_session_id, current.active_puzzle_key)
+                                (legacy_solves, current.sessions, legacy_session_id, current.active_puzzle_key, current.saved_scrambles)
                             }
                             Err(error) => {
                                 web_sys::console::error_1(&error.to_string().into());
@@ -927,6 +929,27 @@ pub fn App() -> impl IntoView {
                         }
                     }
                 };
+
+            if imported_saved_scrambles.len() > 100 {
+                set_status_message.set("保存スクランブルは100件まで読み込めます".to_string());
+                return;
+            }
+            let saved_ids: std::collections::HashSet<&str> =
+                imported_saved_scrambles.iter().map(|saved| saved.id.as_str()).collect();
+            if saved_ids.len() != imported_saved_scrambles.len()
+                || imported_saved_scrambles.iter().any(|saved| {
+                    saved.id.is_empty()
+                        || saved.name.trim().is_empty()
+                        || !PUZZLES.iter().any(|puzzle| puzzle.key == saved.puzzle_key)
+                        || scramble::validate_scramble(
+                            PUZZLES.iter().find(|puzzle| puzzle.key == saved.puzzle_key).copied().unwrap(),
+                            &saved.algorithm,
+                        ).is_err()
+                })
+            {
+                set_status_message.set("保存スクランブルのデータが正しくありません".to_string());
+                return;
+            }
 
             if imported_solves.len() > 2_000 {
                 set_status_message.set("記録は2,000件まで読み込めます".to_string());
@@ -959,6 +982,7 @@ pub fn App() -> impl IntoView {
             current_preferences.sessions = imported_sessions;
             current_preferences.active_session_id = active_session_id;
             current_preferences.active_puzzle_key = active_puzzle_key.clone();
+            current_preferences.saved_scrambles = imported_saved_scrambles;
             set_preferences.set(current_preferences.clone());
             persist_preferences(&current_preferences);
             if let Some(choice) = PUZZLES.iter().copied().find(|puzzle| puzzle.key == active_puzzle_key) {
