@@ -36,6 +36,8 @@ pub struct Solve {
     pub puzzle_key: String,
     #[serde(default = "default_session_id")]
     pub session_id: String,
+    #[serde(default)]
+    pub comment: String,
     pub penalty: Penalty,
     pub timestamp_ms: u64,
 }
@@ -108,6 +110,7 @@ mod tests {
                 scramble: "R U".to_string(),
                 puzzle_key: "333".to_string(),
                 session_id: "practice".to_string(),
+                comment: "初回テスト".to_string(),
                 penalty: Penalty::None,
                 timestamp_ms: 100,
             }],
