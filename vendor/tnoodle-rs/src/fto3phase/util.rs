@@ -46,7 +46,16 @@ pub(crate) const fn fact(n: usize) -> i32 {
 
 /// `a^b` for small non-negative integers.
 pub(crate) const fn pow(a: i32, b: u32) -> i32 {
-    a.pow(b)
+    let mut result = 1_i32;
+    let mut exponent = 0_u32;
+    while exponent < b {
+        result = match result.checked_mul(a) {
+            Some(value) => value,
+            None => panic!("attempt to multiply with overflow"),
+        };
+        exponent += 1;
+    }
+    result
 }
 
 /// Whether a permutation of `0..n` is odd.
