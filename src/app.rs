@@ -143,7 +143,6 @@ fn copy_text(text: &str) {
     }
 }
 
-#[component]
 fn apply_palette(current: &mut Preferences, preset: &str) {
     let colors: [&str; 15] = match preset {
         "dark" => [
@@ -185,6 +184,7 @@ fn apply_palette(current: &mut Preferences, preset: &str) {
     current.danger_color = colors[14].to_string();
 }
 
+#[component]
 pub fn App() -> impl IntoView {
     crate::api::install_global_api();
     let (solves, set_solves) = signal(storage::load_solves());
