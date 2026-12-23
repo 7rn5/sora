@@ -208,6 +208,10 @@ pub fn App() -> impl IntoView {
     let initial_puzzle = PUZZLES.iter().copied()
         .find(|puzzle| puzzle.key == loaded_preferences.active_puzzle_key)
         .unwrap_or(PUZZLES[1]);
+    let initial_single_goal = loaded_preferences.target_single_ms
+        .map(timer::format_time_ms).unwrap_or_default();
+    let initial_ao5_goal = loaded_preferences.target_ao5_ms
+        .map(timer::format_time_ms).unwrap_or_default();
     let (preferences, set_preferences) = signal(loaded_preferences);
     let (selected_puzzle, set_selected_puzzle) = signal(initial_puzzle);
     let (scramble, set_scramble) = signal(
@@ -233,6 +237,8 @@ pub fn App() -> impl IntoView {
     let (new_session_name, set_new_session_name) = signal(String::new());
     let (rename_session_name, set_rename_session_name) = signal(String::new());
     let (manual_time, set_manual_time) = signal(String::new());
+    let (target_single_input, set_target_single_input) = signal(initial_single_goal);
+    let (target_ao5_input, set_target_ao5_input) = signal(initial_ao5_goal);
 
     let tick_phase = phase;
     let tick_elapsed = set_elapsed_ms;
@@ -311,8 +317,43 @@ pub fn App() -> impl IntoView {
     let navigate = move |page: Page| {
         set_active_page.set(page);
         if page == Page::Settings {
+            let current = preferences.get_untracked();
+            set_target_single_input.set(current.target_single_ms.map(timer::format_time_ms).unwrap_or_default());
+            set_target_ao5_input.set(current.target_ao5_ms.map(timer::format_time_ms).unwrap_or_default());
             set_preview_large.set(false);
             set_preview_position.set(None);
+        }
+    };
+
+    let save_single_goal = move |_| {
+        let raw = target_single_input.get_untracked();
+        let parsed = if raw.trim().is_empty() {
+            Ok(None)
+        } else {
+            timer::parse_time_ms(&raw).map(Some)
+        };
+        match parsed {
+            Ok(target) => {
+                update_preferences(preferences, set_preferences, |current| current.target_single_ms = target);
+                set_status_message.set(if target.is_some() { "目標シングルを保存しました".to_string() } else { "目標シングルを解除しました".to_string() });
+            }
+            Err(error) => set_status_message.set(error),
+        }
+    };
+
+    let save_ao5_goal = move |_| {
+        let raw = target_ao5_input.get_untracked();
+        let parsed = if raw.trim().is_empty() {
+            Ok(None)
+        } else {
+            timer::parse_time_ms(&raw).map(Some)
+        };
+        match parsed {
+            Ok(target) => {
+                update_preferences(preferences, set_preferences, |current| current.target_ao5_ms = target);
+                set_status_message.set(if target.is_some() { "目標AO5を保存しました".to_string() } else { "目標AO5を解除しました".to_string() });
+            }
+            Err(error) => set_status_message.set(error),
         }
     };
 
@@ -1397,6 +1438,26 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"ワーストシングル"</span><strong>{move || stat().worst_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最も遅い有効タイム"</small></div>
                                     <div class="stat-tile panel"><span>"標準偏差"</span><strong>{move || stat().stddev_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"小さいほど安定"</small></div>
                                     <div class="stat-tile panel"><span>"+2"</span><strong>{move || stat().plus_two_count}</strong><small>"ペナルティ件数"</small></div>
+                                    <div class="stat-tile panel goal-stat-tile">
+                                        <span>"目標シングル"</span>
+                                        <strong>{move || preferences.get().target_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "未設定".to_string())}</strong>
+                                        <small>{move || match (preferences.get().target_single_ms, stat().best_single_ms) {
+                                            (Some(target), Some(best)) if best <= target => "達成".to_string(),
+                                            (Some(target), Some(best)) => format!("あと {}", timer::format_time_ms(best.saturating_sub(target))),
+                                            (Some(_), None) => "有効記録が必要".to_string(),
+                                            (None, _) => "設定から目標を登録".to_string(),
+                                        }}</small>
+                                    </div>
+                                    <div class="stat-tile panel goal-stat-tile">
+                                        <span>"目標AO5"</span>
+                                        <strong>{move || preferences.get().target_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "未設定".to_string())}</strong>
+                                        <small>{move || match (preferences.get().target_ao5_ms, stat().ao5_ms) {
+                                            (Some(target), Some(current)) if current <= target => "達成".to_string(),
+                                            (Some(target), Some(current)) => format!("あと {}", timer::format_time_ms(current.saturating_sub(target))),
+                                            (Some(_), None) => "5回以上の記録が必要".to_string(),
+                                            (None, _) => "設定から目標を登録".to_string(),
+                                        }}</small>
+                                    </div>
                                 </div>
                                 <div class="panel distribution-panel">
                                     <div class="side-heading"><span>"タイム分布"</span><span class="muted-count">"5秒ごと / DNF除外"</span></div>
@@ -1539,6 +1600,27 @@ pub fn App() -> impl IntoView {
                                 <div class="page-heading settings-heading">
                                     <div><div class="eyebrow">"環境設定 / カスタマイズ"</div><h1>"設定"</h1><p>"画面の配色、タイマーの背景、表示方法を調整します。"</p></div>
                                 </div>
+                                <section class="panel settings-card">
+                                    <div class="settings-card-heading"><div class="settings-symbol">"◎"</div><div><h2>"目標タイム"</h2><p>"目標を設定すると、統計ページで進捗を確認できます。空欄で解除します。"</p></div></div>
+                                    <div class="target-setting-grid">
+                                        <div class="target-setting-field">
+                                            <label for="target-single">"目標シングル"</label>
+                                            <div class="target-input-row">
+                                                <input id="target-single" class="session-name-input" type="text" inputmode="decimal" placeholder="例: 12.34" prop:value=move || target_single_input.get() on:input=move |event| set_target_single_input.set(event_target_value(&event)) />
+                                                <button class="primary-button" on:click=save_single_goal>"保存"</button>
+                                            </div>
+                                        </div>
+                                        <div class="target-setting-field">
+                                            <label for="target-ao5">"目標AO5"</label>
+                                            <div class="target-input-row">
+                                                <input id="target-ao5" class="session-name-input" type="text" inputmode="decimal" placeholder="例: 15.00" prop:value=move || target_ao5_input.get() on:input=move |event| set_target_ao5_input.set(event_target_value(&event)) />
+                                                <button class="primary-button" on:click=save_ao5_goal>"保存"</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <small>"秒・分:秒・時:分:秒の形式に対応します。"</small>
+                                </section>
+
                                 <section class="panel settings-card">
                                     <div class="settings-card-heading"><div class="settings-symbol">"◐"</div><div><h2>"配色"</h2><p>"各色を個別に変更できます。初期値は白と黒です。"</p></div></div>
                                     <div class="palette-presets">
