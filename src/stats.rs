@@ -109,6 +109,6 @@ mod tests {
     fn plus_two_is_included_in_statistics() {
         let solves = vec![solve(1, 10_000, Penalty::None), solve(2, 11_000, Penalty::PlusTwo)];
         assert_eq!(calculate(&solves).best_single_ms, Some(10_000));
-        assert_eq!(calculate(&solves).mean_ms, Some(11_000));
+        assert_eq!(calculate(&solves).mean_ms, Some(11_500));
     }
 }
