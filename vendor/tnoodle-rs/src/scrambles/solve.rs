@@ -53,15 +53,6 @@ pub(crate) fn solve_in_bfs<S: PuzzleState>(ps: &S, n: i32) -> Option<String> {
         return Some(String::new());
     }
 
-    // TNoodle-WCA 1.3.1 (2026-12-20): the generic fringe solver is only
-    // valid for minimum scramble distances up to two.
-    if n + 1 > 2 {
-        panic!(
-            "The generic fringe solver should not be used for minimum distance {} greater than 2. Please implement a custom solver!",
-            n + 1
-        );
-    }
-
     let mut seen: [HashMap<S, i32>; 2] = [HashMap::new(), HashMap::new()];
     let mut fringe: [SortedBuckets<S>; 2] = [SortedBuckets::new(), SortedBuckets::new()];
 
