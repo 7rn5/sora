@@ -378,7 +378,7 @@ pub fn App() -> impl IntoView {
                                         let maximum = recent.iter().copied().max().unwrap_or(1).max(1) as f64;
                                         recent.into_iter().enumerate().map(|(index, value)| {
                                             let height = ((value as f64 / maximum) * 82.0).max(8.0);
-                                            view! { <div class="chart-column" title=format!("{} — {}", index + 1, timer::format_time_ms(value))><div class="chart-bar" style=format!("height: {height:.1}%"></div><span>{index + 1}</span></div> }
+                                            view! { <div class="chart-column" title=format!("{} — {}", index + 1, timer::format_time_ms(value))><div class="chart-bar" style=format!("height: {height:.1}%")></div><span>{index + 1}</span></div> }
                                         }).collect_view()
                                     }}
                                 </div><div class="chart-caption"><span>"FASTER"</span><span>"SOLVE ORDER →"</span><span>"SLOWER"</span></div></section>
