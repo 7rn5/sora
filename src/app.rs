@@ -12,6 +12,7 @@ use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, Point
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     Timer,
+    ScrambleInput,
     Times,
     Sessions,
     Statistics,
@@ -247,6 +248,7 @@ pub fn App() -> impl IntoView {
     let (status_message, set_status_message) = signal("準備完了".to_string());
     let (batch_count, set_batch_count) = signal(10_u32);
     let (batch_seed, set_batch_seed) = signal(String::new());
+    let (custom_scramble_input, set_custom_scramble_input) = signal(String::new());
     let (batch_results, set_batch_results) = signal(Vec::<String>::new());
     let (preview_large, set_preview_large) = signal(false);
     let (preview_position, set_preview_position) = signal(None::<(i32, i32)>);
@@ -656,6 +658,36 @@ pub fn App() -> impl IntoView {
                 web_sys::console::error_1(&error.into());
                 set_status_message.set("スクランブル生成エラー".to_string());
             }
+        }
+    };
+
+    let apply_custom_scramble = move |_| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中はスクランブルを変更できません".to_string());
+            return;
+        }
+        let custom = custom_scramble_input.get_untracked().trim().to_string();
+        match scramble::validate_scramble(selected_puzzle.get_untracked(), &custom) {
+            Ok(()) => {
+                let mut history = scramble_history.get_untracked();
+                let current_index = scramble_history_index.get_untracked();
+                history.truncate(current_index.saturating_add(1));
+                history.push(custom.clone());
+                if history.len() > 100 {
+                    history.remove(0);
+                }
+                set_scramble_history_index.set(history.len().saturating_sub(1));
+                set_scramble_history.set(history);
+                set_scramble.set(custom);
+                set_phase.set(TimerPhase::Idle);
+                set_elapsed_ms.set(0.0);
+                set_inspection_elapsed_ms.set(0.0);
+                set_pending_penalty.set(Penalty::None);
+                set_custom_scramble_input.set(String::new());
+                set_status_message.set("カスタムスクランブルを適用しました".to_string());
+                set_active_page.set(Page::Timer);
+            }
+            Err(error) => set_status_message.set(error),
         }
     };
 
@@ -1216,6 +1248,9 @@ pub fn App() -> impl IntoView {
                         <button class:rail-active=move || active_page.get() == Page::Timer on:click=move |_| navigate(Page::Timer) title="タイマー">
                             <span class="rail-icon">"◷"</span><span class="rail-text">"タイマー"</span>
                         </button>
+                        <button class:rail-active=move || active_page.get() == Page::ScrambleInput on:click=move |_| navigate(Page::ScrambleInput) title="スクランブル入力">
+                            <span class="rail-icon">"⌁"</span><span class="rail-text">"スクランブル入力"</span>
+                        </button>
                         <button class:rail-active=move || active_page.get() == Page::Times on:click=move |_| navigate(Page::Times) title="タイム詳細">
                             <span class="rail-icon">"☷"</span><span class="rail-text">"タイム詳細"</span>
                         </button>
@@ -1383,6 +1418,53 @@ pub fn App() -> impl IntoView {
                                         </section>
                                     </aside>
                                 </div>
+                            </section>
+                        }.into_any(),
+
+                        Page::ScrambleInput => view! {
+                            <section class="content-page custom-scramble-page">
+                                <div class="page-heading">
+                                    <div>
+                                        <div class="eyebrow">"練習 / カスタム入力"</div>
+                                        <h1>"スクランブル入力"</h1>
+                                        <p>"自分で用意したスクランブルをRustのTNoodleパーサーで検証してタイマーに適用します。"</p>
+                                    </div>
+                                    <span class="session-pill">{move || selected_puzzle.get().label}</span>
+                                </div>
+                                <section class="panel custom-scramble-card">
+                                    <div class="settings-card-heading">
+                                        <div class="settings-symbol">"⌁"</div>
+                                        <div>
+                                            <h2>"カスタムスクランブル"</h2>
+                                            <p>"現在選択中の種目に対応する記法を入力してください。"</p>
+                                        </div>
+                                    </div>
+                                    <textarea
+                                        class="custom-scramble-textarea"
+                                        rows="7"
+                                        maxlength="4096"
+                                        spellcheck="false"
+                                        placeholder="R U R' U' F2 D2 ..."
+                                        prop:value=move || custom_scramble_input.get()
+                                        on:input=move |event| set_custom_scramble_input.set(event_target_value(&event))
+                                    ></textarea>
+                                    <div class="custom-scramble-footer">
+                                        <small>{move || format!("{} / 4,096文字", custom_scramble_input.get().chars().count())}</small>
+                                        <div>
+                                            <button class="secondary-button" disabled=move || custom_scramble_input.get().is_empty() on:click=move |_| set_custom_scramble_input.set(String::new())>"クリア"</button>
+                                            <button
+                                                class="primary-button"
+                                                disabled=move || custom_scramble_input.get().trim().is_empty() || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection)
+                                                on:click=apply_custom_scramble
+                                            >"検証してタイマーに適用"</button>
+                                        </div>
+                                    </div>
+                                </section>
+                                <section class="panel custom-scramble-note">
+                                    <strong>"入力内容について"</strong>
+                                    <p>"有効な手順だけが適用されます。対応しない記号や種目に存在しない手順が含まれている場合は、エラーを表示して現在のスクランブルを維持します。"</p>
+                                    <p>"適用したスクランブルは直近100件のスクランブル履歴に入り、タイム記録にもそのまま保存されます。"</p>
+                                </section>
                             </section>
                         }.into_any(),
 
@@ -1713,7 +1795,7 @@ pub fn App() -> impl IntoView {
                                     <div class="section-kicker">"公開関数"</div>
                                     <code>sora_generate_scrambles(puzzle_key, count)</code>
                                     <p>"戻り値はスクランブル文字列のJSON配列です。countは1〜50に制限されます。"</p>
-                                    <pre>"const scrambles = window.sora.generateScrambles(\"333\", 10);\nconst repeated = window.sora.generateSeededScrambles(\"333\", \"practice-001\", 10);\nconst svg = window.sora.drawScrambleSvg(\"333\", scrambles[0]);\nconsole.log(svg, repeated, window.sora.supportedPuzzles);"</pre>
+                                    <pre>"const scrambles = window.sora.generateScrambles(\"333\", 10);\nconst repeated = window.sora.generateSeededScrambles(\"333\", \"practice-001\", 10);\nconst svg = window.sora.drawScrambleSvg(\"333\", scrambles[0]);\nconst valid = window.sora.validateScramble(\"333\", scrambles[0]);\nconsole.log(svg, repeated, window.sora.supportedPuzzles);"</pre>
                                     <small>"ランダム生成とシード付き生成のどちらもRustで処理します。シード付き生成は同じ条件を再利用するための機能です。countは1〜50に制限されます。"</small>
                                 </section>
                             </section>
