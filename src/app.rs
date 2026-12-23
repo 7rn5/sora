@@ -239,6 +239,7 @@ pub fn App() -> impl IntoView {
     let (manual_time, set_manual_time) = signal(String::new());
     let (solve_search, set_solve_search) = signal(String::new());
     let (solve_sort, set_solve_sort) = signal("newest".to_string());
+    let (scramble_diagram_visible, set_scramble_diagram_visible) = signal(preferences.get_untracked().show_scramble_diagram);
     let (target_single_input, set_target_single_input) = signal(initial_single_goal);
     let (target_ao5_input, set_target_ao5_input) = signal(initial_ao5_goal);
 
@@ -862,6 +863,21 @@ pub fn App() -> impl IntoView {
         onload.forget();
     };
 
+    let scramble_diagram = move || {
+        if !scramble_diagram_visible.get() {
+            return view! {}.into_any();
+        }
+        match scramble::draw_svg(selected_puzzle.get(), &scramble.get()) {
+            Ok(svg) => view! {
+                <div class="scramble-diagram" inner_html=svg></div>
+            }.into_any(),
+            Err(error) => {
+                web_sys::console::error_1(&error.into());
+                view! { <div class="scramble-diagram-error">"盤面図を表示できません"</div> }.into_any()
+            }
+        }
+    };
+
     let timer_display = move || match phase.get() {
         TimerPhase::Inspection => timer::format_inspection(inspection_elapsed_ms.get()),
         TimerPhase::Armed => "0.00".to_string(),
@@ -1216,11 +1232,17 @@ pub fn App() -> impl IntoView {
                                                 <span class="scramble-index">"次の問題"</span>
                                                 <button class="icon-button" aria-label="前のスクランブル" title="前のスクランブル" disabled=move || scramble_history_index.get() == 0 on:click=previous_scramble>"‹"</button>
                                                 <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || scramble_history_index.get() + 1 >= scramble_history.get().len() on:click=next_scramble>"›"</button>
+                                                <button class="icon-button" aria-label="スクランブル図の表示切り替え" title="スクランブル図" class:icon-active=move || scramble_diagram_visible.get() on:click=move |_| {
+                                                    let visible = !scramble_diagram_visible.get_untracked();
+                                                    set_scramble_diagram_visible.set(visible);
+                                                    update_preferences(preferences, set_preferences, |current| current.show_scramble_diagram = visible);
+                                                }>"▦"</button>
                                                 <button class="icon-button" aria-label="スクランブルをコピー" title="スクランブルをコピー" on:click=move |_| copy_text(&scramble.get_untracked())>"⧉"</button>
                                                 <button class="icon-button" aria-label="新しいスクランブル" title="新しいスクランブル" disabled=move || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=generate_next>"↻"</button>
                                             </div>
                                         </div>
                                         <div class="scramble-text">{scramble}</div>
+                                        {scramble_diagram}
                                         <div class="timer-stage">
                                             <div class="timer-status">
                                                 <span class="status-line"></span>
@@ -1748,6 +1770,16 @@ pub fn App() -> impl IntoView {
                                         <div><strong>"コンパクト表示"</strong><small>"タイム一覧や補助パネルの余白を小さくします。"</small></div>
                                         <button class="toggle" class:toggle-on=move || preferences.get().compact_mode aria-label="コンパクト表示の切り替え"
                                             on:click=move |_| update_preferences(preferences, set_preferences, |current| current.compact_mode = !current.compact_mode)
+                                        ><span></span></button>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"スクランブル図"</strong><small>"盤面図をタイマー画面に表示します。"</small></div>
+                                        <button class="toggle" class:toggle-on=move || preferences.get().show_scramble_diagram aria-label="スクランブル図の切り替え"
+                                            on:click=move |_| {
+                                                let visible = !preferences.get_untracked().show_scramble_diagram;
+                                                update_preferences(preferences, set_preferences, |current| current.show_scramble_diagram = visible);
+                                                set_scramble_diagram_visible.set(visible);
+                                            }
                                         ><span></span></button>
                                     </div>
                                     <div class="setting-row">
