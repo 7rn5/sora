@@ -23,7 +23,7 @@ It is a separate project and does not share code, design systems, repositories, 
 | Browser APIs | `web-sys` from Rust |
 | Local persistence | LocalStorage |
 | Build | Cargo + Trunk |
-| CI | GitHub Actions |
+| Tests | Cargo unit tests |
 
 ## Development
 
@@ -53,6 +53,7 @@ trunk build --release
 - Optional inspection mode
 - +2 and DNF penalties
 - Local solve history and session statistics
-- Responsive dark interface
+- Responsive white-and-black interface with customizable color tokens
+- Browser-facing Rust/WASM scramble API (`window.sora.generateScrambles`)
 
 The application is designed to expand with exports, deeper statistics, multi-session support, and optional synchronization without moving core timer logic out of Rust.
