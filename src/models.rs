@@ -64,3 +64,48 @@ impl Solve {
         }
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_solve_json_defaults_to_main_three_by_three_session() {
+        let json = r#"{
+            "id": 42,
+            "time_ms": 12340,
+            "scramble": "R U R'",
+            "penalty": "none",
+            "timestamp_ms": 1700000000000
+        }"#;
+        let solve: Solve = serde_json::from_str(json).expect("legacy solve should deserialize");
+        assert_eq!(solve.puzzle_key, "333");
+        assert_eq!(solve.session_id, "default");
+    }
+
+    #[test]
+    fn versioned_backup_keeps_session_metadata() {
+        let backup = BackupDocument {
+            version: 1,
+            solves: vec![Solve {
+                id: 7,
+                time_ms: 8_420,
+                scramble: "R U".to_string(),
+                puzzle_key: "333".to_string(),
+                session_id: "practice".to_string(),
+                penalty: Penalty::None,
+                timestamp_ms: 100,
+            }],
+            sessions: vec![Session {
+                id: "practice".to_string(),
+                name: "朝練".to_string(),
+                created_at_ms: 50,
+            }],
+            active_session_id: "practice".to_string(),
+        };
+        let json = serde_json::to_string(&backup).expect("backup should serialize");
+        let restored: BackupDocument = serde_json::from_str(&json).expect("backup should deserialize");
+        assert_eq!(restored, backup);
+    }
+}
