@@ -324,7 +324,7 @@ pub fn App() -> impl IntoView {
                                     <div class="panel-topline"><div class="panel-caption"><span class="caption-dot"></span>"CURRENT SCRAMBLE"</div><div class="scramble-tools"><span class="scramble-index">"NEXT UP"</span><button class="icon-button" aria-label="Generate a new scramble" title="New scramble" on:click=generate_next><span>"↻"</span></button></div></div>
                                     <div class="scramble-text">{scramble}</div>
                                     <div class="timer-stage">
-                                        <div class="timer-status"><span class="status-line"></span><span>{move || if phase.get() == TimerPhase::Inspection { "INSPECTION" } else { status_message.get() }}</span>
+                                        <div class="timer-status"><span class="status-line"></span><span>{move || if phase.get() == TimerPhase::Inspection { "INSPECTION".to_string() } else { status_message.get() }}</span>
                                             {move || if phase.get() == TimerPhase::Inspection && inspection_elapsed_ms.get() >= 15_000.0 { view! { <span class="penalty-warning">"+2 WINDOW"</span> }.into_any() } else { view! {}.into_any() }}
                                         </div>
                                         <div class="time-readout" class:time-armed=move || phase.get() == TimerPhase::Armed class:time-running=move || phase.get() == TimerPhase::Running class:time-inspection=move || phase.get() == TimerPhase::Inspection>{timer_display}</div>
@@ -403,7 +403,7 @@ pub fn App() -> impl IntoView {
                                     <div class="setting-row"><div><strong>"Sound feedback"</strong><small>"Subtle audio cues for start and stop. (Coming soon)"</small></div><button class="toggle" class:toggle-on=move || sound_enabled.get() on:click=move |_| set_sound_enabled.update(|enabled| *enabled = !*enabled)><span></span></button></div>
                                 </section>
                                 <section class="panel settings-card"><div class="settings-card-heading"><div class="settings-symbol">"▤"</div><div><h2>"Interface"</h2><p>"Tune the density of your workspace."</p></div></div>
-                                    <div class="setting-row"><div><strong>"Compact layout"</strong><small>"Reduce spacing in solve history and side panels."</small></div><button class="toggle" class:toggle-on=move || compact_mode.get() on:click=move |_| compact_mode.update(|enabled| *enabled = !*enabled)><span></span></button></div>
+                                    <div class="setting-row"><div><strong>"Compact layout"</strong><small>"Reduce spacing in solve history and side panels."</small></div><button class="toggle" class:toggle-on=move || compact_mode.get() on:click=move |_| set_compact_mode.update(|enabled| *enabled = !*enabled)><span></span></button></div>
                                 </section>
                                 <section class="panel settings-card"><div class="settings-card-heading"><div class="settings-symbol">"◇"</div><div><h2>"Your data"</h2><p>"sora stores your session locally in this browser."</p></div></div>
                                     <div class="setting-row"><div><strong>"Local solve history"</strong><small>{history_count}" solves saved on this device."</small></div><span class="local-badge">"LOCAL ONLY"</span></div>
