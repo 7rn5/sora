@@ -79,7 +79,7 @@ mod tests {
     use super::*;
 
     fn solve(id: u64, time_ms: u64, penalty: Penalty) -> Solve {
-        Solve { id, time_ms, scramble: String::new(), puzzle_key: "333".to_string(), penalty, timestamp_ms: id }
+        Solve { id, time_ms, scramble: String::new(), puzzle_key: "333".to_string(), session_id: "default".to_string(), penalty, timestamp_ms: id }
     }
 
     #[test]
