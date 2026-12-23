@@ -31,13 +31,21 @@ pub fn generate(choice: PuzzleChoice) -> Result<String, String> {
     Ok(puzzle.scrambler().generate_wca_scramble(&mut random))
 }
 
+pub fn generate_many(choice: PuzzleChoice, count: usize) -> Result<Vec<String>, String> {
+    if !(1..=50).contains(&count) {
+        return Err("生成数は1〜50の範囲で指定してください。".to_string());
+    }
+
+    (0..count).map(|_| generate(choice)).collect()
+}
+
 #[cfg(target_arch = "wasm32")]
 fn secure_seed() -> Result<i64, String> {
-    let window = web_sys::window().ok_or_else(|| "Browser window is unavailable".to_string())?;
-    let crypto = window.crypto().map_err(|error| format!("Secure random source unavailable: {error:?}"))?;
+    let window = web_sys::window().ok_or_else(|| "ブラウザーのウィンドウを取得できません。".to_string())?;
+    let crypto = window.crypto().map_err(|error| format!("安全な乱数源を取得できません: {error:?}"))?;
     let mut bytes = [0_u8; 8];
     crypto.get_random_values_with_u8_array(&mut bytes)
-        .map_err(|error| format!("Secure random generation failed: {error:?}"))?;
+        .map_err(|error| format!("乱数生成に失敗しました: {error:?}"))?;
     Ok(i64::from_le_bytes(bytes))
 }
 
@@ -47,8 +55,10 @@ fn secure_seed() -> Result<i64, String> {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let time = SystemTime::now().duration_since(UNIX_EPOCH)
-        .map_err(|error| error.to_string())?.as_nanos() as u64;
+    let time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_nanos() as u64;
     Ok((time ^ COUNTER.fetch_add(1, Ordering::Relaxed)) as i64)
 }
 
@@ -69,5 +79,20 @@ mod tests {
         let scramble = generate(choice).expect("3x3 scramble should generate");
         assert!(!scramble.trim().is_empty());
         assert!(scramble.split_whitespace().count() >= 15);
+    }
+
+    #[test]
+    fn generates_a_batch_with_the_requested_size() {
+        let choice = PUZZLES.iter().find(|puzzle| puzzle.key == "333").copied().unwrap();
+        let scrambles = generate_many(choice, 12).expect("batch generation should succeed");
+        assert_eq!(scrambles.len(), 12);
+        assert!(scrambles.iter().all(|scramble| !scramble.trim().is_empty()));
+    }
+
+    #[test]
+    fn rejects_batch_sizes_outside_the_public_api_limit() {
+        let choice = PUZZLES.iter().find(|puzzle| puzzle.key == "333").copied().unwrap();
+        assert!(generate_many(choice, 0).is_err());
+        assert!(generate_many(choice, 51).is_err());
     }
 }

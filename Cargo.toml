@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 leptos = { version = "0.8.23", features = ["csr"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tnoodle = { package = "tnoodle-rs", version = "0.1.1" }
+tnoodle = { package = "tnoodle-rs", version = "=0.1.1" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 console_error_panic_hook = "0.1"
@@ -22,9 +22,16 @@ wasm-bindgen = "0.2"
 web-sys = { version = "0.3", features = [
   "Crypto",
   "Document",
+  "DragEvent",
   "Event",
   "EventTarget",
+  "File",
+  "FileList",
+  "FileReader",
+  "HtmlInputElement",
   "KeyboardEvent",
+  "Navigator",
+  "Clipboard",
   "Performance",
   "Storage",
   "Window"

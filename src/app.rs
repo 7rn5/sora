@@ -1,22 +1,28 @@
 use crate::models::{Penalty, Solve};
+use crate::preferences::Preferences;
 use crate::scramble::{self, PuzzleChoice, PUZZLES};
 use crate::stats;
 use crate::storage;
 use crate::timer::{self, TimerPhase};
 use leptos::prelude::*;
-use wasm_bindgen::JsCast;
-use web_sys::KeyboardEvent;
+use wasm_bindgen::{closure::Closure, JsCast};
+use web_sys::{DragEvent, Event, FileReader, HtmlInputElement, KeyboardEvent};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     Timer,
+    Times,
     Statistics,
+    ScrambleApi,
+    Tools,
     Settings,
 }
 
 fn browser_now() -> f64 {
-    web_sys::window().and_then(|window| window.performance())
-        .map(|performance| performance.now()).unwrap_or(0.0)
+    web_sys::window()
+        .and_then(|window| window.performance())
+        .map(|performance| performance.now())
+        .unwrap_or(0.0)
 }
 
 fn wall_clock_ms() -> u64 {
@@ -25,7 +31,11 @@ fn wall_clock_ms() -> u64 {
 
 fn solve_label(solve: &Solve) -> String {
     match solve.effective_time_ms() {
-        Some(milliseconds) => format!("{}{}", timer::format_time_ms(milliseconds), solve.penalty.label()),
+        Some(milliseconds) => format!(
+            "{}{}",
+            timer::format_time_ms(milliseconds),
+            solve.penalty.label()
+        ),
         None => "DNF".to_string(),
     }
 }
@@ -36,17 +46,46 @@ fn save_snapshot(solves: &[Solve]) {
     }
 }
 
-fn start_timer(
-    set_phase: WriteSignal<TimerPhase>,
-    set_started_at: WriteSignal<f64>,
-    set_elapsed: WriteSignal<f64>,
-    set_pending_penalty: WriteSignal<Penalty>,
+fn persist_preferences(preferences: &Preferences) {
+    if let Err(error) = storage::save_preferences(preferences) {
+        web_sys::console::error_1(&format!("sora: {error}").into());
+    }
+}
+
+fn update_preferences(
+    current: ReadSignal<Preferences>,
+    set_current: WriteSignal<Preferences>,
+    update: impl FnOnce(&mut Preferences),
+) {
+    let mut preferences = current.get_untracked();
+    update(&mut preferences);
+    set_current.set(preferences.clone());
+    persist_preferences(&preferences);
+}
+
+fn update_solve_penalty(
+    solves: ReadSignal<Vec<Solve>>,
+    set_solves: WriteSignal<Vec<Solve>>,
+    solve_id: u64,
     penalty: Penalty,
 ) {
-    set_started_at.set(browser_now());
-    set_elapsed.set(0.0);
-    set_pending_penalty.set(penalty);
-    set_phase.set(TimerPhase::Running);
+    let mut entries = solves.get_untracked();
+    if let Some(solve) = entries.iter_mut().find(|solve| solve.id == solve_id) {
+        solve.penalty = penalty;
+        set_solves.set(entries.clone());
+        save_snapshot(&entries);
+    }
+}
+
+fn delete_solve(
+    solves: ReadSignal<Vec<Solve>>,
+    set_solves: WriteSignal<Vec<Solve>>,
+    solve_id: u64,
+) {
+    let mut entries = solves.get_untracked();
+    entries.retain(|solve| solve.id != solve_id);
+    set_solves.set(entries.clone());
+    save_snapshot(&entries);
 }
 
 fn append_solve(
@@ -58,7 +97,9 @@ fn append_solve(
 ) {
     let mut entries = solves.get_untracked();
     let now = wall_clock_ms();
-    let id = now.saturating_mul(1_000).saturating_add(entries.len() as u64);
+    let id = now
+        .saturating_mul(1_000)
+        .saturating_add(entries.len() as u64);
     entries.push(Solve {
         id,
         time_ms: duration_ms,
@@ -74,13 +115,30 @@ fn append_solve(
     save_snapshot(&entries);
 }
 
+fn start_timer(
+    set_phase: WriteSignal<TimerPhase>,
+    set_started_at: WriteSignal<f64>,
+    set_elapsed: WriteSignal<f64>,
+    set_pending_penalty: WriteSignal<Penalty>,
+    penalty: Penalty,
+) {
+    set_started_at.set(browser_now());
+    set_elapsed.set(0.0);
+    set_pending_penalty.set(penalty);
+    set_phase.set(TimerPhase::Running);
+}
+
+fn copy_text(text: &str) {
+    if let Some(window) = web_sys::window() {
+        let _ = window.navigator().clipboard().write_text(text);
+    }
+}
+
 #[component]
 pub fn App() -> impl IntoView {
-    let initial_solves = storage::load_solves();
-    let (solves, set_solves) = signal(initial_solves);
+    let (solves, set_solves) = signal(storage::load_solves());
+    let (preferences, set_preferences) = signal(storage::load_preferences());
     let (selected_puzzle, set_selected_puzzle) = signal(PUZZLES[1]);
-    // Render the application before running TNoodle's first WCA scramble generation.
-    // The first 3x3 solver initialization can be expensive on mobile browsers.
     let (scramble, set_scramble) = signal(
         "R U R' U' F2 D2 L U2 B' R2 F' D L2 U' B2 R' F2 U2 L' D2".to_string(),
     );
@@ -89,15 +147,16 @@ pub fn App() -> impl IntoView {
     let (started_at, set_started_at) = signal(0.0_f64);
     let (inspection_started_at, set_inspection_started_at) = signal(0.0_f64);
     let (inspection_elapsed_ms, set_inspection_elapsed_ms) = signal(0.0_f64);
-    let (inspection_enabled, set_inspection_enabled) = signal(false);
     let (armed_from_inspection, set_armed_from_inspection) = signal(false);
     let (pending_penalty, set_pending_penalty) = signal(Penalty::None);
     let (active_page, set_active_page) = signal(Page::Timer);
-    let (sound_enabled, set_sound_enabled) = signal(false);
-    let (compact_mode, set_compact_mode) = signal(false);
-    let (status_message, set_status_message) = signal("READY TO SOLVE".to_string());
+    let (sidebar_expanded, set_sidebar_expanded) = signal(false);
+    let (status_message, set_status_message) = signal("準備完了".to_string());
+    let (batch_count, set_batch_count) = signal(10_u32);
+    let (batch_results, set_batch_results) = signal(Vec::<String>::new());
+    let (preview_large, set_preview_large) = signal(false);
+    let (preview_position, set_preview_position) = signal(None::<(i32, i32)>);
 
-    // The interval refreshes the UI only. Elapsed time is always derived from performance.now().
     let tick_phase = phase;
     let tick_elapsed = set_elapsed_ms;
     let tick_inspection_elapsed = set_inspection_elapsed_ms;
@@ -108,7 +167,7 @@ pub fn App() -> impl IntoView {
     let tick_set_phase = set_phase;
     let tick_set_pending = set_pending_penalty;
     let tick_started_at = started_at;
-    let callback = wasm_bindgen::closure::Closure::wrap(Box::new(move || {
+    let interval_callback = Closure::wrap(Box::new(move || {
         let now = browser_now();
         match tick_phase.get_untracked() {
             TimerPhase::Running => {
@@ -118,7 +177,13 @@ pub fn App() -> impl IntoView {
                 let spent = (now - tick_inspection_started.get_untracked()).max(0.0);
                 tick_inspection_elapsed.set(spent);
                 if spent >= 17_000.0 {
-                    append_solve(tick_solves, tick_set_solves, 0, tick_scramble.get_untracked(), Penalty::Dnf);
+                    append_solve(
+                        tick_solves,
+                        tick_set_solves,
+                        0,
+                        tick_scramble.get_untracked(),
+                        Penalty::Dnf,
+                    );
                     tick_set_pending.set(Penalty::Dnf);
                     tick_set_phase.set(TimerPhase::Stopped);
                 }
@@ -126,85 +191,127 @@ pub fn App() -> impl IntoView {
             _ => {}
         }
     }) as Box<dyn FnMut()>);
+
     if let Some(window) = web_sys::window() {
         let _ = window.set_interval_with_callback_and_timeout_and_arguments_0(
-            callback.as_ref().unchecked_ref(), 16,
+            interval_callback.as_ref().unchecked_ref(),
+            16,
         );
     }
-    callback.forget();
+    interval_callback.forget();
 
-    // Defer the first TNoodle generation until after Leptos has mounted and the
-    // browser has had time to paint the initial interface.
     if let Some(window) = web_sys::window() {
         let initial_puzzle = selected_puzzle.get_untracked();
         let initial_scramble = set_scramble;
         let initial_status = set_status_message;
-        let callback = wasm_bindgen::closure::Closure::wrap(Box::new(move || {
+        let callback = Closure::wrap(Box::new(move || {
             match scramble::generate(initial_puzzle) {
                 Ok(next) => {
                     initial_scramble.set(next);
-                    initial_status.set("NEW SCRAMBLE READY".to_string());
+                    initial_status.set("スクランブルを生成しました".to_string());
                 }
                 Err(error) => {
                     web_sys::console::error_1(&error.into());
-                    initial_status.set("SCRAMBLE ERROR".to_string());
+                    initial_status.set("スクランブル生成エラー".to_string());
                 }
             }
         }) as Box<dyn FnMut()>);
         let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(
-            callback.as_ref().unchecked_ref(), 100,
+            callback.as_ref().unchecked_ref(),
+            100,
         );
         callback.forget();
     }
 
+    let navigate = move |page: Page| {
+        set_active_page.set(page);
+        if page == Page::Settings {
+            set_preview_large.set(false);
+            set_preview_position.set(None);
+        }
+    };
+
     let on_key_down = move |event: KeyboardEvent| {
-        if event.code() != "Space" || event.repeat() { return; }
+        if event.code() != "Space" || event.repeat() {
+            return;
+        }
         event.prevent_default();
         match phase.get_untracked() {
             TimerPhase::Running => {
                 let duration = (browser_now() - started_at.get_untracked()).max(0.0) as u64;
-                append_solve(solves, set_solves, duration, scramble.get_untracked(), pending_penalty.get_untracked());
+                append_solve(
+                    solves,
+                    set_solves,
+                    duration,
+                    scramble.get_untracked(),
+                    pending_penalty.get_untracked(),
+                );
                 set_elapsed_ms.set(duration as f64);
                 set_phase.set(TimerPhase::Stopped);
-                set_status_message.set("SOLVE RECORDED".to_string());
+                set_status_message.set("タイムを記録しました".to_string());
             }
             TimerPhase::Idle | TimerPhase::Stopped => {
                 set_armed_from_inspection.set(false);
                 set_phase.set(TimerPhase::Armed);
-                set_status_message.set("RELEASE TO START".to_string());
+                set_status_message.set("離すと計測を開始します".to_string());
             }
             TimerPhase::Inspection => {
                 set_armed_from_inspection.set(true);
                 set_phase.set(TimerPhase::Armed);
-                set_status_message.set("RELEASE TO START".to_string());
+                set_status_message.set("離すと計測を開始します".to_string());
             }
             TimerPhase::Armed => {}
         }
     };
 
     let on_key_up = move |event: KeyboardEvent| {
-        if event.code() != "Space" || phase.get_untracked() != TimerPhase::Armed { return; }
+        if event.code() != "Space" || phase.get_untracked() != TimerPhase::Armed {
+            return;
+        }
         event.prevent_default();
+
         if armed_from_inspection.get_untracked() {
             let spent = (browser_now() - inspection_started_at.get_untracked()).max(0.0);
             let penalty = timer::inspection_penalty(spent);
             if penalty == Penalty::Dnf {
-                append_solve(solves, set_solves, 0, scramble.get_untracked(), Penalty::Dnf);
+                append_solve(
+                    solves,
+                    set_solves,
+                    0,
+                    scramble.get_untracked(),
+                    Penalty::Dnf,
+                );
                 set_phase.set(TimerPhase::Stopped);
                 set_pending_penalty.set(Penalty::Dnf);
-                set_status_message.set("INSPECTION DNF".to_string());
+                set_status_message.set("インスペクション DNF".to_string());
             } else {
-                start_timer(set_phase, set_started_at, set_elapsed_ms, set_pending_penalty, penalty);
-                set_status_message.set(if penalty == Penalty::PlusTwo { "INSPECTION · +2" } else { "SOLVING" }.to_string());
+                start_timer(
+                    set_phase,
+                    set_started_at,
+                    set_elapsed_ms,
+                    set_pending_penalty,
+                    penalty,
+                );
+                set_status_message.set(if penalty == Penalty::PlusTwo {
+                    "計測中 · +2".to_string()
+                } else {
+                    "計測中".to_string()
+                });
             }
-        } else if inspection_enabled.get_untracked() {
+        } else if preferences.get_untracked().inspection_enabled {
             set_inspection_started_at.set(browser_now());
             set_inspection_elapsed_ms.set(0.0);
             set_phase.set(TimerPhase::Inspection);
-            set_status_message.set("INSPECTION".to_string());
+            set_status_message.set("インスペクション".to_string());
         } else {
-            start_timer(set_phase, set_started_at, set_elapsed_ms, set_pending_penalty, Penalty::None);
-            set_status_message.set("SOLVING".to_string());
+            start_timer(
+                set_phase,
+                set_started_at,
+                set_elapsed_ms,
+                set_pending_penalty,
+                Penalty::None,
+            );
+            set_status_message.set("計測中".to_string());
         }
     };
 
@@ -212,33 +319,57 @@ pub fn App() -> impl IntoView {
         match phase.get_untracked() {
             TimerPhase::Running => {
                 let duration = (browser_now() - started_at.get_untracked()).max(0.0) as u64;
-                append_solve(solves, set_solves, duration, scramble.get_untracked(), pending_penalty.get_untracked());
+                append_solve(
+                    solves,
+                    set_solves,
+                    duration,
+                    scramble.get_untracked(),
+                    pending_penalty.get_untracked(),
+                );
                 set_elapsed_ms.set(duration as f64);
                 set_phase.set(TimerPhase::Stopped);
-                set_status_message.set("SOLVE RECORDED".to_string());
+                set_status_message.set("タイムを記録しました".to_string());
             }
             TimerPhase::Inspection => {
                 let spent = (browser_now() - inspection_started_at.get_untracked()).max(0.0);
                 let penalty = timer::inspection_penalty(spent);
                 if penalty == Penalty::Dnf {
-                    append_solve(solves, set_solves, 0, scramble.get_untracked(), Penalty::Dnf);
+                    append_solve(
+                        solves,
+                        set_solves,
+                        0,
+                        scramble.get_untracked(),
+                        Penalty::Dnf,
+                    );
                     set_phase.set(TimerPhase::Stopped);
                     set_pending_penalty.set(Penalty::Dnf);
-                    set_status_message.set("INSPECTION DNF".to_string());
+                    set_status_message.set("インスペクション DNF".to_string());
                 } else {
-                    start_timer(set_phase, set_started_at, set_elapsed_ms, set_pending_penalty, penalty);
-                    set_status_message.set("SOLVING".to_string());
+                    start_timer(
+                        set_phase,
+                        set_started_at,
+                        set_elapsed_ms,
+                        set_pending_penalty,
+                        penalty,
+                    );
+                    set_status_message.set("計測中".to_string());
                 }
             }
             _ => {
-                if inspection_enabled.get_untracked() {
+                if preferences.get_untracked().inspection_enabled {
                     set_inspection_started_at.set(browser_now());
                     set_inspection_elapsed_ms.set(0.0);
                     set_phase.set(TimerPhase::Inspection);
-                    set_status_message.set("INSPECTION".to_string());
+                    set_status_message.set("インスペクション".to_string());
                 } else {
-                    start_timer(set_phase, set_started_at, set_elapsed_ms, set_pending_penalty, Penalty::None);
-                    set_status_message.set("SOLVING".to_string());
+                    start_timer(
+                        set_phase,
+                        set_started_at,
+                        set_elapsed_ms,
+                        set_pending_penalty,
+                        Penalty::None,
+                    );
+                    set_status_message.set("計測中".to_string());
                 }
             }
         }
@@ -252,21 +383,12 @@ pub fn App() -> impl IntoView {
                 set_elapsed_ms.set(0.0);
                 set_inspection_elapsed_ms.set(0.0);
                 set_pending_penalty.set(Penalty::None);
-                set_status_message.set("NEW SCRAMBLE READY".to_string());
+                set_status_message.set("新しいスクランブル".to_string());
             }
             Err(error) => {
                 web_sys::console::error_1(&error.into());
-                set_status_message.set("SCRAMBLE ERROR".to_string());
+                set_status_message.set("スクランブル生成エラー".to_string());
             }
-        }
-    };
-
-    let apply_penalty = move |penalty: Penalty| {
-        let mut entries = solves.get_untracked();
-        if let Some(last) = entries.last_mut() {
-            last.penalty = penalty;
-            set_solves.set(entries.clone());
-            save_snapshot(&entries);
         }
     };
 
@@ -277,14 +399,80 @@ pub fn App() -> impl IntoView {
                 set_scramble.set(next);
                 set_phase.set(TimerPhase::Idle);
                 set_elapsed_ms.set(0.0);
+                set_inspection_elapsed_ms.set(0.0);
                 set_pending_penalty.set(Penalty::None);
-                set_status_message.set("EVENT CHANGED".to_string());
+                set_status_message.set("種目を変更しました".to_string());
             }
             Err(error) => {
                 web_sys::console::error_1(&error.into());
-                set_status_message.set("SCRAMBLE ERROR".to_string());
+                set_status_message.set("スクランブル生成エラー".to_string());
             }
         }
+    };
+
+    let generate_batch = move |_| {
+        match scramble::generate_many(selected_puzzle.get_untracked(), batch_count.get_untracked() as usize) {
+            Ok(results) => {
+                set_batch_results.set(results);
+                set_status_message.set("一括生成が完了しました".to_string());
+            }
+            Err(error) => {
+                web_sys::console::error_1(&error.into());
+                set_status_message.set(error);
+            }
+        }
+    };
+
+    let copy_batch = move |_| {
+        let text = batch_results.get_untracked().join("\n");
+        copy_text(&text);
+        set_status_message.set("スクランブルをコピーしました".to_string());
+    };
+
+    let copy_backup = move |_| {
+        match serde_json::to_string_pretty(&solves.get_untracked()) {
+            Ok(json) => {
+                copy_text(&json);
+                set_status_message.set("履歴データをJSON形式でコピーしました".to_string());
+            }
+            Err(error) => {
+                web_sys::console::error_1(&error.to_string().into());
+                set_status_message.set("バックアップの作成に失敗しました".to_string());
+            }
+        }
+    };
+
+    let handle_image_upload = move |event: Event| {
+        let Some(input) = event
+            .target()
+            .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
+        else {
+            return;
+        };
+        let Some(file) = input.files().and_then(|files| files.get(0)) else {
+            return;
+        };
+        let Ok(reader) = FileReader::new() else {
+            set_status_message.set("画像ファイルを読み込めません".to_string());
+            return;
+        };
+        let callback_reader = reader.clone();
+        let onload = Closure::wrap(Box::new(move |_event: Event| {
+            if let Ok(result) = callback_reader.result() {
+                if let Some(data_url) = result.as_string() {
+                    update_preferences(preferences, set_preferences, |current| {
+                        current.timer_background = Some(data_url);
+                    });
+                    set_status_message.set("背景画像を保存しました".to_string());
+                }
+            }
+        }) as Box<dyn FnMut(Event)>);
+        reader.set_onload(Some(onload.as_ref().unchecked_ref()));
+        if let Err(error) = reader.read_as_data_url(&file) {
+            web_sys::console::error_1(&error);
+            set_status_message.set("画像ファイルの読み込みに失敗しました".to_string());
+        }
+        onload.forget();
     };
 
     let timer_display = move || match phase.get() {
@@ -292,155 +480,515 @@ pub fn App() -> impl IntoView {
         TimerPhase::Armed => "0.00".to_string(),
         _ => timer::format_time_ms(elapsed_ms.get().max(0.0) as u64),
     };
+
     let stat = move || stats::calculate(&solves.get());
     let history_count = move || solves.get().len();
-    let best_display = move || stat().best_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
-    let ao5_display = move || stat().ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
-    let ao12_display = move || stat().ao12_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
-    let mean_display = move || stat().mean_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+    let best_display = move || {
+        stat()
+            .best_single_ms
+            .map(timer::format_time_ms)
+            .unwrap_or_else(|| "—".to_string())
+    };
+    let ao5_display = move || {
+        stat()
+            .ao5_ms
+            .map(timer::format_time_ms)
+            .unwrap_or_else(|| "—".to_string())
+    };
+    let ao12_display = move || {
+        stat()
+            .ao12_ms
+            .map(timer::format_time_ms)
+            .unwrap_or_else(|| "—".to_string())
+    };
+    let mean_display = move || {
+        stat()
+            .mean_ms
+            .map(timer::format_time_ms)
+            .unwrap_or_else(|| "—".to_string())
+    };
+
+    let theme_style = move || {
+        let current = preferences.get();
+        format!(
+            "--app-bg:{};--surface:{};--text:{};--muted:{};--accent:{};--line:{}",
+            current.background_color,
+            current.surface_color,
+            current.text_color,
+            current.muted_color,
+            current.accent_color,
+            current.border_color
+        )
+    };
+
+    let timer_wallpaper_style = move || {
+        preferences
+            .get()
+            .timer_background
+            .map(|image| format!("background-image:linear-gradient(180deg,rgba(255,255,255,.25),rgba(255,255,255,.58)),url(\"{image}\")"))
+            .unwrap_or_default()
+    };
+
+    let preview_style = move || {
+        let window_size = web_sys::window().map(|window| {
+            let width = window.inner_width().ok().and_then(|value| value.as_f64()).unwrap_or(16.0);
+            let height = window.inner_height().ok().and_then(|value| value.as_f64()).unwrap_or(9.0);
+            (width / height).max(0.35).min(3.0)
+        }).unwrap_or(16.0 / 9.0);
+        let position = match preview_position.get() {
+            Some((left, top)) => format!("left:{left}px;top:{top}px;right:auto;"),
+            None => "right:22px;top:86px;".to_string(),
+        };
+        format!("aspect-ratio:{window_size:.4};{position}")
+    };
 
     view! {
-        <main class="app-shell" class:compact=move || compact_mode.get() tabindex="0"
-            on:keydown=on_key_down on:keyup=on_key_up>
-            <div class="ambient ambient-one"></div>
-            <div class="ambient ambient-two"></div>
+        <main
+            class="app-shell"
+            class:compact=move || preferences.get().compact_mode
+            style=theme_style
+            tabindex="0"
+            on:keydown=on_key_down
+            on:keyup=on_key_up
+        >
             <header class="topbar">
-                <a class="brand" href="/" aria-label="sora home">
-                    <span class="brand-mark">"s"<span>"."</span></span><span class="brand-word">"sora"</span>
-                </a>
-                <div class="topbar-center"><span class="live-dot"></span><span>"LOCAL SESSION"</span><span class="topbar-divider"></span><span class="topbar-event">{move || selected_puzzle.get().label}</span></div>
-                <nav class="top-nav" aria-label="Main navigation">
-                    <button class:nav-active=move || active_page.get() == Page::Timer on:click=move |_| set_active_page.set(Page::Timer)>"Timer"</button>
-                    <button class:nav-active=move || active_page.get() == Page::Statistics on:click=move |_| set_active_page.set(Page::Statistics)>"Statistics"</button>
-                    <button class:nav-active=move || active_page.get() == Page::Settings on:click=move |_| set_active_page.set(Page::Settings)>"Settings"</button>
-                </nav>
+                <div class="topbar-left">
+                    <button
+                        class="nav-toggle"
+                        aria-label="ページメニューを開閉"
+                        title="ページメニュー"
+                        on:click=move |_| set_sidebar_expanded.update(|expanded| *expanded = !*expanded)
+                    >
+                        {move || if sidebar_expanded.get() { "◧" } else { "☰" }}
+                    </button>
+                    <a class="brand" href="/" aria-label="sora ホーム">
+                        <span class="brand-mark">"s"<span>"."</span></span>
+                        <span class="brand-word">"sora"</span>
+                    </a>
+                </div>
+                <div class="topbar-center">
+                    <span class="live-dot"></span>
+                    <span>"ローカルセッション"</span>
+                    <span class="topbar-divider"></span>
+                    <span class="topbar-event">{move || selected_puzzle.get().label}</span>
+                </div>
+                <div class="topbar-status">{move || status_message.get()}</div>
             </header>
-            <section class="workspace">
+
+            <section class="workspace" class:nav-expanded=move || sidebar_expanded.get()>
                 <aside class="left-rail">
-                    <div class="rail-label">"WORKSPACE"</div>
-                    <button class:rail-active=move || active_page.get() == Page::Timer on:click=move |_| set_active_page.set(Page::Timer)><span class="rail-icon">"◷"</span><span>"Timer"</span></button>
-                    <button class:rail-active=move || active_page.get() == Page::Statistics on:click=move |_| set_active_page.set(Page::Statistics)><span class="rail-icon">"⌁"</span><span>"Statistics"</span></button>
-                    <div class="rail-divider"></div>
-                    <div class="rail-label">"SESSION"</div>
-                    <div class="session-card"><span class="session-indicator"></span><div><strong>"Session 01"</strong><small>"Personal bests"</small></div><span class="session-menu">"···"</span></div>
-                    <div class="rail-spacer"></div>
-                    <div class="rail-footer"><span class="local-lock">"◇"</span><div><strong>"Stored locally"</strong><small>"Your solves stay on this device"</small></div></div>
-                </aside>
-                <div class="main-content">
-                    <div class="mobile-page-tabs">
-                        <button class:nav-active=move || active_page.get() == Page::Timer on:click=move |_| set_active_page.set(Page::Timer)>"Timer"</button>
-                        <button class:nav-active=move || active_page.get() == Page::Statistics on:click=move |_| set_active_page.set(Page::Statistics)>"Stats"</button>
-                        <button class:nav-active=move || active_page.get() == Page::Settings on:click=move |_| set_active_page.set(Page::Settings)>"Settings"</button>
+                    <nav class="rail-scroll" aria-label="ページ">
+                        <button class:rail-active=move || active_page.get() == Page::Timer on:click=move |_| navigate(Page::Timer) title="タイマー">
+                            <span class="rail-icon">"◷"</span><span class="rail-text">"タイマー"</span>
+                        </button>
+                        <button class:rail-active=move || active_page.get() == Page::Times on:click=move |_| navigate(Page::Times) title="タイム詳細">
+                            <span class="rail-icon">"☷"</span><span class="rail-text">"タイム詳細"</span>
+                        </button>
+                        <button class:rail-active=move || active_page.get() == Page::Statistics on:click=move |_| navigate(Page::Statistics) title="統計">
+                            <span class="rail-icon">"▥"</span><span class="rail-text">"統計"</span>
+                        </button>
+                        <button class:rail-active=move || active_page.get() == Page::ScrambleApi on:click=move |_| navigate(Page::ScrambleApi) title="スクランブルAPI">
+                            <span class="rail-icon">"⌘"</span><span class="rail-text">"スクランブルAPI"</span>
+                        </button>
+                        <button class:rail-active=move || active_page.get() == Page::Tools on:click=move |_| navigate(Page::Tools) title="ツール">
+                            <span class="rail-icon">"⚒"</span><span class="rail-text">"ツール"</span>
+                        </button>
+                    </nav>
+                    <div class="rail-bottom">
+                        <button class:rail-active=move || active_page.get() == Page::Settings on:click=move |_| navigate(Page::Settings) title="設定">
+                            <span class="rail-icon">"⚙"</span><span class="rail-text">"設定"</span>
+                        </button>
                     </div>
+                </aside>
+
+                <div class="main-content">
                     {move || match active_page.get() {
                         Page::Timer => view! {
-                            <div class="page-heading">
-                                <div><div class="eyebrow">"SPEEDCUBING / TIMER"</div><h1>"Time your next solve."</h1><p>"A quiet space for consistent progress."</p></div>
-                                <div class="heading-actions"><span class="session-pill"><span class="pulse-dot"></span>"SESSION ACTIVE"</span></div>
-                            </div>
-                            <div class="event-selector"><div class="section-kicker">"EVENT"</div><div class="event-list">
-                                {PUZZLES.iter().copied().map(|choice| {
-                                    let selected = selected_puzzle;
-                                    let select = select_puzzle;
-                                    view! { <button class:chosen=move || selected.get() == choice on:click=move |_| select(choice)>{choice.label}</button> }
-                                }).collect_view()}
-                            </div></div>
-                            <div class="timer-grid">
-                                <section class="timer-panel">
-                                    <div class="panel-topline"><div class="panel-caption"><span class="caption-dot"></span>"CURRENT SCRAMBLE"</div><div class="scramble-tools"><span class="scramble-index">"NEXT UP"</span><button class="icon-button" aria-label="Generate a new scramble" title="New scramble" on:click=generate_next><span>"↻"</span></button></div></div>
-                                    <div class="scramble-text">{scramble}</div>
-                                    <div class="timer-stage">
-                                        <div class="timer-status"><span class="status-line"></span><span>{move || if phase.get() == TimerPhase::Inspection { "INSPECTION".to_string() } else { status_message.get() }}</span>
-                                            {move || if phase.get() == TimerPhase::Inspection && inspection_elapsed_ms.get() >= 15_000.0 { view! { <span class="penalty-warning">"+2 WINDOW"</span> }.into_any() } else { view! {}.into_any() }}
-                                        </div>
-                                        <div class="time-readout" class:time-armed=move || phase.get() == TimerPhase::Armed class:time-running=move || phase.get() == TimerPhase::Running class:time-inspection=move || phase.get() == TimerPhase::Inspection>{timer_display}</div>
-                                        <div class="timer-unit">"MINUTES : SECONDS . CENTISECONDS"</div>
-                                        <div class="timer-controls"><button class="start-button" on:click=start_or_stop><span class="start-icon">{move || if phase.get() == TimerPhase::Running { "■" } else { "▶" }}</span><span>{move || if phase.get() == TimerPhase::Running { "STOP TIMER" } else if phase.get() == TimerPhase::Inspection { "START SOLVE" } else { "START TIMER" }}</span></button><span class="keyboard-hint"><kbd>"SPACE"</kbd>" hold · release to start"</span></div>
+                            <section class="timer-view">
+                                <div class="timer-page-heading">
+                                    <div>
+                                        <div class="eyebrow">"練習 / タイマー"</div>
+                                        <h1>"次の一手に集中する。"</h1>
                                     </div>
-                                    <div class="timer-panel-footer"><div class="precision-note"><span class="precision-icon">"◎"</span>"Monotonic high-resolution timing"</div><div class="timer-shortcuts"><span>"SPACE"</span><i>"Start / stop"</i></div></div>
-                                </section>
-                                <aside class="side-stack">
-                                    <section class="quick-stats panel">
-                                        <div class="side-heading"><span>"SESSION SNAPSHOT"</span><span class="side-menu">"···"</span></div>
-                                        <div class="snapshot-primary"><div class="snapshot-label">"PERSONAL BEST"</div><div class="snapshot-value">{best_display}</div><div class="snapshot-foot"><span class="trend-up">"↗"</span>"Best single"</div></div>
-                                        <div class="snapshot-grid"><div><span>"SOLVES"</span><strong>{history_count}</strong></div><div><span>"AO5"</span><strong>{ao5_display}</strong></div><div><span>"AO12"</span><strong>{ao12_display}</strong></div><div><span>"MEAN"</span><strong>{mean_display}</strong></div></div>
-                                        <button class="text-link" on:click=move |_| set_active_page.set(Page::Statistics)>"View full statistics" <span>"↗"</span></button>
+                                    <span class="session-pill"><span class="pulse-dot"></span>"練習中"</span>
+                                </div>
+
+                                <div class="event-selector">
+                                    <div class="section-kicker">"種目"</div>
+                                    <div class="event-list">
+                                        {PUZZLES.iter().copied().map(|choice| {
+                                            let selected = selected_puzzle;
+                                            let select = select_puzzle;
+                                            view! {
+                                                <button
+                                                    class:chosen=move || selected.get() == choice
+                                                    on:click=move |_| select(choice)
+                                                >
+                                                    {choice.label}
+                                                </button>
+                                            }
+                                        }).collect_view()}
+                                    </div>
+                                </div>
+
+                                <div class="timer-grid">
+                                    <section
+                                        class="timer-panel"
+                                        class:image-portrait=move || preferences.get().image_orientation == "portrait"
+                                        class:image-landscape=move || preferences.get().image_orientation == "landscape"
+                                    >
+                                        <div class="timer-wallpaper" style=timer_wallpaper_style></div>
+                                        <div class="panel-topline">
+                                            <div class="panel-caption"><span class="caption-dot"></span>"現在のスクランブル"</div>
+                                            <div class="scramble-tools">
+                                                <span class="scramble-index">"次の問題"</span>
+                                                <button class="icon-button" aria-label="新しいスクランブル" title="新しいスクランブル" on:click=generate_next>"↻"</button>
+                                            </div>
+                                        </div>
+                                        <div class="scramble-text">{scramble}</div>
+                                        <div class="timer-stage">
+                                            <div class="timer-status">
+                                                <span class="status-line"></span>
+                                                <span>{move || if phase.get() == TimerPhase::Inspection { "インスペクション".to_string() } else { status_message.get() }}</span>
+                                                {move || if phase.get() == TimerPhase::Inspection && inspection_elapsed_ms.get() >= 15_000.0 {
+                                                    view! { <span class="penalty-warning">"+2 判定"</span> }.into_any()
+                                                } else { view! {}.into_any() }}
+                                            </div>
+                                            <div
+                                                class="time-readout"
+                                                class:time-armed=move || phase.get() == TimerPhase::Armed
+                                                class:time-running=move || phase.get() == TimerPhase::Running
+                                                class:time-inspection=move || phase.get() == TimerPhase::Inspection
+                                            >
+                                                {timer_display}
+                                            </div>
+                                            <div class="timer-unit">"分 : 秒 . 1/100秒"</div>
+                                            <div class="timer-controls">
+                                                <button class="start-button" on:click=start_or_stop>
+                                                    <span class="start-icon">{move || if phase.get() == TimerPhase::Running { "■" } else { "▶" }}</span>
+                                                    <span>{move || if phase.get() == TimerPhase::Running { "ストップ" } else if phase.get() == TimerPhase::Inspection { "計測開始" } else { "スタート" }}</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="timer-panel-footer">
+                                            <span class="precision-note">"高精度・単調増加時計で計測"</span>
+                                            <span class="timer-shortcuts">"SPACE"</span>
+                                        </div>
                                     </section>
-                                    <section class="penalty-panel panel"><div class="side-heading"><span>"LAST SOLVE"</span><span class="muted-count">{move || solves.get().len().to_string()}</span></div><div class="last-solve-value">{move || solves.get().last().map(solve_label).unwrap_or_else(|| "—".to_string())}</div><div class="penalty-actions"><button on:click=move |_| apply_penalty(Penalty::None)>"OK"</button><button on:click=move |_| apply_penalty(Penalty::PlusTwo)>"+2"</button><button on:click=move |_| apply_penalty(Penalty::Dnf)>"DNF"</button></div><div class="panel-note">"Adjust the most recent result."</div></section>
-                                </aside>
-                            </div>
-                            <section class="history-panel panel">
-                                <div class="history-heading"><div><div class="section-kicker">"RECENT ACTIVITY"</div><h2>"Solve history"</h2></div><div class="history-actions"><span class="history-total">{history_count}" solves"</span><button on:click=move |_| set_active_page.set(Page::Statistics)>"All results ↗"</button></div></div>
-                                <div class="history-table"><div class="history-row history-head"><span>"NO."</span><span>"TIME"</span><span>"SCRAMBLE"</span><span>"STATUS"</span></div>
-                                    {move || {
-                                        let entries = solves.get();
-                                        if entries.is_empty() {
-                                            view! { <div class="empty-history"><span class="empty-icon">"◷"</span><strong>"Your first solve starts here."</strong><small>"Hold Space, then release to start the timer."</small></div> }.into_any()
-                                        } else {
-                                            entries.iter().rev().take(7).enumerate().map(|(index, solve)| {
-                                                let time = solve_label(solve);
-                                                let scramble_preview = solve.scramble.chars().take(34).collect::<String>();
-                                                let penalty_label = solve.penalty.label();
-                                                view! { <div class="history-row"><span class="history-number">{format!("{:02}", entries.len() - index)}</span><strong class="history-time">{time}</strong><span class="history-scramble">{scramble_preview}</span><span class="history-status" class:status-dnf=solve.penalty == Penalty::Dnf class:status-plus=solve.penalty == Penalty::PlusTwo>{if penalty_label.is_empty() { "VALID" } else { penalty_label }}</span></div> }
-                                            }).collect_view().into_any()
-                                        }
-                                    }}
+
+                                    <aside class="side-stack">
+                                        <section class="quick-stats panel">
+                                            <div class="side-heading"><span>"セッション概要"</span><span class="muted-count">{history_count}" 件"</span></div>
+                                            <div class="snapshot-primary">
+                                                <span class="snapshot-label">"ベストシングル"</span>
+                                                <strong class="snapshot-value">{best_display}</strong>
+                                            </div>
+                                            <div class="snapshot-grid">
+                                                <div><span>"AO5"</span><strong>{ao5_display}</strong></div>
+                                                <div><span>"AO12"</span><strong>{ao12_display}</strong></div>
+                                                <div><span>"平均"</span><strong>{mean_display}</strong></div>
+                                                <div><span>"DNF"</span><strong>{move || stat().dnf_count}</strong></div>
+                                            </div>
+                                            <button class="text-link" on:click=move |_| navigate(Page::Statistics)>"統計を確認する　↗"</button>
+                                        </section>
+                                        <section class="last-solve panel">
+                                            <div class="side-heading"><span>"直近のタイム"</span></div>
+                                            <strong class="last-solve-value">{move || solves.get().last().map(solve_label).unwrap_or_else(|| "—".to_string())}</strong>
+                                            <div class="penalty-actions">
+                                                <button on:click=move |_| {
+                                                    if let Some(last) = solves.get_untracked().last() {
+                                                        update_solve_penalty(solves, set_solves, last.id, Penalty::None);
+                                                    }
+                                                }>"OK"</button>
+                                                <button on:click=move |_| {
+                                                    if let Some(last) = solves.get_untracked().last() {
+                                                        update_solve_penalty(solves, set_solves, last.id, Penalty::PlusTwo);
+                                                    }
+                                                }>"+2"</button>
+                                                <button on:click=move |_| {
+                                                    if let Some(last) = solves.get_untracked().last() {
+                                                        update_solve_penalty(solves, set_solves, last.id, Penalty::Dnf);
+                                                    }
+                                                }>"DNF"</button>
+                                            </div>
+                                            <div class="panel-note">"直近の記録にペナルティを適用"</div>
+                                        </section>
+                                        <section class="recent-solves panel">
+                                            <div class="side-heading"><span>"最近の記録"</span><button class="text-link" on:click=move |_| navigate(Page::Times)>"すべて ↗"</button></div>
+                                            {move || {
+                                                let entries = solves.get();
+                                                if entries.is_empty() {
+                                                    view! { <div class="recent-empty">"記録はまだありません"</div> }.into_any()
+                                                } else {
+                                                    entries.iter().rev().take(3).enumerate().map(|(index, solve)| {
+                                                        view! {
+                                                            <div class="recent-row">
+                                                                <span>{format!("{:02}", entries.len() - index)}</span>
+                                                                <strong>{solve_label(solve)}</strong>
+                                                            </div>
+                                                        }
+                                                    }).collect_view().into_any()
+                                                }
+                                            }}
+                                        </section>
+                                    </aside>
                                 </div>
                             </section>
                         }.into_any(),
-                        Page::Statistics => view! {
-                            <div class="page-heading"><div><div class="eyebrow">"PERFORMANCE / ANALYTICS"</div><h1>"Your progress, in focus."</h1><p>"Every solve is a data point. Watch consistency take shape."</p></div><span class="session-pill"><span class="pulse-dot"></span>"SESSION 01"</span></div>
-                            <div class="stats-overview">
-                                <div class="stat-tile panel"><span class="tile-label">"SOLVES"</span><strong>{history_count}</strong><small>"Recorded attempts"</small></div>
-                                <div class="stat-tile panel"><span class="tile-label">"BEST SINGLE"</span><strong>{best_display}</strong><small>"Fastest valid solve"</small></div>
-                                <div class="stat-tile panel"><span class="tile-label">"CURRENT AO5"</span><strong>{ao5_display}</strong><small>"Trimmed average"</small></div>
-                                <div class="stat-tile panel"><span class="tile-label">"CURRENT AO12"</span><strong>{ao12_display}</strong><small>"Trimmed average"</small></div>
-                            </div>
-                            <div class="analytics-grid">
-                                <section class="panel analytics-panel"><div class="side-heading"><span>"SESSION TREND"</span><span class="muted-count">"LATEST 12"</span></div><div class="bar-chart">
+
+                        Page::Times => view! {
+                            <section class="content-page">
+                                <div class="page-heading">
+                                    <div><div class="eyebrow">"セッション / 記録"</div><h1>"タイム詳細"</h1><p>"個々の結果とスクランブルを確認・編集できます。"</p></div>
+                                    <span class="session-pill">{history_count}" 件"</span>
+                                </div>
+                                <section class="panel times-panel">
+                                    <div class="times-header"><span>"番号"</span><span>"タイム"</span><span>"スクランブル"</span><span>"操作"</span></div>
                                     {move || {
-                                        let mut recent: Vec<u64> = solves.get().iter().rev().take(12).filter_map(Solve::effective_time_ms).collect();
-                                        recent.reverse();
-                                        let maximum = recent.iter().copied().max().unwrap_or(1).max(1) as f64;
-                                        recent.into_iter().enumerate().map(|(index, value)| {
-                                            let height = ((value as f64 / maximum) * 82.0).max(8.0);
-                                            view! { <div class="chart-column" title=format!("{} — {}", index + 1, timer::format_time_ms(value))><div class="chart-bar" style=format!("height: {height:.1}%")></div><span>{index + 1}</span></div> }
-                                        }).collect_view()
+                                        let entries = solves.get();
+                                        if entries.is_empty() {
+                                            view! { <div class="empty-state"><strong>"まだ記録がありません"</strong><span>"タイマーで計測すると、ここに結果が追加されます。"</span></div> }.into_any()
+                                        } else {
+                                            entries.iter().rev().enumerate().map(|(index, solve)| {
+                                                let solve_id = solve.id;
+                                                let penalty = solve.penalty;
+                                                let scramble_text = solve.scramble.clone();
+                                                let time_text = solve_label(solve);
+                                                view! {
+                                                    <div class="times-row">
+                                                        <span class="row-number">{format!("{:03}", entries.len() - index)}</span>
+                                                        <strong class="row-time">{time_text}</strong>
+                                                        <span class="row-scramble" title=scramble_text.clone()>{scramble_text}</span>
+                                                        <div class="row-actions">
+                                                            <button class:chosen=penalty == Penalty::None title="OK" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::None)>"OK"</button>
+                                                            <button class:chosen=penalty == Penalty::PlusTwo title="+2" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::PlusTwo)>"+2"</button>
+                                                            <button class:chosen=penalty == Penalty::Dnf title="DNF" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::Dnf)>"DNF"</button>
+                                                            <button class="row-delete" title="記録を削除" on:click=move |_| delete_solve(solves, set_solves, solve_id)>"×"</button>
+                                                        </div>
+                                                    </div>
+                                                }
+                                            }).collect_view().into_any()
+                                        }
                                     }}
-                                </div><div class="chart-caption"><span>"FASTER"</span><span>"SOLVE ORDER →"</span><span>"SLOWER"</span></div></section>
-                                <section class="panel breakdown-panel"><div class="side-heading"><span>"SESSION BREAKDOWN"</span><span class="muted-count">"ALL TIME"</span></div><div class="breakdown-row"><span>"Mean"</span><strong>{mean_display}</strong></div><div class="breakdown-row"><span>"Best ao5"</span><strong>{move || stats::calculate(&solves.get()).best_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong></div><div class="breakdown-row"><span>"DNF count"</span><strong>{move || stats::calculate(&solves.get()).dnf_count}</strong></div><div class="breakdown-row"><span>"Valid solves"</span><strong>{move || solves.get().iter().filter(|solve| solve.penalty != Penalty::Dnf).count()}</strong></div><div class="breakdown-foot">"Averages trim the fastest and slowest result, following WCA-style ao calculation."</div></section>
-                            </div>
-                            <section class="panel full-history"><div class="history-heading"><div><div class="section-kicker">"COMPLETE SESSION"</div><h2>"All solves"</h2></div><span class="history-total">{history_count}" total"</span></div>
-                                {move || {
-                                    let entries = solves.get();
-                                    if entries.is_empty() {
-                                        view! { <div class="empty-history"><strong>"No solves recorded yet."</strong><small>"Complete a solve to begin your statistics."</small></div> }.into_any()
-                                    } else {
-                                        entries.iter().rev().take(50).enumerate().map(|(index, solve)| view! { <div class="full-history-row"><span class="history-number">{format!("{:02}", entries.len() - index)}</span><strong>{solve_label(solve)}</strong><span>{solve.scramble.clone()}</span><small>{solve.timestamp_ms.to_string()}</small></div> }).collect_view().into_any()
-                                    }
-                                }}
+                                </section>
                             </section>
                         }.into_any(),
+
+                        Page::Statistics => view! {
+                            <section class="content-page">
+                                <div class="page-heading">
+                                    <div><div class="eyebrow">"分析 / パフォーマンス"</div><h1>"統計"</h1><p>"記録の傾向と自己ベストをまとめて確認します。"</p></div>
+                                </div>
+                                <div class="stats-overview">
+                                    <div class="stat-tile panel"><span>"記録数"</span><strong>{history_count}</strong><small>"すべての試技"</small></div>
+                                    <div class="stat-tile panel"><span>"ベストシングル"</span><strong>{best_display}</strong><small>"最速の有効タイム"</small></div>
+                                    <div class="stat-tile panel"><span>"現在のAO5"</span><strong>{ao5_display}</strong><small>"直近5回の平均"</small></div>
+                                    <div class="stat-tile panel"><span>"現在のAO12"</span><strong>{ao12_display}</strong><small>"直近12回の平均"</small></div>
+                                    <div class="stat-tile panel"><span>"平均タイム"</span><strong>{mean_display}</strong><small>"DNFを除く平均"</small></div>
+                                    <div class="stat-tile panel"><span>"ベストAO5"</span><strong>{move || stat().best_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO5"</small></div>
+                                    <div class="stat-tile panel"><span>"DNF"</span><strong>{move || stat().dnf_count}</strong><small>"失格記録数"</small></div>
+                                    <div class="stat-tile panel"><span>"有効記録"</span><strong>{move || solves.get().iter().filter(|solve| solve.penalty != Penalty::Dnf).count()}</strong><small>"DNFを除外"</small></div>
+                                </div>
+                                <div class="analytics-grid">
+                                    <section class="panel analytics-panel">
+                                        <div class="side-heading"><span>"直近12回の推移"</span><span class="muted-count">"記録順"</span></div>
+                                        <div class="bar-chart">
+                                            {move || {
+                                                let mut recent: Vec<u64> = solves.get().iter().rev().take(12).filter_map(Solve::effective_time_ms).collect();
+                                                recent.reverse();
+                                                let maximum = recent.iter().copied().max().unwrap_or(1).max(1) as f64;
+                                                recent.into_iter().enumerate().map(|(index, value)| {
+                                                    let height = ((value as f64 / maximum) * 84.0).max(7.0);
+                                                    view! { <div class="chart-column" title=format!("{}回目 · {}", index + 1, timer::format_time_ms(value))><div class="chart-bar" style=format!("height:{height:.1}%")></div><span>{index + 1}</span></div> }
+                                                }).collect_view()
+                                            }}
+                                        </div>
+                                        <div class="chart-caption"><span>"速い"</span><span>"試技順 →"</span><span>"遅い"</span></div>
+                                    </section>
+                                    <section class="panel breakdown-panel">
+                                        <div class="side-heading"><span>"平均の計算"</span></div>
+                                        <div class="breakdown-row"><span>"AO5"</span><strong>"最速1件・最遅1件を除外"</strong></div>
+                                        <div class="breakdown-row"><span>"AO12"</span><strong>"最速1件・最遅1件を除外"</strong></div>
+                                        <div class="breakdown-row"><span>"+2"</span><strong>"2秒を加算"</strong></div>
+                                        <div class="breakdown-row"><span>"DNF"</span><strong>"平均に残るとDNF"</strong></div>
+                                    </section>
+                                </div>
+                                <button class="secondary-button" on:click=move |_| navigate(Page::Times)>"タイム詳細を開く"</button>
+                            </section>
+                        }.into_any(),
+
+                        Page::ScrambleApi => view! {
+                            <section class="content-page">
+                                <div class="page-heading">
+                                    <div><div class="eyebrow">"開発者向け / RUST WASM"</div><h1>"スクランブルAPI"</h1><p>"Rustで生成したスクランブルを1〜50件まとめて取得できます。"</p></div>
+                                    <span class="session-pill">"WASM API"</span>
+                                </div>
+                                <section class="panel api-controls">
+                                    <div class="section-kicker">"生成条件"</div>
+                                    <div class="event-list api-events">
+                                        {PUZZLES.iter().copied().map(|choice| {
+                                            let selected = selected_puzzle;
+                                            let select = select_puzzle;
+                                            view! { <button class:chosen=move || selected.get() == choice on:click=move |_| select(choice)>{choice.label}</button> }
+                                        }).collect_view()}
+                                    </div>
+                                    <div class="api-form-row">
+                                        <label for="batch-count">"生成数"</label>
+                                        <input id="batch-count" type="number" min="1" max="50" prop:value=move || batch_count.get().to_string()
+                                            on:input=move |event| {
+                                                let value = event_target_value(&event).parse::<u32>().unwrap_or(1).clamp(1, 50);
+                                                set_batch_count.set(value);
+                                            }
+                                        />
+                                        <span>"1〜50件"</span>
+                                        <button class="primary-button" on:click=generate_batch>"まとめて生成"</button>
+                                    </div>
+                                </section>
+                                <section class="panel generated-panel">
+                                    <div class="generated-heading">
+                                        <div><div class="section-kicker">"生成結果"</div><strong>{move || format!("{} 件", batch_results.get().len())}</strong></div>
+                                        <button class="secondary-button" disabled=move || batch_results.get().is_empty() on:click=copy_batch>"すべてコピー"</button>
+                                    </div>
+                                    {move || {
+                                        let results = batch_results.get();
+                                        if results.is_empty() {
+                                            view! { <div class="empty-state"><strong>"まだ生成されていません"</strong><span>"種目と件数を指定して生成してください。"</span></div> }.into_any()
+                                        } else {
+                                            results.iter().enumerate().map(|(index, item)| view! {
+                                                <div class="generated-row"><span>{format!("{:02}", index + 1)}</span><code>{item.clone()}</code></div>
+                                            }).collect_view().into_any()
+                                        }
+                                    }}
+                                </section>
+                                <section class="panel api-docs">
+                                    <div class="section-kicker">"公開関数"</div>
+                                    <code>sora_generate_scrambles(puzzle_key, count)</code>
+                                    <p>"戻り値はスクランブル文字列のJSON配列です。countは1〜50に制限されます。"</p>
+                                    <pre>"const result = await wasm.sora_generate_scrambles(\"333\", 10);\nconst scrambles = JSON.parse(result);"</pre>
+                                    <small>"この関数はWebAssembly内で動くAPIです。外部サービスからHTTPで呼べるREST APIは、サーバー公開先を用意した段階で追加します。"</small>
+                                </section>
+                            </section>
+                        }.into_any(),
+
+                        Page::Tools => view! {
+                            <section class="content-page">
+                                <div class="page-heading">
+                                    <div><div class="eyebrow">"補助機能 / 練習環境"</div><h1>"ツール"</h1><p>"計測方法やデータの管理に使う機能です。"</p></div>
+                                </div>
+                                <div class="tool-grid">
+                                    <section class="panel tool-card">
+                                        <div class="tool-icon">"◷"</div><h2>"WCAインスペクション"</h2>
+                                        <p>"計測前に15秒の確認時間を設けます。15秒を超えると+2、17秒以上でDNFになります。"</p>
+                                        <button class="toggle" class:toggle-on=move || preferences.get().inspection_enabled
+                                            aria-label="インスペクションの切り替え"
+                                            on:click=move |_| update_preferences(preferences, set_preferences, |current| current.inspection_enabled = !current.inspection_enabled)
+                                        ><span></span></button>
+                                    </section>
+                                    <section class="panel tool-card">
+                                        <div class="tool-icon">"⌘"</div><h2>"スクランブル一括生成"</h2>
+                                        <p>"指定した種目のスクランブルを最大50件生成できます。外部連携用のWASM関数も用意しています。"</p>
+                                        <button class="secondary-button" on:click=move |_| navigate(Page::ScrambleApi)>"生成画面を開く"</button>
+                                    </section>
+                                    <section class="panel tool-card">
+                                        <div class="tool-icon">"⇩"</div><h2>"履歴バックアップ"</h2>
+                                        <p>"現在のSolve履歴をJSON形式に変換してクリップボードへコピーします。"</p>
+                                        <button class="secondary-button" on:click=copy_backup>"JSONをコピー"</button>
+                                    </section>
+                                    <section class="panel tool-card">
+                                        <div class="tool-icon">"⌨"</div><h2>"キーボード操作"</h2>
+                                        <div class="shortcut-row"><span>"Space"</span><strong>"押して準備・離して開始 / 計測中に停止"</strong></div>
+                                        <div class="shortcut-row"><span>"OK / +2 / DNF"</span><strong>"直近の記録にペナルティを設定"</strong></div>
+                                    </section>
+                                </div>
+                            </section>
+                        }.into_any(),
+
                         Page::Settings => view! {
-                            <div class="page-heading"><div><div class="eyebrow">"PREFERENCES / CONFIGURATION"</div><h1>"Make it yours."</h1><p>"A few thoughtful controls for the way you practice."</p></div></div>
-                            <div class="settings-layout">
-                                <section class="panel settings-card"><div class="settings-card-heading"><div class="settings-symbol">"◷"</div><div><h2>"Timer behavior"</h2><p>"Choose how the timer starts and responds."</p></div></div>
-                                    <div class="setting-row"><div><strong>"WCA inspection"</strong><small>"Enable a 15-second inspection before each solve. 15–17 seconds adds +2; 17 seconds is DNF."</small></div><button class="toggle" class:toggle-on=move || inspection_enabled.get() on:click=move |_| set_inspection_enabled.update(|enabled| *enabled = !*enabled)><span></span></button></div>
-                                    <div class="setting-row"><div><strong>"Sound feedback"</strong><small>"Subtle audio cues for start and stop. (Coming soon)"</small></div><button class="toggle" class:toggle-on=move || sound_enabled.get() on:click=move |_| set_sound_enabled.update(|enabled| *enabled = !*enabled)><span></span></button></div>
+                            <section class="content-page settings-page">
+                                <div class="page-heading settings-heading">
+                                    <div><div class="eyebrow">"環境設定 / カスタマイズ"</div><h1>"設定"</h1><p>"画面の配色、タイマーの背景、表示方法を調整します。"</p></div>
+                                </div>
+                                <section class="panel settings-card">
+                                    <div class="settings-card-heading"><div class="settings-symbol">"◐"</div><div><h2>"配色"</h2><p>"各色を個別に変更できます。初期値は白と黒です。"</p></div></div>
+                                    <div class="color-grid">
+                                        <label class="color-control"><span>"背景"</span><input type="color" prop:value=move || preferences.get().background_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.background_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"パネル"</span><input type="color" prop:value=move || preferences.get().surface_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.surface_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"文字"</span><input type="color" prop:value=move || preferences.get().text_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.text_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"補助文字"</span><input type="color" prop:value=move || preferences.get().muted_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.muted_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"アクセント"</span><input type="color" prop:value=move || preferences.get().accent_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.accent_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"境界線"</span><input type="color" prop:value=move || preferences.get().border_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.border_color = event_target_value(&event)) /></label>
+                                    </div>
+                                    <div class="settings-card-footer"><button class="secondary-button" on:click=move |_| {
+                                        let defaults = Preferences::default();
+                                        set_preferences.set(defaults.clone());
+                                        persist_preferences(&defaults);
+                                    }>"初期配色に戻す"</button></div>
                                 </section>
-                                <section class="panel settings-card"><div class="settings-card-heading"><div class="settings-symbol">"▤"</div><div><h2>"Interface"</h2><p>"Tune the density of your workspace."</p></div></div>
-                                    <div class="setting-row"><div><strong>"Compact layout"</strong><small>"Reduce spacing in solve history and side panels."</small></div><button class="toggle" class:toggle-on=move || compact_mode.get() on:click=move |_| set_compact_mode.update(|enabled| *enabled = !*enabled)><span></span></button></div>
+
+                                <section class="panel settings-card">
+                                    <div class="settings-card-heading"><div class="settings-symbol">"▧"</div><div><h2>"タイマー背景画像"</h2><p>"選択した画像はこのブラウザー内に保存され、タイマー画面の背景に表示されます。"</p></div></div>
+                                    <div class="setting-row">
+                                        <div><strong>"画像ファイル"</strong><small>"端末内の画像を選択します。大きな画像は保存容量を多く使用します。"</small></div>
+                                        <input class="file-input" type="file" accept="image/*" on:change=handle_image_upload />
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"画像の向き"</strong><small>"縦向き・横向きの画像に合わせて表示方法を切り替えます。"</small></div>
+                                        <select class="select-input" prop:value=move || preferences.get().image_orientation
+                                            on:change=move |event| {
+                                                let orientation = event_target_value(&event);
+                                                update_preferences(preferences, set_preferences, |current| current.image_orientation = orientation);
+                                            }
+                                        >
+                                            <option value="landscape">"横向き"</option>
+                                            <option value="portrait">"縦向き"</option>
+                                        </select>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"背景画像"</strong><small>{move || if preferences.get().timer_background.is_some() { "画像を設定しています。" } else { "画像はまだ設定されていません。" }}</small></div>
+                                        <button class="secondary-button" disabled=move || preferences.get().timer_background.is_none()
+                                            on:click=move |_| update_preferences(preferences, set_preferences, |current| current.timer_background = None)
+                                        >"画像を削除"</button>
+                                    </div>
                                 </section>
-                                <section class="panel settings-card"><div class="settings-card-heading"><div class="settings-symbol">"◇"</div><div><h2>"Your data"</h2><p>"sora stores your session locally in this browser."</p></div></div>
-                                    <div class="setting-row"><div><strong>"Local solve history"</strong><small>{history_count}" solves saved on this device."</small></div><span class="local-badge">"LOCAL ONLY"</span></div>
-                                    <div class="setting-row"><div><strong>"Clear session history"</strong><small>"This removes all recorded solves from this browser."</small></div><button class="danger-button" on:click=move |_| { set_solves.set(Vec::new()); save_snapshot(&[]); set_status_message.set("SESSION CLEARED".to_string()); }>"Clear history"</button></div>
+
+                                <section class="panel settings-card">
+                                    <div class="settings-card-heading"><div class="settings-symbol">"▤"</div><div><h2>"表示"</h2><p>"情報の密度を調整します。"</p></div></div>
+                                    <div class="setting-row">
+                                        <div><strong>"コンパクト表示"</strong><small>"タイム一覧や補助パネルの余白を小さくします。"</small></div>
+                                        <button class="toggle" class:toggle-on=move || preferences.get().compact_mode aria-label="コンパクト表示の切り替え"
+                                            on:click=move |_| update_preferences(preferences, set_preferences, |current| current.compact_mode = !current.compact_mode)
+                                        ><span></span></button>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"インスペクション"</strong><small>"WCA形式の15秒インスペクションを有効にします。"</small></div>
+                                        <button class="toggle" class:toggle-on=move || preferences.get().inspection_enabled aria-label="インスペクションの切り替え"
+                                            on:click=move |_| update_preferences(preferences, set_preferences, |current| current.inspection_enabled = !current.inspection_enabled)
+                                        ><span></span></button>
+                                    </div>
                                 </section>
+                            </section>
+
+                            <div
+                                class="preview-widget"
+                                class:preview-large=move || preview_large.get()
+                                style=preview_style
+                                draggable="true"
+                                on:dragend=move |event: DragEvent| {
+                                    set_preview_position.set(Some((event.client_x() - 70, event.client_y() - 35)));
+                                }
+                                on:dblclick=move |_| set_preview_large.update(|large| *large = !*large)
+                            >
+                                <div class="preview-window">
+                                    <div class="preview-top"><span>"sora"</span><span>"◷"</span></div>
+                                    <div class="preview-scramble">{move || scramble.get()}</div>
+                                    <div class="preview-time">{timer_display}</div>
+                                    <div class="preview-bottom">"タイマー表示プレビュー"</div>
+                                </div>
                             </div>
-                        }.into_any()
+                        }.into_any(),
                     }}
                 </div>
             </section>
-            <footer class="app-footer"><span><span class="footer-mark">"s."</span>" sora "</span><span>"BUILT FOR THE NEXT PERSONAL BEST"</span><span>"RUST · WEBASSEMBLY · LOCAL FIRST"</span></footer>
         </main>
     }
 }
