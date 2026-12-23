@@ -21,6 +21,7 @@ pub struct Preferences {
     pub danger_color: String,
     pub inspection_enabled: bool,
     pub compact_mode: bool,
+    pub show_scramble_diagram: bool,
     pub timer_background: Option<String>,
     pub image_orientation: String,
     pub sessions: Vec<Session>,
@@ -50,6 +51,7 @@ impl Default for Preferences {
             danger_color: "#c23a3a".to_string(),
             inspection_enabled: false,
             compact_mode: false,
+            show_scramble_diagram: false,
             timer_background: None,
             image_orientation: "landscape".to_string(),
             sessions: vec![Session { id: "default".to_string(), name: "メイン".to_string(), created_at_ms: 0 }],
@@ -77,5 +79,6 @@ mod tests {
         assert_eq!(preferences.timer_color, "#111111");
         assert_eq!(preferences.target_single_ms, None);
         assert_eq!(preferences.target_ao5_ms, None);
+        assert!(!preferences.show_scramble_diagram);
     }
 }
