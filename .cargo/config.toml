@@ -1,0 +1,5 @@
+# The application obtains browser randomness directly through Web Crypto in Rust.
+# TNoodle's OS-entropy entry points are not used by sora; its seeded WCA API is used instead.
+# This selects getrandom's unsupported backend for WASM dependencies that are linked but unused.
+[target.wasm32-unknown-unknown]
+rustflags = ['--cfg', 'getrandom_backend="unsupported"']

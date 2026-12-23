@@ -1,0 +1,8 @@
+sora is distributed under the GNU General Public License, version 3 or (at your option) any later version.
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+The full license text is available at:
+https://www.gnu.org/licenses/gpl-3.0.html
+
+The project depends on tnoodle-rs, a Rust port of the World Cube Association's TNoodle library, which is distributed under GPL-3.0-or-later. The project's license metadata and distribution terms are aligned with that dependency.
