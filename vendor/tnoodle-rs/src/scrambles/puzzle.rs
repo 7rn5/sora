@@ -221,9 +221,10 @@ pub trait Puzzle: Send + Sync {
     /// Generates a scramble that is at least
     /// [`wca_min_scramble_distance`](Self::wca_min_scramble_distance) moves from solved.
     fn generate_wca_scramble(&self, r: &mut dyn RandomSource) -> String {
-        // TNoodle-WCA 1.3.1: the generic fringe solver is only supported when
-        // the puzzle's configured WCA minimum scramble distance is at most two.
-        if self.wca_min_scramble_distance() > 2 {
+        // TNoodle-WCA 1.3.1: do not route puzzles with a minimum distance
+        // above two through the generic fringe solver. Specialized state solvers
+        // (2x2, Pyraminx, Skewb, Square-1) remain supported.
+        if self.wca_min_scramble_distance() > 2 && self.solved_state().uses_generic_solver() {
             panic!(
                 "The generic fringe solver should not be used for minimum distance {} greater than 2. Please implement a custom solver!",
                 self.wca_min_scramble_distance()
