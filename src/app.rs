@@ -144,6 +144,47 @@ fn copy_text(text: &str) {
 }
 
 #[component]
+fn apply_palette(current: &mut Preferences, preset: &str) {
+    let colors: [&str; 15] = match preset {
+        "dark" => [
+            "#101010", "#1b1b1b", "#f5f5f5", "#a0a0a0", "#f5f5f5",
+            "#353535", "#ffffff", "#f5f5f5", "#181818", "#ffffff",
+            "#111111", "#2c2c2c", "#77c99b", "#f1c76e", "#ff7777",
+        ],
+        "ocean" => [
+            "#eef6fa", "#ffffff", "#15364a", "#5e7788", "#176b91",
+            "#cadde7", "#15364a", "#23495e", "#e5f2f7", "#176b91",
+            "#ffffff", "#d6ebf4", "#2f7d55", "#9a6700", "#c23a3a",
+        ],
+        "violet" => [
+            "#f5f1fa", "#ffffff", "#2b203d", "#776b89", "#7452a5",
+            "#ddd2ec", "#2b203d", "#4a3668", "#ede6f6", "#7452a5",
+            "#ffffff", "#e8ddf5", "#2f7d55", "#9a6700", "#c23a3a",
+        ],
+        _ => [
+            "#ffffff", "#f4f4f4", "#111111", "#666666", "#111111",
+            "#dedede", "#111111", "#111111", "#f4f4f4", "#111111",
+            "#ffffff", "#e8e8e8", "#2f7d55", "#9a6700", "#c23a3a",
+        ],
+    };
+
+    current.background_color = colors[0].to_string();
+    current.surface_color = colors[1].to_string();
+    current.text_color = colors[2].to_string();
+    current.muted_color = colors[3].to_string();
+    current.accent_color = colors[4].to_string();
+    current.border_color = colors[5].to_string();
+    current.timer_color = colors[6].to_string();
+    current.scramble_color = colors[7].to_string();
+    current.timer_surface_color = colors[8].to_string();
+    current.button_color = colors[9].to_string();
+    current.button_text_color = colors[10].to_string();
+    current.selection_color = colors[11].to_string();
+    current.success_color = colors[12].to_string();
+    current.warning_color = colors[13].to_string();
+    current.danger_color = colors[14].to_string();
+}
+
 pub fn App() -> impl IntoView {
     crate::api::install_global_api();
     let (solves, set_solves) = signal(storage::load_solves());
@@ -813,6 +854,10 @@ pub fn App() -> impl IntoView {
             .unwrap_or_else(|| "—".to_string())
     };
 
+    let apply_color_preset = move |preset: &'static str| {
+        update_preferences(preferences, set_preferences, |current| apply_palette(current, preset));
+    };
+
     let theme_style = move || {
         let current = preferences.get();
         format!(
@@ -1334,6 +1379,12 @@ pub fn App() -> impl IntoView {
                                 </div>
                                 <section class="panel settings-card">
                                     <div class="settings-card-heading"><div class="settings-symbol">"◐"</div><div><h2>"配色"</h2><p>"各色を個別に変更できます。初期値は白と黒です。"</p></div></div>
+                                    <div class="palette-presets">
+                                        <button on:click=move |_| apply_color_preset("light")>"白黒"</button>
+                                        <button on:click=move |_| apply_color_preset("dark")>"ダーク"</button>
+                                        <button on:click=move |_| apply_color_preset("ocean")>"オーシャン"</button>
+                                        <button on:click=move |_| apply_color_preset("violet")>"バイオレット"</button>
+                                    </div>
                                     <div class="color-grid">
                                         <label class="color-control"><span>"背景"</span><input type="color" prop:value=move || preferences.get().background_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.background_color = event_target_value(&event)) /></label>
                                         <label class="color-control"><span>"パネル"</span><input type="color" prop:value=move || preferences.get().surface_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.surface_color = event_target_value(&event)) /></label>
@@ -1351,11 +1402,7 @@ pub fn App() -> impl IntoView {
                                         <label class="color-control"><span>"警告表示"</span><input type="color" prop:value=move || preferences.get().warning_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.warning_color = event_target_value(&event)) /></label>
                                         <label class="color-control"><span>"エラー表示"</span><input type="color" prop:value=move || preferences.get().danger_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.danger_color = event_target_value(&event)) /></label>
                                     </div>
-                                    <div class="settings-card-footer"><button class="secondary-button" on:click=move |_| {
-                                        let defaults = Preferences::default();
-                                        set_preferences.set(defaults.clone());
-                                        persist_preferences(&defaults);
-                                    }>"初期配色に戻す"</button></div>
+                                    <div class="settings-card-footer"><button class="secondary-button" on:click=move |_| apply_color_preset("light")>"白黒の初期配色に戻す"</button></div>
                                 </section>
 
                                 <section class="panel settings-card">
