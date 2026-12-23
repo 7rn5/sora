@@ -168,6 +168,7 @@ pub fn App() -> impl IntoView {
     let (preview_position, set_preview_position) = signal(None::<(i32, i32)>);
     let (preview_drag, set_preview_drag) = signal(None::<(i32, i32, i32, f64, f64)>);
     let (new_session_name, set_new_session_name) = signal(String::new());
+    let (rename_session_name, set_rename_session_name) = signal(String::new());
 
     let tick_phase = phase;
     let tick_elapsed = set_elapsed_ms;
@@ -611,6 +612,24 @@ pub fn App() -> impl IntoView {
         set_status_message.set(format!("{}を作成しました", name));
     };
 
+    let rename_session = move |_| {
+        let new_name = rename_session_name.get_untracked().trim().to_string();
+        if new_name.is_empty() {
+            set_status_message.set("セッション名を入力してください".to_string());
+            return;
+        }
+        let mut current = preferences.get_untracked();
+        if let Some(session) = current.sessions.iter_mut().find(|session| session.id == current.active_session_id) {
+            session.name = new_name.clone();
+            set_preferences.set(current.clone());
+            persist_preferences(&current);
+            set_rename_session_name.set(String::new());
+            set_status_message.set(format!("セッション名を{}に変更しました", new_name));
+        } else {
+            set_status_message.set("セッションが見つかりません".to_string());
+        }
+    };
+
     let delete_session = move |_| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             set_status_message.set("計測中はセッションを削除できません".to_string());
@@ -990,6 +1009,21 @@ pub fn App() -> impl IntoView {
                                             on:input=move |event| set_new_session_name.set(event_target_value(&event))
                                         />
                                         <button class="primary-button" on:click=create_session>"セッションを作成"</button>
+                                        <div class="session-action-divider"></div>
+                                        <div class="session-form-label">"現在のセッション名を変更"</div>
+                                        <input
+                                            class="session-name-input"
+                                            type="text"
+                                            maxlength="32"
+                                            placeholder="新しいセッション名"
+                                            prop:value=move || rename_session_name.get()
+                                            on:input=move |event| set_rename_session_name.set(event_target_value(&event))
+                                        />
+                                        <button
+                                            class="secondary-button"
+                                            disabled=move || rename_session_name.get().trim().is_empty()
+                                            on:click=rename_session
+                                        >"名前を変更"</button>
                                         <small>"最大50個まで作成できます。"</small>
                                     </section>
                                     <section class="panel session-manager-card">
