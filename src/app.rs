@@ -1256,6 +1256,9 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"ベストAO12"</span><strong>{move || stat().best_ao12_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO12"</small></div>
                                     <div class="stat-tile panel"><span>"現在のAO100"</span><strong>{move || stat().ao100_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近100回"</small></div>
                                     <div class="stat-tile panel"><span>"中央値"</span><strong>{move || stat().median_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"有効記録の中央値"</small></div>
+                                    <div class="stat-tile panel"><span>"ワーストシングル"</span><strong>{move || stat().worst_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最も遅い有効タイム"</small></div>
+                                    <div class="stat-tile panel"><span>"標準偏差"</span><strong>{move || stat().stddev_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"小さいほど安定"</small></div>
+                                    <div class="stat-tile panel"><span>"+2"</span><strong>{move || stat().plus_two_count}</strong><small>"ペナルティ件数"</small></div>
                                 </div>
                                 <div class="analytics-grid">
                                     <section class="panel analytics-panel">
