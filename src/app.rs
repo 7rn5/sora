@@ -529,17 +529,24 @@ pub fn App() -> impl IntoView {
                         match serde_json::from_str::<Vec<Solve>>(&raw) {
                             Ok(mut legacy_solves) => {
                                 let mut current = preferences.get_untracked();
-                                if !current.sessions.iter().any(|session| session.id == "default") {
+                                if current.sessions.is_empty() {
                                     current.sessions.push(Session {
                                         id: "default".to_string(),
                                         name: "メイン".to_string(),
                                         created_at_ms: 0,
                                     });
                                 }
+                                let legacy_session_id = if current.sessions.iter().any(|session| session.id == "default") {
+                                    "default".to_string()
+                                } else if current.sessions.iter().any(|session| session.id == current.active_session_id) {
+                                    current.active_session_id.clone()
+                                } else {
+                                    current.sessions[0].id.clone()
+                                };
                                 for solve in &mut legacy_solves {
-                                    solve.session_id = "default".to_string();
+                                    solve.session_id = legacy_session_id.clone();
                                 }
-                                (legacy_solves, current.sessions, "default".to_string())
+                                (legacy_solves, current.sessions, legacy_session_id)
                             }
                             Err(error) => {
                                 web_sys::console::error_1(&error.to_string().into());
