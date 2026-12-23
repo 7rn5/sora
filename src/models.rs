@@ -53,6 +53,8 @@ pub struct BackupDocument {
     pub solves: Vec<Solve>,
     pub sessions: Vec<Session>,
     pub active_session_id: String,
+    #[serde(default = "default_puzzle_key")]
+    pub active_puzzle_key: String,
 }
 
 impl Solve {
@@ -103,6 +105,7 @@ mod tests {
                 created_at_ms: 50,
             }],
             active_session_id: "practice".to_string(),
+            active_puzzle_key: "333".to_string(),
         };
         let json = serde_json::to_string(&backup).expect("backup should serialize");
         let restored: BackupDocument = serde_json::from_str(&json).expect("backup should deserialize");
