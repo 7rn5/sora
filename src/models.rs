@@ -49,6 +49,15 @@ pub struct Session {
     pub created_at_ms: u64,
 }
 
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct SavedScramble {
+    pub id: String,
+    pub name: String,
+    pub puzzle_key: String,
+    pub algorithm: String,
+    pub created_at_ms: u64,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct BackupDocument {
     pub version: u8,
