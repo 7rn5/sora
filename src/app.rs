@@ -1,4 +1,4 @@
-use crate::models::{Penalty, Solve};
+use crate::models::{Penalty, Session, Solve};
 use crate::preferences::Preferences;
 use crate::scramble::{self, PuzzleChoice, PUZZLES};
 use crate::stats;
@@ -12,6 +12,7 @@ use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, Point
 enum Page {
     Timer,
     Times,
+    Sessions,
     Statistics,
     ScrambleApi,
     Tools,
@@ -98,6 +99,7 @@ fn append_solve(
     duration_ms: u64,
     scramble: String,
     puzzle_key: String,
+    session_id: String,
     penalty: Penalty,
 ) {
     let mut entries = solves.get_untracked();
@@ -110,6 +112,7 @@ fn append_solve(
         time_ms: duration_ms,
         scramble,
         puzzle_key,
+        session_id,
         penalty,
         timestamp_ms: now,
     });
@@ -164,6 +167,7 @@ pub fn App() -> impl IntoView {
     let (preview_large, set_preview_large) = signal(false);
     let (preview_position, set_preview_position) = signal(None::<(i32, i32)>);
     let (preview_drag, set_preview_drag) = signal(None::<(i32, i32, i32, f64, f64)>);
+    let (new_session_name, set_new_session_name) = signal(String::new());
 
     let tick_phase = phase;
     let tick_elapsed = set_elapsed_ms;
@@ -171,6 +175,7 @@ pub fn App() -> impl IntoView {
     let tick_inspection_started = inspection_started_at;
     let tick_scramble = scramble;
     let tick_selected_puzzle = selected_puzzle;
+    let tick_preferences = preferences;
     let tick_solves = solves;
     let tick_set_solves = set_solves;
     let tick_set_phase = set_phase;
@@ -192,6 +197,7 @@ pub fn App() -> impl IntoView {
                         0,
                         tick_scramble.get_untracked(),
                         tick_selected_puzzle.get_untracked().key.to_string(),
+                        tick_preferences.get_untracked().active_session_id.clone(),
                         Penalty::Dnf,
                     );
                     tick_set_pending.set(Penalty::Dnf);
@@ -255,6 +261,7 @@ pub fn App() -> impl IntoView {
                     duration,
                     scramble.get_untracked(),
                     selected_puzzle.get_untracked().key.to_string(),
+                    preferences.get_untracked().active_session_id.clone(),
                     pending_penalty.get_untracked(),
                 );
                 set_elapsed_ms.set(duration as f64);
@@ -291,6 +298,7 @@ pub fn App() -> impl IntoView {
                     0,
                     scramble.get_untracked(),
                     selected_puzzle.get_untracked().key.to_string(),
+                    preferences.get_untracked().active_session_id.clone(),
                     Penalty::Dnf,
                 );
                 set_phase.set(TimerPhase::Stopped);
@@ -337,6 +345,7 @@ pub fn App() -> impl IntoView {
                     duration,
                     scramble.get_untracked(),
                     selected_puzzle.get_untracked().key.to_string(),
+                    preferences.get_untracked().active_session_id.clone(),
                     pending_penalty.get_untracked(),
                 );
                 set_elapsed_ms.set(duration as f64);
@@ -353,6 +362,7 @@ pub fn App() -> impl IntoView {
                         0,
                         scramble.get_untracked(),
                         selected_puzzle.get_untracked().key.to_string(),
+                    preferences.get_untracked().active_session_id.clone(),
                         Penalty::Dnf,
                     );
                     set_phase.set(TimerPhase::Stopped);
@@ -543,16 +553,97 @@ pub fn App() -> impl IntoView {
 
     let selected_solves = move || {
         let puzzle_key = selected_puzzle.get().key;
-        solves.get().into_iter().filter(|solve| solve.puzzle_key == puzzle_key).collect::<Vec<_>>()
+        let session_id = preferences.get().active_session_id;
+        solves.get().into_iter().filter(|solve| solve.puzzle_key == puzzle_key && solve.session_id == session_id).collect::<Vec<_>>()
     };
     let stat = move || stats::calculate(&selected_solves());
     let history_count = move || selected_solves().len();
 
+    let current_session_name = move || {
+        let current = preferences.get();
+        current.sessions.iter()
+            .find(|session| session.id == current.active_session_id)
+            .map(|session| session.name.clone())
+            .unwrap_or_else(|| "メイン".to_string())
+    };
+
+    let select_session = move |session_id: String| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中はセッションを変更できません".to_string());
+            return;
+        }
+        let exists = preferences.get_untracked().sessions.iter().any(|session| session.id == session_id);
+        if !exists {
+            set_status_message.set("セッションが見つかりません".to_string());
+            return;
+        }
+        update_preferences(preferences, set_preferences, |current| current.active_session_id = session_id);
+        set_status_message.set("セッションを切り替えました".to_string());
+        set_active_page.set(Page::Timer);
+    };
+
+    let create_session = move |_| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中は新しいセッションを作成できません".to_string());
+            return;
+        }
+        let mut current = preferences.get_untracked();
+        if current.sessions.len() >= 50 {
+            set_status_message.set("セッションは最大50個まで作成できます".to_string());
+            return;
+        }
+        let typed_name = new_session_name.get_untracked().trim().to_string();
+        let name = if typed_name.is_empty() {
+            format!("セッション {}", current.sessions.len() + 1)
+        } else {
+            typed_name
+        };
+        let session_id = format!("session-{}-{}", wall_clock_ms(), current.sessions.len());
+        current.sessions.push(Session {
+            id: session_id.clone(),
+            name: name.clone(),
+            created_at_ms: wall_clock_ms(),
+        });
+        current.active_session_id = session_id;
+        set_preferences.set(current.clone());
+        persist_preferences(&current);
+        set_new_session_name.set(String::new());
+        set_status_message.set(format!("{}を作成しました", name));
+    };
+
+    let delete_session = move |_| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中はセッションを削除できません".to_string());
+            return;
+        }
+        let mut current = preferences.get_untracked();
+        if current.sessions.len() <= 1 {
+            set_status_message.set("最後のセッションは削除できません".to_string());
+            return;
+        }
+        let Some(window) = web_sys::window() else { return; };
+        let confirmed = window.confirm_with_message("現在のセッションと、その中の記録を削除します。続行しますか？").unwrap_or(false);
+        if !confirmed {
+            return;
+        }
+        let deleted_id = current.active_session_id.clone();
+        current.sessions.retain(|session| session.id != deleted_id);
+        current.active_session_id = current.sessions[0].id.clone();
+        let mut entries = solves.get_untracked();
+        entries.retain(|solve| solve.session_id != deleted_id);
+        set_solves.set(entries.clone());
+        save_snapshot(&entries);
+        set_preferences.set(current.clone());
+        persist_preferences(&current);
+        set_status_message.set("セッションと記録を削除しました".to_string());
+    };
+
     let copy_csv = move |_| {
-        let mut csv = String::from("No.,Event,Time (ms),Formatted Time,Penalty,Scramble,Timestamp (ms)\r\n");
+        let mut csv = String::from("Session,Event,Time (ms),Formatted Time,Penalty,Scramble,Timestamp (ms)\r\n");
         for (index, solve) in selected_solves().iter().enumerate() {
             let fields = [
                 (index + 1).to_string(),
+                current_session_name(),
                 solve.puzzle_key.clone(),
                 solve.time_ms.to_string(),
                 solve_label(solve),
@@ -660,7 +751,7 @@ pub fn App() -> impl IntoView {
                 </div>
                 <div class="topbar-center">
                     <span class="live-dot"></span>
-                    <span>"ローカルセッション"</span>
+                    <span>{current_session_name}</span>
                     <span class="topbar-divider"></span>
                     <span class="topbar-event">{move || selected_puzzle.get().label}</span>
                 </div>
@@ -675,6 +766,9 @@ pub fn App() -> impl IntoView {
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::Times on:click=move |_| navigate(Page::Times) title="タイム詳細">
                             <span class="rail-icon">"☷"</span><span class="rail-text">"タイム詳細"</span>
+                        </button>
+                        <button class:rail-active=move || active_page.get() == Page::Sessions on:click=move |_| navigate(Page::Sessions) title="セッション">
+                            <span class="rail-icon">"▣"</span><span class="rail-text">"セッション"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::Statistics on:click=move |_| navigate(Page::Statistics) title="統計">
                             <span class="rail-icon">"▥"</span><span class="rail-text">"統計"</span>
@@ -864,6 +958,73 @@ pub fn App() -> impl IntoView {
                                         }
                                     }}
                                 </section>
+                            </section>
+                        }.into_any(),
+
+                        Page::Sessions => view! {
+                            <section class="content-page">
+                                <div class="page-heading">
+                                    <div>
+                                        <div class="eyebrow">"練習 / データ整理"</div>
+                                        <h1>"セッション"</h1>
+                                        <p>"練習日や目的ごとに記録を分けて管理します。"</p>
+                                    </div>
+                                    <span class="session-pill">{move || preferences.get().sessions.len()}" セッション"</span>
+                                </div>
+                                <div class="stats-overview">
+                                    <div class="stat-tile panel"><span>"現在のセッション"</span><strong>{current_session_name}</strong><small>"選択中の記録先"</small></div>
+                                    <div class="stat-tile panel"><span>"現在の種目の記録"</span><strong>{history_count}</strong><small>"選択中のセッション内"</small></div>
+                                </div>
+                                <div class="session-manager-grid">
+                                    <section class="panel session-manager-card">
+                                        <div class="settings-card-heading">
+                                            <div class="settings-symbol">"＋"</div>
+                                            <div><h2>"新しいセッション"</h2><p>"新しい練習記録の保存先を作成します。"</p></div>
+                                        </div>
+                                        <input
+                                            class="session-name-input"
+                                            type="text"
+                                            maxlength="32"
+                                            placeholder="セッション名（省略可）"
+                                            prop:value=move || new_session_name.get()
+                                            on:input=move |event| set_new_session_name.set(event_target_value(&event))
+                                        />
+                                        <button class="primary-button" on:click=create_session>"セッションを作成"</button>
+                                        <small>"最大50個まで作成できます。"</small>
+                                    </section>
+                                    <section class="panel session-manager-card">
+                                        <div class="settings-card-heading">
+                                            <div class="settings-symbol">"▤"</div>
+                                            <div><h2>"セッション一覧"</h2><p>"選択したセッションの記録だけがタイム詳細と統計に表示されます。"</p></div>
+                                        </div>
+                                        <div class="session-list">
+                                            {move || {
+                                                let current = preferences.get();
+                                                let active_id = current.active_session_id.clone();
+                                                current.sessions.into_iter().map(|session| {
+                                                    let session_id = session.id.clone();
+                                                    let session_name = session.name.clone();
+                                                    let active = session_id == active_id;
+                                                    view! {
+                                                        <button
+                                                            class="session-list-item"
+                                                            class:session-list-active=active
+                                                            on:click=move |_| select_session(session_id.clone())
+                                                        >
+                                                            <span>{session_name}</span>
+                                                            <small>{if active { "使用中".to_string() } else { "切り替え".to_string() }}</small>
+                                                        </button>
+                                                    }
+                                                }).collect_view()
+                                            }}
+                                        </div>
+                                        <button
+                                            class="secondary-button danger-button"
+                                            disabled=move || preferences.get().sessions.len() <= 1
+                                            on:click=delete_session
+                                        >"現在のセッションを削除"</button>
+                                    </section>
+                                </div>
                             </section>
                         }.into_any(),
 
