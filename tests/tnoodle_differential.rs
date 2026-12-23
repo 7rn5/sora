@@ -84,6 +84,12 @@ fn normalize_svg(name: &str, svg: &str) -> Vec<String> {
 fn check_typed<P: Puzzle>(p: &P, f: &Value) {
     let name = p.short_name();
     let solved = p.solved_state();
+    if p.wca_min_scramble_distance() > 2 {
+        assert!(
+            !solved.uses_generic_solver(),
+            "{name}: a puzzle with WCA minimum distance > 2 must use a specialized solver"
+        );
+    }
     assert_eq!(
         solved.java_hash_code(),
         as_i32(&f["solvedHash"]),
