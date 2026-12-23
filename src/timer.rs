@@ -70,7 +70,7 @@ pub fn parse_time_ms(input: &str) -> Result<u64, String> {
     };
 
     let total_seconds = match parts.as_slice() {
-        [seconds_text] => seconds,
+        [_] => seconds,
         [minutes_text, _] => {
             let minutes = minutes_text.parse::<u64>()
                 .map_err(|_| "分の形式が正しくありません。".to_string())?;
