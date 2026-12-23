@@ -109,6 +109,7 @@ mod tests {
         }"#;
         let backup: BackupDocument = serde_json::from_str(json).expect("old v1 backup should deserialize");
         assert_eq!(backup.active_puzzle_key, "333");
+        assert!(backup.saved_scrambles.is_empty());
     }
 
     #[test]
@@ -132,7 +133,13 @@ mod tests {
             }],
             active_session_id: "practice".to_string(),
             active_puzzle_key: "333".to_string(),
-            saved_scrambles: Vec::new(),
+            saved_scrambles: vec![SavedScramble {
+                id: "saved-1".to_string(),
+                name: "練習用".to_string(),
+                puzzle_key: "333".to_string(),
+                algorithm: "R U R'".to_string(),
+                created_at_ms: 75,
+            }],
         };
         let json = serde_json::to_string(&backup).expect("backup should serialize");
         let restored: BackupDocument = serde_json::from_str(&json).expect("backup should deserialize");
