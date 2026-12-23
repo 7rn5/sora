@@ -6,6 +6,7 @@ description = "A Rust-first speedcubing timer compiled to WebAssembly"
 license = "GPL-3.0-or-later"
 
 [lib]
+name = "sora_core"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
