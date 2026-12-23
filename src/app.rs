@@ -40,6 +40,10 @@ fn solve_label(solve: &Solve) -> String {
     }
 }
 
+fn csv_escape(value: &str) -> String {
+    format!("\"{}\"", value.replace('"', "\"\""))
+}
+
 fn save_snapshot(solves: &[Solve]) {
     if let Err(error) = storage::save_solves(solves) {
         web_sys::console::error_1(&format!("sora: {error}").into());
@@ -539,6 +543,25 @@ pub fn App() -> impl IntoView {
     };
     let stat = move || stats::calculate(&selected_solves());
     let history_count = move || selected_solves().len();
+
+    let copy_csv = move |_| {
+        let mut csv = String::from("No.,Event,Time (ms),Formatted Time,Penalty,Scramble,Timestamp (ms)\r\n");
+        for (index, solve) in selected_solves().iter().enumerate() {
+            let fields = [
+                (index + 1).to_string(),
+                solve.puzzle_key.clone(),
+                solve.time_ms.to_string(),
+                solve_label(solve),
+                solve.penalty.label().to_string(),
+                solve.scramble.clone(),
+                solve.timestamp_ms.to_string(),
+            ];
+            csv.push_str(&fields.iter().map(|field| csv_escape(field)).collect::<Vec<_>>().join(","));
+            csv.push_str("\r\n");
+        }
+        copy_text(&csv);
+        set_status_message.set("現在の種目の記録をCSV形式でコピーしました".to_string());
+    };
     let best_display = move || {
         stat()
             .best_single_ms
@@ -707,6 +730,7 @@ pub fn App() -> impl IntoView {
                                             <div class="panel-caption"><span class="caption-dot"></span>"現在のスクランブル"</div>
                                             <div class="scramble-tools">
                                                 <span class="scramble-index">"次の問題"</span>
+                                                <button class="icon-button" aria-label="スクランブルをコピー" title="スクランブルをコピー" on:click=move |_| copy_text(&scramble.get_untracked())>"⧉"</button>
                                                 <button class="icon-button" aria-label="新しいスクランブル" title="新しいスクランブル" on:click=generate_next>"↻"</button>
                                             </div>
                                         </div>
@@ -805,7 +829,7 @@ pub fn App() -> impl IntoView {
                             <section class="content-page">
                                 <div class="page-heading">
                                     <div><div class="eyebrow">"セッション / 記録"</div><h1>"タイム詳細"</h1><p>"個々の結果とスクランブルを確認・編集できます。"</p></div>
-                                    <span class="session-pill">{history_count}" 件"</span>
+                                    <div class="times-toolbar"><span class="session-pill">{history_count}" 件"</span><button class="secondary-button" on:click=copy_csv>"CSVをコピー"</button></div>
                                 </div>
                                 <section class="panel times-panel">
                                     <div class="times-header"><span>"番号"</span><span>"タイム"</span><span>"スクランブル"</span><span>"操作"</span></div>
