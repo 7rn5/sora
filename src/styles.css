@@ -232,3 +232,5 @@ a{color:inherit;text-decoration:none}
 
 .target-setting-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.target-setting-field{display:flex;flex-direction:column;gap:7px;min-width:0}.target-setting-field>label{font-size:9px;font-weight:700;color:var(--muted)}.target-input-row{display:flex;align-items:center;gap:8px}.target-input-row .session-name-input{min-width:0;flex:1}.target-input-row .primary-button{min-height:38px;padding:0 13px;flex:0 0 auto}.settings-card>small{font-size:9px;color:var(--muted)}.goal-stat-tile{border-color:color-mix(in srgb,var(--success) 35%,var(--line))}
 @media(max-width:640px){.target-setting-grid{grid-template-columns:minmax(0,1fr);gap:12px}.target-input-row .primary-button{min-width:62px}}
+
+.timer-heading-actions{display:flex;align-items:center;gap:8px}.fullscreen-button{width:34px;height:34px;font-size:17px}
