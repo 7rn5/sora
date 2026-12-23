@@ -1,0 +1,114 @@
+use crate::models::{Penalty, Solve};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SessionStats {
+    pub solves: usize,
+    pub best_single_ms: Option<u64>,
+    pub mean_ms: Option<u64>,
+    pub ao5_ms: Option<u64>,
+    pub ao12_ms: Option<u64>,
+    pub best_ao5_ms: Option<u64>,
+    pub dnf_count: usize,
+}
+
+pub fn trimmed_average(solves: &[Solve], count: usize) -> Option<u64> {
+    if count < 3 || solves.len() < count {
+        return None;
+    }
+
+    let mut values: Vec<Option<u64>> = solves[solves.len() - count..]
+        .iter()
+        .map(Solve::effective_time_ms)
+        .collect();
+
+    values.sort_by_key(|value| value.unwrap_or(u64::MAX));
+    values.remove(0);
+    values.pop();
+
+    if values.iter().any(Option::is_none) || values.is_empty() {
+        return None;
+    }
+
+    let sum: u128 = values.iter().flatten().map(|value| u128::from(*value)).sum();
+    Some((sum / values.len() as u128) as u64)
+}
+
+pub fn best_average(solves: &[Solve], count: usize) -> Option<u64> {
+    if solves.len() < count || count < 3 {
+        return None;
+    }
+
+    solves.windows(count).filter_map(|window| trimmed_average(window, count)).min()
+}
+
+pub fn calculate(solves: &[Solve]) -> SessionStats {
+    let valid: Vec<u64> = solves.iter().filter_map(Solve::effective_time_ms).collect();
+    let mean_ms = if valid.is_empty() {
+        None
+    } else {
+        let sum: u128 = valid.iter().map(|value| u128::from(*value)).sum();
+        Some((sum / valid.len() as u128) as u64)
+    };
+
+    SessionStats {
+        solves: solves.len(),
+        best_single_ms: valid.iter().copied().min(),
+        mean_ms,
+        ao5_ms: trimmed_average(solves, 5),
+        ao12_ms: trimmed_average(solves, 12),
+        best_ao5_ms: best_average(solves, 5),
+        dnf_count: solves.iter().filter(|solve| solve.penalty == Penalty::Dnf).count(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn solve(id: u64, time_ms: u64, penalty: Penalty) -> Solve {
+        Solve { id, time_ms, scramble: String::new(), penalty, timestamp_ms: id }
+    }
+
+    #[test]
+    fn ao5_trims_one_fastest_and_one_slowest() {
+        let solves = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 11_000, Penalty::None),
+            solve(3, 12_000, Penalty::None),
+            solve(4, 13_000, Penalty::None),
+            solve(5, 20_000, Penalty::None),
+        ];
+        assert_eq!(trimmed_average(&solves, 5), Some(12_000));
+    }
+
+    #[test]
+    fn one_dnf_is_trimmed_as_the_slowest_result() {
+        let solves = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 11_000, Penalty::None),
+            solve(3, 12_000, Penalty::None),
+            solve(4, 13_000, Penalty::None),
+            solve(5, 20_000, Penalty::Dnf),
+        ];
+        assert_eq!(trimmed_average(&solves, 5), Some(12_000));
+    }
+
+    #[test]
+    fn two_dnfs_leave_a_dnf_in_the_average() {
+        let solves = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 11_000, Penalty::None),
+            solve(3, 12_000, Penalty::None),
+            solve(4, 13_000, Penalty::Dnf),
+            solve(5, 20_000, Penalty::Dnf),
+        ];
+        assert_eq!(trimmed_average(&solves, 5), None);
+    }
+
+    #[test]
+    fn plus_two_is_included_in_statistics() {
+        let solves = vec![solve(1, 10_000, Penalty::None), solve(2, 11_000, Penalty::PlusTwo)];
+        assert_eq!(calculate(&solves).best_single_ms, Some(10_000));
+        assert_eq!(calculate(&solves).mean_ms, Some(11_000));
+    }
+}

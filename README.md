@@ -1,3 +1,58 @@
 # sora
 
-A Rust-first speedcubing timer for the web. All application logic is written in Rust and compiled to WebAssembly.
+**sora** is an independent speedcubing timer built with Rust and WebAssembly.
+
+It is a separate project and does not share code, design systems, repositories, services, or infrastructure with any other project.
+
+## Core principles
+
+- **Rust-first:** application logic, state transitions, timing, scramble generation, statistics, persistence, and UI behavior are written in Rust.
+- **WebAssembly:** Rust is compiled to WASM and runs in the browser.
+- **No hand-written JavaScript or TypeScript:** the small JavaScript loader/glue emitted by the Rust/WASM toolchain is generated build output, not application logic.
+- **Accurate timing:** elapsed time is always derived from the browser's monotonic `performance.now()` clock, never accumulated from display frame intervals.
+- **Local-first:** solves and preferences are stored in the browser. No account or backend is required for the initial release.
+
+## Stack
+
+| Area | Technology |
+|---|---|
+| Language | Rust |
+| Browser runtime | WebAssembly |
+| UI | Leptos CSR |
+| Scrambles | `tnoodle-rs` (TNoodle Rust port) |
+| Browser APIs | `web-sys` from Rust |
+| Local persistence | LocalStorage |
+| Build | Cargo + Trunk |
+| CI | GitHub Actions |
+
+## Development
+
+Install the stable Rust toolchain, the `wasm32-unknown-unknown` target, and Trunk.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install --locked trunk
+trunk serve
+```
+
+Then open the local URL printed by Trunk.
+
+## Checks
+
+```sh
+cargo fmt --all -- --check
+cargo test --all-targets
+trunk build --release
+```
+
+## Current scope
+
+- 2×2 through 7×7 and selected WCA puzzles
+- TNoodle-based WCA-style random-state scrambles
+- Space-key timer with press-to-arm / release-to-start behavior
+- Optional inspection mode
+- +2 and DNF penalties
+- Local solve history and session statistics
+- Responsive dark interface
+
+The application is designed to expand with exports, deeper statistics, multi-session support, and optional synchronization without moving core timer logic out of Rust.

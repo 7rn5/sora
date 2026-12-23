@@ -1,0 +1,5 @@
+/target
+/dist
+/.Trunk.toml
+.DS_Store
+*.log

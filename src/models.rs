@@ -1,0 +1,39 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Penalty {
+    #[default]
+    None,
+    PlusTwo,
+    Dnf,
+}
+
+impl Penalty {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::None => "",
+            Self::PlusTwo => "+2",
+            Self::Dnf => "DNF",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Solve {
+    pub id: u64,
+    pub time_ms: u64,
+    pub scramble: String,
+    pub penalty: Penalty,
+    pub timestamp_ms: u64,
+}
+
+impl Solve {
+    pub fn effective_time_ms(&self) -> Option<u64> {
+        match self.penalty {
+            Penalty::None => Some(self.time_ms),
+            Penalty::PlusTwo => Some(self.time_ms.saturating_add(2_000)),
+            Penalty::Dnf => None,
+        }
+    }
+}
