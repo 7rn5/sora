@@ -71,6 +71,24 @@ pub fn generate_many(choice: PuzzleChoice, count: usize) -> Result<Vec<String>, 
     generate_from_official_puzzle(choice, count)
 }
 
+pub fn draw_svg(choice: PuzzleChoice, scramble: &str) -> Result<String, String> {
+    let drawing = match choice.key {
+        "333" | "333oh" => CubePuzzle::three_by_three().draw_scramble(Some(scramble), None),
+        "333ni" => CubePuzzle::three_by_three_no_inspection().draw_scramble(Some(scramble), None),
+        "333fm" => CubePuzzle::three_by_three_fewest_moves().draw_scramble(Some(scramble), None),
+        _ => {
+            let registry = PuzzleRegistry::from_key(choice.key)
+                .ok_or_else(|| format!("Unknown puzzle key: {}", choice.key))?;
+            registry.scrambler().draw_scramble(Some(scramble), None)
+        }
+    };
+
+    drawing
+        .map(|svg| svg.to_string())
+        .map_err(|error| format!("SVG描画に失敗しました: {error}"))
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,6 +109,14 @@ mod tests {
         let scramble = generate(choice).expect("3x3 scramble should generate");
         assert!(!scramble.trim().is_empty());
         assert!(scramble.split_whitespace().count() >= 15);
+    }
+
+    #[test]
+    fn draws_a_three_by_three_scramble_as_svg() {
+        let choice = PUZZLES.iter().find(|puzzle| puzzle.key == "333").copied().unwrap();
+        let svg = draw_svg(choice, "R U R'").expect("scramble drawing should succeed");
+        assert!(svg.starts_with("<svg"));
+        assert!(svg.contains("</svg>"));
     }
 
     #[test]
