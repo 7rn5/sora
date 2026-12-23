@@ -79,8 +79,10 @@ pub fn App() -> impl IntoView {
     let initial_solves = storage::load_solves();
     let (solves, set_solves) = signal(initial_solves);
     let (selected_puzzle, set_selected_puzzle) = signal(PUZZLES[1]);
+    // Render the application before running TNoodle's first WCA scramble generation.
+    // The first 3x3 solver initialization can be expensive on mobile browsers.
     let (scramble, set_scramble) = signal(
-        scramble::generate(PUZZLES[1]).unwrap_or_else(|_| "Scramble unavailable — tap refresh".to_string()),
+        "R U R' U' F2 D2 L U2 B' R2 F' D L2 U' B2 R' F2 U2 L' D2".to_string(),
     );
     let (phase, set_phase) = signal(TimerPhase::Idle);
     let (elapsed_ms, set_elapsed_ms) = signal(0.0_f64);
@@ -130,6 +132,30 @@ pub fn App() -> impl IntoView {
         );
     }
     callback.forget();
+
+    // Defer the first TNoodle generation until after Leptos has mounted and the
+    // browser has had time to paint the initial interface.
+    if let Some(window) = web_sys::window() {
+        let initial_puzzle = selected_puzzle.get_untracked();
+        let initial_scramble = set_scramble;
+        let initial_status = set_status_message;
+        let callback = wasm_bindgen::closure::Closure::wrap(Box::new(move || {
+            match scramble::generate(initial_puzzle) {
+                Ok(next) => {
+                    initial_scramble.set(next);
+                    initial_status.set("NEW SCRAMBLE READY".to_string());
+                }
+                Err(error) => {
+                    web_sys::console::error_1(&error.into());
+                    initial_status.set("SCRAMBLE ERROR".to_string());
+                }
+            }
+        }) as Box<dyn FnMut()>);
+        let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(
+            callback.as_ref().unchecked_ref(), 100,
+        );
+        callback.forget();
+    }
 
     let on_key_down = move |event: KeyboardEvent| {
         if event.code() != "Space" || event.repeat() { return; }
