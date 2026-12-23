@@ -7,7 +7,10 @@ pub struct SessionStats {
     pub mean_ms: Option<u64>,
     pub ao5_ms: Option<u64>,
     pub ao12_ms: Option<u64>,
+    pub ao100_ms: Option<u64>,
     pub best_ao5_ms: Option<u64>,
+    pub best_ao12_ms: Option<u64>,
+    pub median_ms: Option<u64>,
     pub dnf_count: usize,
 }
 
@@ -49,6 +52,13 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
         let sum: u128 = valid.iter().map(|value| u128::from(*value)).sum();
         Some((sum / valid.len() as u128) as u64)
     };
+    let mut ordered = valid.clone();
+    ordered.sort_unstable();
+    let median_ms = match ordered.len() {
+        0 => None,
+        length if length % 2 == 1 => Some(ordered[length / 2]),
+        length => Some(((u128::from(ordered[length / 2 - 1]) + u128::from(ordered[length / 2])) / 2) as u64),
+    };
 
     SessionStats {
         solves: solves.len(),
@@ -56,7 +66,10 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
         mean_ms,
         ao5_ms: trimmed_average(solves, 5),
         ao12_ms: trimmed_average(solves, 12),
+        ao100_ms: trimmed_average(solves, 100),
         best_ao5_ms: best_average(solves, 5),
+        best_ao12_ms: best_average(solves, 12),
+        median_ms,
         dnf_count: solves.iter().filter(|solve| solve.penalty == Penalty::Dnf).count(),
     }
 }
@@ -66,7 +79,7 @@ mod tests {
     use super::*;
 
     fn solve(id: u64, time_ms: u64, penalty: Penalty) -> Solve {
-        Solve { id, time_ms, scramble: String::new(), penalty, timestamp_ms: id }
+        Solve { id, time_ms, scramble: String::new(), puzzle_key: "333".to_string(), penalty, timestamp_ms: id }
     }
 
     #[test]
@@ -103,6 +116,17 @@ mod tests {
             solve(5, 20_000, Penalty::Dnf),
         ];
         assert_eq!(trimmed_average(&solves, 5), None);
+    }
+
+    #[test]
+    fn median_uses_the_middle_of_sorted_valid_times() {
+        let solves = vec![
+            solve(1, 12_000, Penalty::None),
+            solve(2, 10_000, Penalty::None),
+            solve(3, 14_000, Penalty::None),
+            solve(4, 11_000, Penalty::None),
+        ];
+        assert_eq!(calculate(&solves).median_ms, Some(11_500));
     }
 
     #[test]
