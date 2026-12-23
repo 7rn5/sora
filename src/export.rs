@@ -20,7 +20,7 @@ pub fn backup_json(
 }
 
 fn csv_escape(value: &str) -> String {
-    let safe_value = if value.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+    let safe_value = if matches!(value.chars().next(), Some('=' | '+' | '-' | '@' | '\t' | '\r')) {
         format!("'{value}")
     } else {
         value.to_string()
