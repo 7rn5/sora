@@ -8,9 +8,10 @@ pub struct PuzzleChoice {
     pub family: &'static str,
 }
 
-pub const PUZZLES: [PuzzleChoice; 16] = [
+pub const PUZZLES: [PuzzleChoice; 17] = [
     PuzzleChoice { key: "222", label: "2×2", family: "Cube" },
     PuzzleChoice { key: "333", label: "3×3", family: "Cube" },
+    PuzzleChoice { key: "333oh", label: "3×3 OH", family: "Other" },
     PuzzleChoice { key: "444", label: "4×4", family: "Cube" },
     PuzzleChoice { key: "555", label: "5×5", family: "Cube" },
     PuzzleChoice { key: "666", label: "6×6", family: "Cube" },
@@ -33,7 +34,7 @@ fn generate_from_official_puzzle(choice: PuzzleChoice, count: usize) -> Result<V
     }
 
     let results = match choice.key {
-        "333" => CubePuzzle::three_by_three()
+        "333" | "333oh" => CubePuzzle::three_by_three()
             .with_min_search_time(Duration::from_millis(200))
             .generate_scrambles(count),
         "333ni" => CubePuzzle::three_by_three_no_inspection()
@@ -77,6 +78,7 @@ mod tests {
     #[test]
     fn exposes_common_wca_puzzles() {
         assert!(PUZZLES.iter().any(|puzzle| puzzle.key == "333"));
+        assert!(PUZZLES.iter().any(|puzzle| puzzle.key == "333oh"));
         assert!(PUZZLES.iter().any(|puzzle| puzzle.key == "pyram"));
         assert!(PUZZLES.iter().any(|puzzle| puzzle.key == "sq1"));
         assert!(PUZZLES.iter().any(|puzzle| puzzle.key == "444ni"));
