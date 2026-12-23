@@ -47,6 +47,19 @@ pub fn best_average(solves: &[Solve], count: usize) -> Option<u64> {
     solves.windows(count).filter_map(|window| trimmed_average(window, count)).min()
 }
 
+pub fn time_distribution(solves: &[Solve], bucket_size_ms: u64) -> Vec<(u64, usize)> {
+    if bucket_size_ms == 0 {
+        return Vec::new();
+    }
+
+    let mut buckets = std::collections::BTreeMap::<u64, usize>::new();
+    for time_ms in solves.iter().filter_map(Solve::effective_time_ms) {
+        let bucket_start = (time_ms / bucket_size_ms) * bucket_size_ms;
+        *buckets.entry(bucket_start).or_insert(0) += 1;
+    }
+    buckets.into_iter().collect()
+}
+
 pub fn calculate(solves: &[Solve]) -> SessionStats {
     let valid: Vec<u64> = solves.iter().filter_map(Solve::effective_time_ms).collect();
     let mean_ms = if valid.is_empty() {
@@ -132,6 +145,19 @@ mod tests {
             solve(5, 20_000, Penalty::Dnf),
         ];
         assert_eq!(trimmed_average(&solves, 5), None);
+    }
+
+    #[test]
+    fn groups_effective_times_into_five_second_buckets() {
+        let solves = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 12_000, Penalty::PlusTwo),
+            solve(3, 14_000, Penalty::None),
+            solve(4, 20_000, Penalty::Dnf),
+            solve(5, 17_500, Penalty::None),
+        ];
+        assert_eq!(time_distribution(&solves, 5_000), vec![(10_000, 3), (15_000, 1)]);
+        assert!(time_distribution(&solves, 0).is_empty());
     }
 
     #[test]
