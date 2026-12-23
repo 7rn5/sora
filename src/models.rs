@@ -23,6 +23,10 @@ fn default_puzzle_key() -> String {
     "333".to_string()
 }
 
+fn default_session_id() -> String {
+    "default".to_string()
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Solve {
     pub id: u64,
@@ -30,8 +34,17 @@ pub struct Solve {
     pub scramble: String,
     #[serde(default = "default_puzzle_key")]
     pub puzzle_key: String,
+    #[serde(default = "default_session_id")]
+    pub session_id: String,
     pub penalty: Penalty,
     pub timestamp_ms: u64,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct Session {
+    pub id: String,
+    pub name: String,
+    pub created_at_ms: u64,
 }
 
 impl Solve {
