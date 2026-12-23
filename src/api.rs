@@ -4,9 +4,16 @@ use crate::scramble::{self, PUZZLES};
 use js_sys::{JSON, Object, Reflect};
 use wasm_bindgen::{closure::Closure, prelude::*};
 
+type GenerateClosure = Closure<dyn FnMut(String, u32) -> Result<JsValue, JsValue>>;
+type DrawClosure = Closure<dyn FnMut(String, String) -> Result<String, JsValue>>;
+
+struct GlobalApiClosures {
+    generate: GenerateClosure,
+    draw: DrawClosure,
+}
+
 thread_local! {
-    static GLOBAL_GENERATOR: RefCell<Option<Closure<dyn FnMut(String, u32) -> Result<JsValue, JsValue>>>> =
-        RefCell::new(None);
+    static GLOBAL_API_CLOSURES: RefCell<Option<GlobalApiClosures>> = RefCell::new(None);
 }
 
 #[wasm_bindgen]
@@ -18,6 +25,15 @@ pub fn sora_generate_scrambles(puzzle_key: &str, count: u32) -> Result<String, J
         .map_err(|error| JsValue::from_str(&error))?;
     serde_json::to_string(&generated)
         .map_err(|error| JsValue::from_str(&format!("JSON変換に失敗しました: {error}")))
+}
+
+#[wasm_bindgen]
+pub fn sora_draw_scramble_svg(puzzle_key: &str, scramble_text: &str) -> Result<String, JsValue> {
+    let choice = PUZZLES.iter().copied()
+        .find(|puzzle| puzzle.key == puzzle_key)
+        .ok_or_else(|| JsValue::from_str("未対応のパズル形式です。"))?;
+    scramble::draw_svg(choice, scramble_text)
+        .map_err(|error| JsValue::from_str(&error))
 }
 
 #[wasm_bindgen]
@@ -35,13 +51,20 @@ pub fn sora_supported_puzzles_json() -> Result<String, JsValue> {
 
 pub fn install_global_api() {
     let Some(window) = web_sys::window() else { return; };
-    GLOBAL_GENERATOR.with(|stored| {
+    GLOBAL_API_CLOSURES.with(|stored| {
         if stored.borrow().is_some() { return; }
+
         let generate = Closure::wrap(Box::new(
             |puzzle_key: String, count: u32| -> Result<JsValue, JsValue> {
                 JSON::parse(&sora_generate_scrambles(&puzzle_key, count)?)
             }
         ) as Box<dyn FnMut(String, u32) -> Result<JsValue, JsValue>>);
+
+        let draw = Closure::wrap(Box::new(
+            |puzzle_key: String, scramble_text: String| -> Result<String, JsValue> {
+                sora_draw_scramble_svg(&puzzle_key, &scramble_text)
+            }
+        ) as Box<dyn FnMut(String, String) -> Result<String, JsValue>>);
 
         let supported_json = match sora_supported_puzzles_json() {
             Ok(json) => json,
@@ -53,12 +76,13 @@ pub fn install_global_api() {
         };
         let api = Object::new();
         let generate_set = Reflect::set(&api, &JsValue::from_str("generateScrambles"), generate.as_ref());
+        let draw_set = Reflect::set(&api, &JsValue::from_str("drawScrambleSvg"), draw.as_ref());
         let puzzles_set = Reflect::set(&api, &JsValue::from_str("supportedPuzzles"), &supported_puzzles);
         let version_set = Reflect::set(&api, &JsValue::from_str("apiVersion"), &JsValue::from_str("1"));
-        if generate_set.is_ok() && puzzles_set.is_ok() && version_set.is_ok()
+        if generate_set.is_ok() && draw_set.is_ok() && puzzles_set.is_ok() && version_set.is_ok()
             && Reflect::set(&window, &JsValue::from_str("sora"), &api).is_ok()
         {
-            *stored.borrow_mut() = Some(generate);
+            *stored.borrow_mut() = Some(GlobalApiClosures { generate, draw });
         }
     });
 }
