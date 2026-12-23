@@ -357,6 +357,26 @@ pub fn App() -> impl IntoView {
         }
     };
 
+    let toggle_fullscreen = move |_| {
+        let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+            set_status_message.set("全画面表示を利用できません".to_string());
+            return;
+        };
+
+        if document.fullscreen_element().is_some() {
+            document.exit_fullscreen();
+            set_status_message.set("全画面表示を解除しました".to_string());
+        } else if let Some(root) = document.document_element() {
+            match root.request_fullscreen() {
+                Ok(()) => set_status_message.set("全画面表示に切り替えました".to_string()),
+                Err(error) => {
+                    web_sys::console::error_1(&error);
+                    set_status_message.set("全画面表示に切り替えられませんでした".to_string());
+                }
+            }
+        }
+    };
+
     let on_key_down = move |event: KeyboardEvent| {
         if event.alt_key() && !event.repeat()
             && matches!(event.code().as_str(), "ArrowLeft" | "ArrowRight")
@@ -1138,7 +1158,10 @@ pub fn App() -> impl IntoView {
                                         <div class="eyebrow">"練習 / タイマー"</div>
                                         <h1>"次の一手に集中する。"</h1>
                                     </div>
-                                    <span class="session-pill"><span class="pulse-dot"></span>"練習中"</span>
+                                    <div class="timer-heading-actions">
+                                        <span class="session-pill"><span class="pulse-dot"></span>"練習中"</span>
+                                        <button class="icon-button fullscreen-button" aria-label="全画面表示" title="全画面表示 / 解除" on:click=toggle_fullscreen>"⛶"</button>
+                                    </div>
                                 </div>
 
                                 <div class="event-selector">
