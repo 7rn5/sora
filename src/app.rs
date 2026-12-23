@@ -722,6 +722,19 @@ pub fn App() -> impl IntoView {
         set_status_message.set("スクランブルをコピーしました".to_string());
     };
 
+    let download_batch = move |_| {
+        let text = batch_results.get_untracked().join("\n");
+        match export::download_text(
+            "sora-scrambles.txt",
+            "text/plain;charset=utf-8",
+            &text,
+        ) {
+            Ok(()) => set_status_message.set("スクランブル一覧を保存しました".to_string()),
+            Err(error) => set_status_message.set(error),
+        }
+    };
+
+
     let copy_backup = move |_| {
         let current = preferences.get_untracked();
         match export::backup_json(
@@ -1779,7 +1792,10 @@ pub fn App() -> impl IntoView {
                                 <section class="panel generated-panel">
                                     <div class="generated-heading">
                                         <div><div class="section-kicker">"生成結果"</div><strong>{move || format!("{} 件", batch_results.get().len())}</strong></div>
-                                        <button class="secondary-button" disabled=move || batch_results.get().is_empty() on:click=copy_batch>"すべてコピー"</button>
+                                        <div class="generated-actions">
+                                            <button class="secondary-button" disabled=move || batch_results.get().is_empty() on:click=download_batch>"TXTを保存"</button>
+                                            <button class="secondary-button" disabled=move || batch_results.get().is_empty() on:click=copy_batch>"すべてコピー"</button>
+                                        </div>
                                     </div>
                                     {move || {
                                         let results = batch_results.get();
@@ -1787,7 +1803,19 @@ pub fn App() -> impl IntoView {
                                             view! { <div class="empty-state"><strong>"まだ生成されていません"</strong><span>"種目と件数を指定して生成してください。"</span></div> }.into_any()
                                         } else {
                                             results.iter().enumerate().map(|(index, item)| view! {
-                                                <div class="generated-row"><span>{format!("{:02}", index + 1)}</span><code>{item.clone()}</code></div>
+                                                {
+                                                    let copy_value = item.clone();
+                                                    view! {
+                                                        <div class="generated-row">
+                                                            <span>{format!("{:02}", index + 1)}</span>
+                                                            <code>{item.clone()}</code>
+                                                            <button class="generated-copy" aria-label="このスクランブルをコピー" title="コピー" on:click=move |_| {
+                                                                copy_text(&copy_value);
+                                                                set_status_message.set("スクランブルをコピーしました".to_string());
+                                                            }>"⧉"</button>
+                                                        </div>
+                                                    }
+                                                }
                                             }).collect_view().into_any()
                                         }
                                     }}
