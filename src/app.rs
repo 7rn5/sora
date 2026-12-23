@@ -718,8 +718,9 @@ pub fn App() -> impl IntoView {
                     algorithm,
                     created_at_ms,
                 });
+                let saved_items = current.saved_scrambles.clone();
                 update_preferences(preferences, set_preferences, |stored| {
-                    stored.saved_scrambles = current.saved_scrambles;
+                    stored.saved_scrambles = saved_items;
                 });
                 set_saved_scramble_name.set(String::new());
                 set_status_message.set(format!("{}をライブラリに保存しました", name));
@@ -1620,7 +1621,7 @@ pub fn App() -> impl IntoView {
                                                             </div>
                                                         </div>
                                                         <code>{saved.algorithm.clone()}</code>
-                                                        <small>{format!("保存日時: {}", timer::format_time_ms(saved.created_at_ms % 86_400_000))}</small>
+                                                        <small>{format!("保存日時: {}", js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(saved.created_at_ms as f64)).to_iso_string().as_string().unwrap_or_default())}</small>
                                                     </article>
                                                 }
                                             }).collect_view().into_any()
