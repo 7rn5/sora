@@ -790,12 +790,12 @@ pub fn App() -> impl IntoView {
                                                     }
                                                 }>"OK"</button>
                                                 <button on:click=move |_| {
-                                                    if let Some(last) = solves.get_untracked().last() {
+                                                    if let Some(last) = selected_solves().last() {
                                                         update_solve_penalty(solves, set_solves, last.id, Penalty::PlusTwo);
                                                     }
                                                 }>"+2"</button>
                                                 <button on:click=move |_| {
-                                                    if let Some(last) = solves.get_untracked().last() {
+                                                    if let Some(last) = selected_solves().last() {
                                                         update_solve_penalty(solves, set_solves, last.id, Penalty::Dnf);
                                                     }
                                                 }>"DNF"</button>
