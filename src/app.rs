@@ -169,6 +169,7 @@ pub fn App() -> impl IntoView {
     let (preview_drag, set_preview_drag) = signal(None::<(i32, i32, i32, f64, f64)>);
     let (new_session_name, set_new_session_name) = signal(String::new());
     let (rename_session_name, set_rename_session_name) = signal(String::new());
+    let (manual_time, set_manual_time) = signal(String::new());
 
     let tick_phase = phase;
     let tick_elapsed = set_elapsed_ms;
@@ -729,6 +730,29 @@ pub fn App() -> impl IntoView {
         set_status_message.set("セッションと記録を削除しました".to_string());
     };
 
+    let add_manual_time = move |_| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中は手動タイムを追加できません".to_string());
+            return;
+        }
+        match timer::parse_time_ms(&manual_time.get_untracked()) {
+            Ok(duration_ms) => {
+                append_solve(
+                    solves,
+                    set_solves,
+                    duration_ms,
+                    "手動入力".to_string(),
+                    selected_puzzle.get_untracked().key.to_string(),
+                    preferences.get_untracked().active_session_id.clone(),
+                    Penalty::None,
+                );
+                set_manual_time.set(String::new());
+                set_status_message.set("手動タイムを追加しました".to_string());
+            }
+            Err(error) => set_status_message.set(error),
+        }
+    };
+
     let copy_csv = move |_| {
         let mut csv = String::from("Session,Event,Time (ms),Formatted Time,Penalty,Scramble,Timestamp (ms)\r\n");
         for (index, solve) in selected_solves().iter().enumerate() {
@@ -1019,6 +1043,26 @@ pub fn App() -> impl IntoView {
                                 <div class="page-heading">
                                     <div><div class="eyebrow">"セッション / 記録"</div><h1>"タイム詳細"</h1><p>"個々の結果とスクランブルを確認・編集できます。"</p></div>
                                     <div class="times-toolbar"><span class="session-pill">{history_count}" 件"</span><button class="secondary-button" on:click=copy_csv>"CSVをコピー"</button></div>
+                                </div>
+                                <div class="panel manual-entry-panel">
+                                    <div class="manual-entry-copy">
+                                        <strong>"手動でタイムを追加"</strong>
+                                        <small>"秒・分:秒・時:分:秒に対応"</small>
+                                    </div>
+                                    <input
+                                        class="session-name-input manual-time-input"
+                                        type="text"
+                                        inputmode="decimal"
+                                        autocomplete="off"
+                                        placeholder="12.34 または 1:23.45"
+                                        prop:value=move || manual_time.get()
+                                        on:input=move |event| set_manual_time.set(event_target_value(&event))
+                                    />
+                                    <button
+                                        class="primary-button"
+                                        disabled=move || manual_time.get().trim().is_empty() || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection)
+                                        on:click=add_manual_time
+                                    >"追加"</button>
                                 </div>
                                 <section class="panel times-panel">
                                     <div class="times-header"><span>"番号"</span><span>"タイム"</span><span>"スクランブル"</span><span>"操作"</span></div>
