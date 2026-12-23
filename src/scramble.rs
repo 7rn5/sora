@@ -71,6 +71,50 @@ pub fn generate_many(choice: PuzzleChoice, count: usize) -> Result<Vec<String>, 
     generate_from_official_puzzle(choice, count)
 }
 
+pub fn generate_seeded_many(
+    choice: PuzzleChoice,
+    seed: &str,
+    count: usize,
+) -> Result<Vec<String>, String> {
+    if !(1..=50).contains(&count) {
+        return Err("生成数は1〜50の範囲で指定してください。".to_string());
+    }
+    let seed = seed.trim();
+    if seed.is_empty() {
+        return Err("シードを入力してください。".to_string());
+    }
+    if seed.chars().count() > 128 {
+        return Err("シードは128文字以内で入力してください。".to_string());
+    }
+
+    let results = match choice.key {
+        "333" | "333oh" => CubePuzzle::three_by_three()
+            .with_min_search_time(Duration::from_millis(200))
+            .generate_seeded_scrambles(seed, count),
+        "333ni" => CubePuzzle::three_by_three_no_inspection()
+            .with_min_search_time(Duration::from_millis(200))
+            .generate_seeded_scrambles(seed, count),
+        "333fm" => CubePuzzle::three_by_three_fewest_moves()
+            .with_min_search_time(Duration::from_millis(200))
+            .generate_seeded_scrambles(seed, count),
+        _ => {
+            let registry = PuzzleRegistry::from_key(choice.key)
+                .ok_or_else(|| format!("Unknown puzzle key: {}", choice.key))?;
+            registry.scrambler().generate_seeded_scrambles(seed, count)
+        }
+    };
+
+    if results.len() != count {
+        return Err(format!(
+            "要求数と生成数が一致しません（要求: {count}、生成: {}）。",
+            results.len()
+        ));
+    }
+
+    Ok(results)
+}
+
+
 pub fn draw_svg(choice: PuzzleChoice, scramble: &str) -> Result<String, String> {
     let drawing = match choice.key {
         "333" | "333oh" => CubePuzzle::three_by_three().draw_scramble(Some(scramble), None),
@@ -109,6 +153,26 @@ mod tests {
         let scramble = generate(choice).expect("3x3 scramble should generate");
         assert!(!scramble.trim().is_empty());
         assert!(scramble.split_whitespace().count() >= 15);
+    }
+
+    #[test]
+    fn seeded_three_by_three_generation_is_repeatable() {
+        let choice = PUZZLES.iter().find(|puzzle| puzzle.key == "333").copied().unwrap();
+        let first = generate_seeded_many(choice, "sora-repeatability-test", 5)
+            .expect("seeded generation should succeed");
+        let second = generate_seeded_many(choice, "sora-repeatability-test", 5)
+            .expect("same seed should generate again");
+        assert_eq!(first, second);
+        assert_eq!(first.len(), 5);
+    }
+
+    #[test]
+    fn seeded_generation_validates_seed_and_batch_size() {
+        let choice = PUZZLES.iter().find(|puzzle| puzzle.key == "333").copied().unwrap();
+        assert!(generate_seeded_many(choice, "", 1).is_err());
+        assert!(generate_seeded_many(choice, "x".repeat(129).as_str(), 1).is_err());
+        assert!(generate_seeded_many(choice, "seed", 0).is_err());
+        assert!(generate_seeded_many(choice, "seed", 51).is_err());
     }
 
     #[test]
