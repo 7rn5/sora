@@ -347,7 +347,7 @@ impl PuzzleState for FtoState {
 
     fn draw(&self, scheme: &ColorScheme) -> Svg {
         let mut svg = Svg::new(FtoPuzzle::new().preferred_size());
-        svg.root_mut().set_stroke_style(2, 10, "round");
+        svg.root_mut().set_stroke_style(1, 10, "round");
         let colors: [Option<Color>; 8] =
             std::array::from_fn(|i| scheme.get(MOVE_NAMES[i]).copied());
         for face in 0..8 {
