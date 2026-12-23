@@ -45,6 +45,8 @@ cargo test --all-targets
 trunk build --release
 ```
 
+`cargo test --all-targets` includes a Java TNoodle differential suite for all 17 WCA registry puzzles, using recorded seeded-scramble and SVG fixtures.
+
 ## Current scope
 
 - 2×2 through 7×7 and selected WCA puzzles
