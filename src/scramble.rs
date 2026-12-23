@@ -8,7 +8,7 @@ pub struct PuzzleChoice {
     pub family: &'static str,
 }
 
-pub const PUZZLES: [PuzzleChoice; 14] = [
+pub const PUZZLES: [PuzzleChoice; 16] = [
     PuzzleChoice { key: "222", label: "2×2", family: "Cube" },
     PuzzleChoice { key: "333", label: "3×3", family: "Cube" },
     PuzzleChoice { key: "444", label: "4×4", family: "Cube" },
@@ -23,6 +23,8 @@ pub const PUZZLES: [PuzzleChoice; 14] = [
     PuzzleChoice { key: "fto", label: "FTO", family: "Other" },
     PuzzleChoice { key: "333ni", label: "3×3 BLD", family: "Blind" },
     PuzzleChoice { key: "333fm", label: "3×3 FMC", family: "Other" },
+    PuzzleChoice { key: "444ni", label: "4×4 BLD", family: "Blind" },
+    PuzzleChoice { key: "555ni", label: "5×5 BLD", family: "Blind" },
 ];
 
 fn generate_from_official_puzzle(choice: PuzzleChoice, count: usize) -> Result<Vec<String>, String> {
@@ -77,6 +79,8 @@ mod tests {
         assert!(PUZZLES.iter().any(|puzzle| puzzle.key == "333"));
         assert!(PUZZLES.iter().any(|puzzle| puzzle.key == "pyram"));
         assert!(PUZZLES.iter().any(|puzzle| puzzle.key == "sq1"));
+        assert!(PUZZLES.iter().any(|puzzle| puzzle.key == "444ni"));
+        assert!(PUZZLES.iter().any(|puzzle| puzzle.key == "555ni"));
     }
 
     #[test]
