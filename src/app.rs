@@ -516,6 +516,7 @@ pub fn App() -> impl IntoView {
             solves: solves.get_untracked(),
             sessions: current.sessions,
             active_session_id: current.active_session_id,
+            active_puzzle_key: current.active_puzzle_key,
         };
         match serde_json::to_string_pretty(&backup) {
             Ok(json) => {
@@ -547,7 +548,7 @@ pub fn App() -> impl IntoView {
                 return;
             };
 
-            let (mut imported_solves, imported_sessions, active_session_id) =
+            let (mut imported_solves, imported_sessions, active_session_id, active_puzzle_key) =
                 match serde_json::from_str::<BackupDocument>(&raw) {
                     Ok(backup) => {
                         if backup.version != 1 {
@@ -570,7 +571,7 @@ pub fn App() -> impl IntoView {
                             set_status_message.set("選択中セッションが見つかりません".to_string());
                             return;
                         }
-                        (backup.solves, backup.sessions, backup.active_session_id)
+                        (backup.solves, backup.sessions, backup.active_session_id, backup.active_puzzle_key)
                     }
                     Err(_) => {
                         match serde_json::from_str::<Vec<Solve>>(&raw) {
@@ -593,7 +594,7 @@ pub fn App() -> impl IntoView {
                                 for solve in &mut legacy_solves {
                                     solve.session_id = legacy_session_id.clone();
                                 }
-                                (legacy_solves, current.sessions, legacy_session_id)
+                                (legacy_solves, current.sessions, legacy_session_id, current.active_puzzle_key)
                             }
                             Err(error) => {
                                 web_sys::console::error_1(&error.to_string().into());
@@ -615,6 +616,11 @@ pub fn App() -> impl IntoView {
                 return;
             }
 
+            if !PUZZLES.iter().any(|puzzle| puzzle.key == active_puzzle_key) {
+                set_status_message.set("選択中の種目が見つかりません".to_string());
+                return;
+            }
+
             let known_sessions: std::collections::HashSet<&str> =
                 imported_sessions.iter().map(|session| session.id.as_str()).collect();
             if imported_solves.iter().any(|solve| !known_sessions.contains(solve.session_id.as_str())) {
@@ -629,8 +635,15 @@ pub fn App() -> impl IntoView {
             let mut current_preferences = preferences.get_untracked();
             current_preferences.sessions = imported_sessions;
             current_preferences.active_session_id = active_session_id;
+            current_preferences.active_puzzle_key = active_puzzle_key.clone();
             set_preferences.set(current_preferences.clone());
             persist_preferences(&current_preferences);
+            if let Some(choice) = PUZZLES.iter().copied().find(|puzzle| puzzle.key == active_puzzle_key) {
+                set_selected_puzzle.set(choice);
+                if let Ok(next_scramble) = scramble::generate(choice) {
+                    set_scramble.set(next_scramble);
+                }
+            }
             set_solves.set(imported_solves.clone());
             save_snapshot(&imported_solves);
             set_status_message.set(format!("{}件の記録とセッションを復元しました", imported_solves.len()));
