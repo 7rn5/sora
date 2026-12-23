@@ -149,7 +149,7 @@ mod tests {
             id: "saved-1".to_string(),
             name: "練習用".to_string(),
             puzzle_key: "333".to_string(),
-            algorithm: "R U R\'".to_string(),
+            algorithm: "R U R'".to_string(),
             created_at_ms: 10,
         }];
         let json = backup_json(&[sample_solve("")], &sessions, "default", "333", &saved)
