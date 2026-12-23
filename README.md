@@ -52,8 +52,10 @@ trunk build --release
 - Space-key timer with press-to-arm / release-to-start behavior
 - Optional inspection mode
 - +2 and DNF penalties
-- Local solve history and session statistics
+- Event- and session-separated solve history
+- Session management with create, rename, switch, delete, and versioned backup restore
+- Manual time entry and CSV export
 - Responsive white-and-black interface with customizable color tokens
-- Browser-facing Rust/WASM scramble API (`window.sora.generateScrambles`)
+- Browser-facing Rust/WASM scramble API (`window.sora.generateScrambles`, 1–50 results)
 
-The application is designed to expand with exports, deeper statistics, multi-session support, and optional synchronization without moving core timer logic out of Rust.
+The application keeps timing, scramble generation, statistics, data migration, and session management in Rust. Browser integrations call the Rust/WASM API; an internet-facing HTTP service is a separate deployment concern.
