@@ -1,4 +1,5 @@
 use crate::models::{BackupDocument, Penalty, Session, Solve};
+use crate::export;
 use crate::preferences::Preferences;
 use crate::scramble::{self, PuzzleChoice, PUZZLES};
 use crate::stats;
@@ -595,22 +596,40 @@ pub fn App() -> impl IntoView {
 
     let copy_backup = move |_| {
         let current = preferences.get_untracked();
-        let backup = BackupDocument {
-            version: 1,
-            solves: solves.get_untracked(),
-            sessions: current.sessions,
-            active_session_id: current.active_session_id,
-            active_puzzle_key: current.active_puzzle_key,
-        };
-        match serde_json::to_string_pretty(&backup) {
+        match export::backup_json(
+            &solves.get_untracked(),
+            &current.sessions,
+            &current.active_session_id,
+            &current.active_puzzle_key,
+        ) {
             Ok(json) => {
                 copy_text(&json);
                 set_status_message.set("記録とセッションをJSON形式でコピーしました".to_string());
             }
             Err(error) => {
-                web_sys::console::error_1(&error.to_string().into());
-                set_status_message.set("バックアップの作成に失敗しました".to_string());
+                web_sys::console::error_1(&error.clone().into());
+                set_status_message.set(format!("バックアップの作成に失敗しました: {error}"));
             }
+        }
+    };
+
+    let download_backup = move |_| {
+        let current = preferences.get_untracked();
+        match export::backup_json(
+            &solves.get_untracked(),
+            &current.sessions,
+            &current.active_session_id,
+            &current.active_puzzle_key,
+        ) {
+            Ok(json) => match export::download_text(
+                "sora-backup.json",
+                "application/json;charset=utf-8",
+                &json,
+            ) {
+                Ok(()) => set_status_message.set("JSONバックアップを保存しました".to_string()),
+                Err(error) => set_status_message.set(error),
+            },
+            Err(error) => set_status_message.set(format!("バックアップの作成に失敗しました: {error}")),
         }
     };
 
@@ -915,24 +934,23 @@ pub fn App() -> impl IntoView {
     };
 
     let copy_csv = move |_| {
-        let mut csv = String::from("No.,Session,Event,Time (ms),Formatted Time,Penalty,Scramble,Comment,Timestamp (ms)\r\n");
-        for (index, solve) in selected_solves().iter().enumerate() {
-            let fields = [
-                (index + 1).to_string(),
-                current_session_name(),
-                solve.puzzle_key.clone(),
-                solve.time_ms.to_string(),
-                solve_label(solve),
-                solve.penalty.label().to_string(),
-                solve.scramble.clone(),
-                solve.comment.clone(),
-                solve.timestamp_ms.to_string(),
-            ];
-            csv.push_str(&fields.iter().map(|field| csv_escape(field)).collect::<Vec<_>>().join(","));
-            csv.push_str("\r\n");
-        }
+        let entries = selected_solves();
+        let csv = export::csv_document(&entries, &current_session_name());
         copy_text(&csv);
         set_status_message.set("現在の種目の記録をCSV形式でコピーしました".to_string());
+    };
+
+    let download_csv = move |_| {
+        let entries = selected_solves();
+        let csv = export::csv_document(&entries, &current_session_name());
+        match export::download_text(
+            "sora-times.csv",
+            "text/csv;charset=utf-8",
+            &csv,
+        ) {
+            Ok(()) => set_status_message.set("CSVファイルを保存しました".to_string()),
+            Err(error) => set_status_message.set(error),
+        }
     };
     let best_display = move || {
         stat()
@@ -1212,7 +1230,7 @@ pub fn App() -> impl IntoView {
                             <section class="content-page">
                                 <div class="page-heading">
                                     <div><div class="eyebrow">"セッション / 記録"</div><h1>"タイム詳細"</h1><p>"個々の結果とスクランブルを確認・編集できます。"</p></div>
-                                    <div class="times-toolbar"><span class="session-pill">{history_count}" 件"</span><button class="secondary-button" on:click=copy_csv>"CSVをコピー"</button></div>
+                                    <div class="times-toolbar"><span class="session-pill">{history_count}" 件"</span><button class="secondary-button" on:click=download_csv>"CSVを保存"</button><button class="secondary-button" on:click=copy_csv>"CSVをコピー"</button></div>
                                 </div>
                                 <div class="panel manual-entry-panel">
                                     <div class="manual-entry-copy">
@@ -1504,7 +1522,7 @@ pub fn App() -> impl IntoView {
                                     <section class="panel tool-card">
                                         <div class="tool-icon">"⇩"</div><h2>"履歴バックアップ"</h2>
                                         <p>"現在のSolve履歴をJSON形式に変換してクリップボードへコピーします。"</p>
-                                        <button class="secondary-button" on:click=copy_backup>"JSONをコピー"</button>
+                                        <div class="backup-actions"><button class="primary-button" on:click=download_backup>"JSONを保存"</button><button class="secondary-button" on:click=copy_backup>"JSONをコピー"</button></div>
                                         <input class="file-input" type="file" accept=".json,application/json" aria-label="JSONバックアップを読み込む" on:change=handle_backup_import />
                                     </section>
                                     <section class="panel tool-card">
