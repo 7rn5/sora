@@ -1039,6 +1039,10 @@ impl PuzzleState for CubeState {
         self.image_is_normalized()
     }
 
+    fn uses_generic_solver(&self) -> bool {
+        matches!(self.solver, CubeSolver::Bfs)
+    }
+
     fn solve_in(&self, n: i32) -> Option<String> {
         match self.solver {
             CubeSolver::Bfs => crate::scrambles::solve_in_bfs(self, n),
