@@ -234,3 +234,6 @@ a{color:inherit;text-decoration:none}
 @media(max-width:640px){.target-setting-grid{grid-template-columns:minmax(0,1fr);gap:12px}.target-input-row .primary-button{min-width:62px}}
 
 .timer-heading-actions{display:flex;align-items:center;gap:8px}.fullscreen-button{width:34px;height:34px;font-size:17px}
+
+.times-filter-panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(130px,190px) auto;align-items:center;gap:8px;padding:10px 12px;margin-bottom:12px}.times-filter-panel input,.times-filter-panel select{min-width:0}.times-filter-panel .secondary-button{min-height:36px;padding:0 11px;white-space:nowrap}
+@media(max-width:560px){.times-filter-panel{grid-template-columns:minmax(0,1fr) minmax(105px,125px);gap:7px}.times-filter-panel .secondary-button{grid-column:1/-1;justify-self:start;min-height:30px}}
