@@ -390,6 +390,10 @@ impl PuzzleState for PyraminxState {
         .solved_state()
     }
 
+    fn uses_generic_solver(&self) -> bool {
+        false
+    }
+
     fn solve_in(&self, n: i32) -> Option<String> {
         PyraminxSolver::new().solve_in(
             self.to_solver_state(),
