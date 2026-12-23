@@ -1,17 +1,64 @@
+use std::cell::RefCell;
+
 use crate::scramble::{self, PUZZLES};
-use wasm_bindgen::prelude::*;
+use js_sys::{JSON, Object, Reflect};
+use wasm_bindgen::{closure::Closure, prelude::*};
+
+thread_local! {
+    static GLOBAL_GENERATOR: RefCell<Option<Closure<dyn FnMut(String, u32) -> Result<JsValue, JsValue>>>> =
+        RefCell::new(None);
+}
 
 #[wasm_bindgen]
 pub fn sora_generate_scrambles(puzzle_key: &str, count: u32) -> Result<String, JsValue> {
-    let choice = PUZZLES
-        .iter()
-        .copied()
+    let choice = PUZZLES.iter().copied()
         .find(|puzzle| puzzle.key == puzzle_key)
         .ok_or_else(|| JsValue::from_str("未対応のパズル形式です。"))?;
-
     let generated = scramble::generate_many(choice, count as usize)
         .map_err(|error| JsValue::from_str(&error))?;
-
     serde_json::to_string(&generated)
         .map_err(|error| JsValue::from_str(&format!("JSON変換に失敗しました: {error}")))
+}
+
+#[wasm_bindgen]
+pub fn sora_supported_puzzles_json() -> Result<String, JsValue> {
+    let puzzles: Vec<serde_json::Value> = PUZZLES.iter().map(|puzzle| {
+        serde_json::json!({
+            "key": puzzle.key,
+            "label": puzzle.label,
+            "family": puzzle.family
+        })
+    }).collect();
+    serde_json::to_string(&puzzles)
+        .map_err(|error| JsValue::from_str(&format!("JSON変換に失敗しました: {error}")))
+}
+
+pub fn install_global_api() {
+    let Some(window) = web_sys::window() else { return; };
+    GLOBAL_GENERATOR.with(|stored| {
+        if stored.borrow().is_some() { return; }
+        let generate = Closure::wrap(Box::new(
+            |puzzle_key: String, count: u32| -> Result<JsValue, JsValue> {
+                JSON::parse(&sora_generate_scrambles(&puzzle_key, count)?)
+            }
+        ) as Box<dyn FnMut(String, u32) -> Result<JsValue, JsValue>>);
+
+        let supported_json = match sora_supported_puzzles_json() {
+            Ok(json) => json,
+            Err(error) => { web_sys::console::error_1(&error); return; }
+        };
+        let supported_puzzles = match JSON::parse(&supported_json) {
+            Ok(value) => value,
+            Err(error) => { web_sys::console::error_1(&error); return; }
+        };
+        let api = Object::new();
+        let generate_set = Reflect::set(&api, &JsValue::from_str("generateScrambles"), generate.as_ref());
+        let puzzles_set = Reflect::set(&api, &JsValue::from_str("supportedPuzzles"), &supported_puzzles);
+        let version_set = Reflect::set(&api, &JsValue::from_str("apiVersion"), &JsValue::from_str("1"));
+        if generate_set.is_ok() && puzzles_set.is_ok() && version_set.is_ok()
+            && Reflect::set(&window, &JsValue::from_str("sora"), &api).is_ok()
+        {
+            *stored.borrow_mut() = Some(generate);
+        }
+    });
 }
