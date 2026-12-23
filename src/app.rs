@@ -1476,7 +1476,7 @@ pub fn App() -> impl IntoView {
                                     <div class="section-kicker">"公開関数"</div>
                                     <code>sora_generate_scrambles(puzzle_key, count)</code>
                                     <p>"戻り値はスクランブル文字列のJSON配列です。countは1〜50に制限されます。"</p>
-                                    <pre>"const scrambles = window.sora.generateScrambles(\"333\", 10);\nconst svg = window.sora.drawScrambleSvg("333", scrambles[0]);\nconsole.log(svg, window.sora.supportedPuzzles);"</pre>
+                                    <pre>"const scrambles = window.sora.generateScrambles(\"333\", 10);\nconst svg = window.sora.drawScrambleSvg(\"333\", scrambles[0]);\nconsole.log(svg, window.sora.supportedPuzzles);"</pre>
                                     <small>"WASM初期化後、window.soraからRust製ジェネレーターを呼び出せます。返り値は文字列配列です。countは1〜50に制限されます。"</small>
                                 </section>
                             </section>
