@@ -4,7 +4,9 @@ use crate::models::{Penalty, Solve};
 pub struct SessionStats {
     pub solves: usize,
     pub best_single_ms: Option<u64>,
+    pub worst_single_ms: Option<u64>,
     pub mean_ms: Option<u64>,
+    pub stddev_ms: Option<u64>,
     pub ao5_ms: Option<u64>,
     pub ao12_ms: Option<u64>,
     pub ao100_ms: Option<u64>,
@@ -12,6 +14,7 @@ pub struct SessionStats {
     pub best_ao12_ms: Option<u64>,
     pub median_ms: Option<u64>,
     pub dnf_count: usize,
+    pub plus_two_count: usize,
 }
 
 pub fn trimmed_average(solves: &[Solve], count: usize) -> Option<u64> {
@@ -52,6 +55,16 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
         let sum: u128 = valid.iter().map(|value| u128::from(*value)).sum();
         Some((sum / valid.len() as u128) as u64)
     };
+    let stddev_ms = if valid.is_empty() {
+        None
+    } else {
+        let mean = valid.iter().map(|value| *value as f64).sum::<f64>() / valid.len() as f64;
+        let variance = valid.iter().map(|value| {
+            let difference = *value as f64 - mean;
+            difference * difference
+        }).sum::<f64>() / valid.len() as f64;
+        Some(variance.sqrt().round() as u64)
+    };
     let mut ordered = valid.clone();
     ordered.sort_unstable();
     let median_ms = match ordered.len() {
@@ -63,7 +76,9 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
     SessionStats {
         solves: solves.len(),
         best_single_ms: valid.iter().copied().min(),
+        worst_single_ms: valid.iter().copied().max(),
         mean_ms,
+        stddev_ms,
         ao5_ms: trimmed_average(solves, 5),
         ao12_ms: trimmed_average(solves, 12),
         ao100_ms: trimmed_average(solves, 100),
@@ -71,6 +86,7 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
         best_ao12_ms: best_average(solves, 12),
         median_ms,
         dnf_count: solves.iter().filter(|solve| solve.penalty == Penalty::Dnf).count(),
+        plus_two_count: solves.iter().filter(|solve| solve.penalty == Penalty::PlusTwo).count(),
     }
 }
 
@@ -127,6 +143,21 @@ mod tests {
             solve(4, 11_000, Penalty::None),
         ];
         assert_eq!(calculate(&solves).median_ms, Some(11_500));
+    }
+
+    #[test]
+    fn calculates_worst_time_standard_deviation_and_penalty_counts() {
+        let solves = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 12_000, Penalty::PlusTwo),
+            solve(3, 14_000, Penalty::None),
+            solve(4, 20_000, Penalty::Dnf),
+        ];
+        let result = calculate(&solves);
+        assert_eq!(result.worst_single_ms, Some(14_000));
+        assert_eq!(result.stddev_ms, Some(1_633));
+        assert_eq!(result.plus_two_count, 1);
+        assert_eq!(result.dnf_count, 1);
     }
 
     #[test]
