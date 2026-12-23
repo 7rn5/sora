@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Adapted from cube-tui/tnoodle-rs test helpers.
 //! Helpers shared by the differential tests.
 //!
 //! The fixtures in `tests/fixtures` were produced by running the original Java TNoodle with
