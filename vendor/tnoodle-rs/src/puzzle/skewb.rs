@@ -382,6 +382,10 @@ impl PuzzleState for SkewbState {
         .solved_state()
     }
 
+    fn uses_generic_solver(&self) -> bool {
+        false
+    }
+
     fn solve_in(&self, n: i32) -> Option<String> {
         SkewbSolver::new().solve_in(self.to_solver_state(), n, &mut self.search_random.source())
     }
