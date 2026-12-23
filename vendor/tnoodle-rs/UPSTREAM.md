@@ -11,7 +11,7 @@ The implementation is a Rust port of the official WCA [tnoodle-lib](https://gith
 
 The vendored source includes the official 1.3.1 changes relevant to this port:
 
-1. Generic fringe solving rejects a configured minimum scramble distance above two.
+1. WCA scramble generation rejects puzzles whose configured minimum scramble distance is above two, before invoking the generic fringe solver.
 2. FTO integer power uses checked multiplication and rejects overflow.
 3. FTO SVG outline stroke width is one instead of two.
 
