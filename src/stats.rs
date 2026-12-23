@@ -149,7 +149,7 @@ mod tests {
     fn calculates_worst_time_standard_deviation_and_penalty_counts() {
         let solves = vec![
             solve(1, 10_000, Penalty::None),
-            solve(2, 12_000, Penalty::PlusTwo),
+            solve(2, 10_000, Penalty::PlusTwo),
             solve(3, 14_000, Penalty::None),
             solve(4, 20_000, Penalty::Dnf),
         ];
