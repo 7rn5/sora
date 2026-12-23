@@ -212,6 +212,8 @@ pub fn App() -> impl IntoView {
     let (scramble, set_scramble) = signal(
         "R U R' U' F2 D2 L U2 B' R2 F' D L2 U' B2 R' F2 U2 L' D2".to_string(),
     );
+    let (scramble_history, set_scramble_history) = signal(vec![scramble.get_untracked()]);
+    let (scramble_history_index, set_scramble_history_index) = signal(0_usize);
     let (phase, set_phase) = signal(TimerPhase::Idle);
     let (elapsed_ms, set_elapsed_ms) = signal(0.0_f64);
     let (started_at, set_started_at) = signal(0.0_f64);
@@ -281,11 +283,15 @@ pub fn App() -> impl IntoView {
     if let Some(window) = web_sys::window() {
         let initial_puzzle = selected_puzzle.get_untracked();
         let initial_scramble = set_scramble;
+        let initial_history = set_scramble_history;
+        let initial_history_index = set_scramble_history_index;
         let initial_status = set_status_message;
         let callback = Closure::wrap(Box::new(move || {
             match scramble::generate(initial_puzzle) {
                 Ok(next) => {
-                    initial_scramble.set(next);
+                    initial_scramble.set(next.clone());
+                    initial_history.set(vec![next]);
+                    initial_history_index.set(0);
                     initial_status.set("スクランブルを生成しました".to_string());
                 }
                 Err(error) => {
@@ -310,6 +316,27 @@ pub fn App() -> impl IntoView {
     };
 
     let on_key_down = move |event: KeyboardEvent| {
+        if event.alt_key() && !event.repeat()
+            && matches!(event.code().as_str(), "ArrowLeft" | "ArrowRight")
+        {
+            if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+                return;
+            }
+            let history = scramble_history.get_untracked();
+            let index = scramble_history_index.get_untracked();
+            let next_index = if event.code() == "ArrowLeft" {
+                index.saturating_sub(1)
+            } else {
+                (index + 1).min(history.len().saturating_sub(1))
+            };
+            if let Some(previous) = history.get(next_index) {
+                set_scramble_history_index.set(next_index);
+                set_scramble.set(previous.clone());
+                set_status_message.set("スクランブル履歴を切り替えました".to_string());
+            }
+            event.prevent_default();
+            return;
+        }
         if event.code() != "Space" || event.repeat() {
             return;
         }
@@ -461,6 +488,37 @@ pub fn App() -> impl IntoView {
         }
     };
 
+    let previous_scramble = move |_| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            return;
+        }
+        let history = scramble_history.get_untracked();
+        let index = scramble_history_index.get_untracked();
+        if index > 0 {
+            let next_index = index - 1;
+            if let Some(previous) = history.get(next_index) {
+                set_scramble_history_index.set(next_index);
+                set_scramble.set(previous.clone());
+                set_status_message.set("前のスクランブル".to_string());
+            }
+        }
+    };
+    let next_scramble = move |_| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            return;
+        }
+        let history = scramble_history.get_untracked();
+        let index = scramble_history_index.get_untracked();
+        if index + 1 < history.len() {
+            let next_index = index + 1;
+            if let Some(next) = history.get(next_index) {
+                set_scramble_history_index.set(next_index);
+                set_scramble.set(next.clone());
+                set_status_message.set("次のスクランブル".to_string());
+            }
+        }
+    };
+
     let generate_next = move |_| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             set_status_message.set("計測中はスクランブルを変更できません".to_string());
@@ -468,6 +526,15 @@ pub fn App() -> impl IntoView {
         }
         match scramble::generate(selected_puzzle.get_untracked()) {
             Ok(next) => {
+                let mut history = scramble_history.get_untracked();
+                let current_index = scramble_history_index.get_untracked();
+                history.truncate(current_index.saturating_add(1));
+                history.push(next.clone());
+                if history.len() > 100 {
+                    history.remove(0);
+                }
+                set_scramble_history_index.set(history.len().saturating_sub(1));
+                set_scramble_history.set(history);
                 set_scramble.set(next);
                 set_phase.set(TimerPhase::Idle);
                 set_elapsed_ms.set(0.0);
@@ -491,6 +558,8 @@ pub fn App() -> impl IntoView {
         update_preferences(preferences, set_preferences, |current| current.active_puzzle_key = choice.key.to_string());
         match scramble::generate(choice) {
             Ok(next) => {
+                set_scramble_history.set(vec![next.clone()]);
+                set_scramble_history_index.set(0);
                 set_scramble.set(next);
                 set_phase.set(TimerPhase::Idle);
                 set_elapsed_ms.set(0.0);
@@ -656,6 +725,8 @@ pub fn App() -> impl IntoView {
             if let Some(choice) = PUZZLES.iter().copied().find(|puzzle| puzzle.key == active_puzzle_key) {
                 set_selected_puzzle.set(choice);
                 if let Ok(next_scramble) = scramble::generate(choice) {
+                    set_scramble_history.set(vec![next_scramble.clone()]);
+                    set_scramble_history_index.set(0);
                     set_scramble.set(next_scramble);
                 }
             }
@@ -1040,6 +1111,8 @@ pub fn App() -> impl IntoView {
                                             <div class="panel-caption"><span class="caption-dot"></span>"現在のスクランブル"</div>
                                             <div class="scramble-tools">
                                                 <span class="scramble-index">"次の問題"</span>
+                                                <button class="icon-button" aria-label="前のスクランブル" title="前のスクランブル" disabled=move || scramble_history_index.get() == 0 on:click=previous_scramble>"‹"</button>
+                                                <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || scramble_history_index.get() + 1 >= scramble_history.get().len() on:click=next_scramble>"›"</button>
                                                 <button class="icon-button" aria-label="スクランブルをコピー" title="スクランブルをコピー" on:click=move |_| copy_text(&scramble.get_untracked())>"⧉"</button>
                                                 <button class="icon-button" aria-label="新しいスクランブル" title="新しいスクランブル" disabled=move || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=generate_next>"↻"</button>
                                             </div>
