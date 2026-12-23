@@ -1,4 +1,4 @@
-use crate::models::{Penalty, Session, Solve};
+use crate::models::{BackupDocument, Penalty, Session, Solve};
 use crate::preferences::Preferences;
 use crate::scramble::{self, PuzzleChoice, PUZZLES};
 use crate::stats;
@@ -463,10 +463,17 @@ pub fn App() -> impl IntoView {
     };
 
     let copy_backup = move |_| {
-        match serde_json::to_string_pretty(&solves.get_untracked()) {
+        let current = preferences.get_untracked();
+        let backup = BackupDocument {
+            version: 1,
+            solves: solves.get_untracked(),
+            sessions: current.sessions,
+            active_session_id: current.active_session_id,
+        };
+        match serde_json::to_string_pretty(&backup) {
             Ok(json) => {
                 copy_text(&json);
-                set_status_message.set("履歴データをJSON形式でコピーしました".to_string());
+                set_status_message.set("記録とセッションをJSON形式でコピーしました".to_string());
             }
             Err(error) => {
                 web_sys::console::error_1(&error.to_string().into());
@@ -492,18 +499,76 @@ pub fn App() -> impl IntoView {
                 set_status_message.set("バックアップの形式が正しくありません".to_string());
                 return;
             };
-            match serde_json::from_str::<Vec<Solve>>(&raw) {
-                Ok(imported) if imported.len() <= 2_000 => {
-                    set_solves.set(imported.clone());
-                    save_snapshot(&imported);
-                    set_status_message.set(format!("{}件の記録を復元しました", imported.len()));
-                }
-                Ok(_) => set_status_message.set("記録は2,000件まで読み込めます".to_string()),
-                Err(error) => {
-                    web_sys::console::error_1(&error.to_string().into());
-                    set_status_message.set("JSON形式を確認してください".to_string());
-                }
+
+            let (mut imported_solves, imported_sessions, active_session_id) =
+                match serde_json::from_str::<BackupDocument>(&raw) {
+                    Ok(backup) => {
+                        if backup.version != 1 {
+                            set_status_message.set("未対応のバックアップバージョンです".to_string());
+                            return;
+                        }
+                        if backup.sessions.is_empty() || backup.sessions.len() > 50 {
+                            set_status_message.set("セッション数が正しくありません".to_string());
+                            return;
+                        }
+                        let ids: Vec<&str> = backup.sessions.iter().map(|session| session.id.as_str()).collect();
+                        if ids.iter().any(|id| id.is_empty())
+                            || ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len()
+                            || backup.sessions.iter().any(|session| session.name.trim().is_empty())
+                        {
+                            set_status_message.set("セッション情報が正しくありません".to_string());
+                            return;
+                        }
+                        if !backup.sessions.iter().any(|session| session.id == backup.active_session_id) {
+                            set_status_message.set("選択中セッションが見つかりません".to_string());
+                            return;
+                        }
+                        (backup.solves, backup.sessions, backup.active_session_id)
+                    }
+                    Err(_) => {
+                        match serde_json::from_str::<Vec<Solve>>(&raw) {
+                            Ok(mut legacy_solves) => {
+                                let mut current = preferences.get_untracked();
+                                if !current.sessions.iter().any(|session| session.id == "default") {
+                                    current.sessions.push(Session {
+                                        id: "default".to_string(),
+                                        name: "メイン".to_string(),
+                                        created_at_ms: 0,
+                                    });
+                                }
+                                for solve in &mut legacy_solves {
+                                    solve.session_id = "default".to_string();
+                                }
+                                (legacy_solves, current.sessions, "default".to_string())
+                            }
+                            Err(error) => {
+                                web_sys::console::error_1(&error.to_string().into());
+                                set_status_message.set("JSON形式を確認してください".to_string());
+                                return;
+                            }
+                        }
+                    }
+                };
+
+            if imported_solves.len() > 2_000 {
+                set_status_message.set("記録は2,000件まで読み込めます".to_string());
+                return;
             }
+            if imported_sessions.is_empty() || imported_sessions.len() > 50
+                || !imported_sessions.iter().any(|session| session.id == active_session_id)
+            {
+                set_status_message.set("セッション情報が正しくありません".to_string());
+                return;
+            }
+
+            let mut current_preferences = preferences.get_untracked();
+            current_preferences.sessions = imported_sessions;
+            current_preferences.active_session_id = active_session_id;
+            set_preferences.set(current_preferences.clone());
+            persist_preferences(&current_preferences);
+            set_solves.set(imported_solves.clone());
+            save_snapshot(&imported_solves);
+            set_status_message.set(format!("{}件の記録とセッションを復元しました", imported_solves.len()));
         }) as Box<dyn FnMut(Event)>);
         reader.set_onload(Some(onload.as_ref().unchecked_ref()));
         if let Err(error) = reader.read_as_text(&file) {
