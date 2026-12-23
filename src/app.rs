@@ -593,7 +593,7 @@ pub fn App() -> impl IntoView {
             }
         }
     };
-    let next_scramble = move |_: web_sys::MouseEvent| {
+    let next_scramble = move || {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             return;
         }
@@ -873,7 +873,7 @@ pub fn App() -> impl IntoView {
                 return;
             };
 
-            let (mut imported_solves, imported_sessions, active_session_id, active_puzzle_key, imported_saved_scrambles) =
+            let (imported_solves, imported_sessions, active_session_id, active_puzzle_key, imported_saved_scrambles) =
                 match serde_json::from_str::<BackupDocument>(&raw) {
                     Ok(backup) => {
                         if backup.version != 1 {
@@ -1438,7 +1438,7 @@ pub fn App() -> impl IntoView {
                                             <div class="scramble-tools">
                                                 <span class="scramble-index">"次の問題"</span>
                                                 <button class="icon-button" aria-label="前のスクランブル" title="前のスクランブル" disabled=move || scramble_history_index.get() == 0 on:click=previous_scramble>"‹"</button>
-                                                <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || scramble_history_index.get() + 1 >= scramble_history.get().len() on:click=next_scramble>"›"</button>
+                                                <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || scramble_history_index.get() + 1 >= scramble_history.get().len() on:click=move |_| next_scramble()>"›"</button>
                                                 <button class="icon-button" aria-label="スクランブル図の表示切り替え" title="スクランブル図" class:icon-active=move || scramble_diagram_visible.get() on:click=move |_| {
                                                     let visible = !scramble_diagram_visible.get_untracked();
                                                     set_scramble_diagram_visible.set(visible);
@@ -1735,7 +1735,7 @@ pub fn App() -> impl IntoView {
                                                             }}
                                                         </div>
                                                         <div class="row-scramble-cell">
-                                                            <span class="row-scramble" title=scramble_text.clone()>{scramble_text}</span>
+                                                            <span class="row-scramble" title=scramble_text.clone()>{scramble_text.clone()}</span>
                                                             <input
                                                                 class="solve-comment-input"
                                                                 type="text"
