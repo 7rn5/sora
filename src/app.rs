@@ -525,7 +525,7 @@ pub fn App() -> impl IntoView {
         preferences
             .get()
             .timer_background
-            .map(|image| format!("background-image:linear-gradient(180deg,rgba(255,255,255,.25),rgba(255,255,255,.58)),url(\"{image}\")"))
+            .map(|image| format!("background-image:linear-gradient(180deg,color-mix(in srgb,var(--app-bg) 25%,transparent),color-mix(in srgb,var(--app-bg) 58%,transparent)),url(\"{image}\")"))
             .unwrap_or_default()
     };
 
