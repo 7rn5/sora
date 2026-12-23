@@ -1524,15 +1524,16 @@ pub fn App() -> impl IntoView {
                                         if entries.is_empty() {
                                             view! { <div class="empty-state"><strong>"まだ記録がありません"</strong><span>"タイマーで計測すると、ここに結果が追加されます。"</span></div> }.into_any()
                                         } else {
-                                            entries.iter().rev().enumerate().map(|(index, solve)| {
+                                            entries.iter().enumerate().map(|(index, solve)| {
                                                 let solve_id = solve.id;
+                                                let solve_number = selected_solves().iter().position(|entry| entry.id == solve_id).map(|position| position + 1).unwrap_or(index + 1);
                                                 let solve_time_ms = solve.time_ms;
                                                 let penalty = solve.penalty;
                                                 let scramble_text = solve.scramble.clone();
                                                 let time_text = solve_label(solve);
                                                 view! {
                                                     <div class="times-row">
-                                                        <span class="row-number">{format!("{:03}", entries.len() - index)}</span>
+                                                        <span class="row-number">{format!("{:03}", solve_number)}</span>
                                                         <strong class="row-time">{time_text}</strong>
                                                         <div class="row-scramble-cell">
                                                             <span class="row-scramble" title=scramble_text.clone()>{scramble_text}</span>
