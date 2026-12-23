@@ -93,6 +93,20 @@ fn delete_solve(
     save_snapshot(&entries);
 }
 
+fn update_solve_comment(
+    solves: ReadSignal<Vec<Solve>>,
+    set_solves: WriteSignal<Vec<Solve>>,
+    solve_id: u64,
+    comment: String,
+) {
+    let mut entries = solves.get_untracked();
+    if let Some(solve) = entries.iter_mut().find(|solve| solve.id == solve_id) {
+        solve.comment = comment.trim().chars().take(120).collect();
+        set_solves.set(entries.clone());
+        save_snapshot(&entries);
+    }
+}
+
 fn append_solve(
     solves: ReadSignal<Vec<Solve>>,
     set_solves: WriteSignal<Vec<Solve>>,
@@ -113,6 +127,7 @@ fn append_solve(
         scramble,
         puzzle_key,
         session_id,
+        comment: String::new(),
         penalty,
         timestamp_ms: now,
     });
@@ -829,7 +844,7 @@ pub fn App() -> impl IntoView {
     };
 
     let copy_csv = move |_| {
-        let mut csv = String::from("Session,Event,Time (ms),Formatted Time,Penalty,Scramble,Timestamp (ms)\r\n");
+        let mut csv = String::from("No.,Session,Event,Time (ms),Formatted Time,Penalty,Scramble,Comment,Timestamp (ms)\r\n");
         for (index, solve) in selected_solves().iter().enumerate() {
             let fields = [
                 (index + 1).to_string(),
@@ -839,6 +854,7 @@ pub fn App() -> impl IntoView {
                 solve_label(solve),
                 solve.penalty.label().to_string(),
                 solve.scramble.clone(),
+                solve.comment.clone(),
                 solve.timestamp_ms.to_string(),
             ];
             csv.push_str(&fields.iter().map(|field| csv_escape(field)).collect::<Vec<_>>().join(","));
@@ -865,6 +881,8 @@ pub fn App() -> impl IntoView {
             .map(timer::format_time_ms)
             .unwrap_or_else(|| "—".to_string())
     };
+    let distribution = move || stats::time_distribution(&selected_solves(), 5_000);
+
     let mean_display = move || {
         stat()
             .mean_ms
@@ -1159,7 +1177,18 @@ pub fn App() -> impl IntoView {
                                                     <div class="times-row">
                                                         <span class="row-number">{format!("{:03}", entries.len() - index)}</span>
                                                         <strong class="row-time">{time_text}</strong>
-                                                        <span class="row-scramble" title=scramble_text.clone()>{scramble_text}</span>
+                                                        <div class="row-scramble-cell">
+                                                            <span class="row-scramble" title=scramble_text.clone()>{scramble_text}</span>
+                                                            <input
+                                                                class="solve-comment-input"
+                                                                type="text"
+                                                                maxlength="120"
+                                                                placeholder="コメントを追加"
+                                                                prop:value=solve.comment.clone()
+                                                                aria-label="試技コメント"
+                                                                on:change=move |event| update_solve_comment(solves, set_solves, solve_id, event_target_value(&event))
+                                                            />
+                                                        </div>
                                                         <div class="row-actions">
                                                             <button class:chosen=penalty == Penalty::None title="OK" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::None)>"OK"</button>
                                                             <button class:chosen=penalty == Penalty::PlusTwo title="+2" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::PlusTwo)>"+2"</button>
@@ -1277,6 +1306,27 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"ワーストシングル"</span><strong>{move || stat().worst_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最も遅い有効タイム"</small></div>
                                     <div class="stat-tile panel"><span>"標準偏差"</span><strong>{move || stat().stddev_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"小さいほど安定"</small></div>
                                     <div class="stat-tile panel"><span>"+2"</span><strong>{move || stat().plus_two_count}</strong><small>"ペナルティ件数"</small></div>
+                                </div>
+                                <div class="panel distribution-panel">
+                                    <div class="side-heading"><span>"タイム分布"</span><span class="muted-count">"5秒ごと / DNF除外"</span></div>
+                                    {move || {
+                                        let buckets = distribution();
+                                        if buckets.is_empty() {
+                                            view! { <div class="empty-state"><strong>"分布データがありません"</strong><span>"有効な記録が増えるとここに表示されます。"</span></div> }.into_any()
+                                        } else {
+                                            let maximum = buckets.iter().map(|(_, count)| *count).max().unwrap_or(1).max(1) as f64;
+                                            buckets.iter().map(|(start, count)| {
+                                                let height = (*count as f64 / maximum * 100.0).max(6.0);
+                                                view! {
+                                                    <div class="distribution-column" title=format!("{}〜{} · {}件", timer::format_time_ms(*start), timer::format_time_ms(*start + 4_999), count)>
+                                                        <div class="distribution-bar-wrap"><div class="distribution-bar" style=format!("height:{height:.1}%")></div></div>
+                                                        <strong>{count}</strong>
+                                                        <small>{timer::format_time_ms(*start)}</small>
+                                                    </div>
+                                                }
+                                            }).collect_view().into_any()
+                                        }
+                                    }}
                                 </div>
                                 <div class="analytics-grid">
                                     <section class="panel analytics-panel">
