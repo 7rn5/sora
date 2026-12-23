@@ -47,6 +47,14 @@ pub struct Session {
     pub created_at_ms: u64,
 }
 
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct BackupDocument {
+    pub version: u8,
+    pub solves: Vec<Solve>,
+    pub sessions: Vec<Session>,
+    pub active_session_id: String,
+}
+
 impl Solve {
     pub fn effective_time_ms(&self) -> Option<u64> {
         match self.penalty {
