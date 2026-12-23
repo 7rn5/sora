@@ -188,8 +188,12 @@ fn apply_palette(current: &mut Preferences, preset: &str) {
 pub fn App() -> impl IntoView {
     crate::api::install_global_api();
     let (solves, set_solves) = signal(storage::load_solves());
-    let (preferences, set_preferences) = signal(storage::load_preferences());
-    let (selected_puzzle, set_selected_puzzle) = signal(PUZZLES[1]);
+    let loaded_preferences = storage::load_preferences();
+    let initial_puzzle = PUZZLES.iter().copied()
+        .find(|puzzle| puzzle.key == loaded_preferences.active_puzzle_key)
+        .unwrap_or(PUZZLES[1]);
+    let (preferences, set_preferences) = signal(loaded_preferences);
+    let (selected_puzzle, set_selected_puzzle) = signal(initial_puzzle);
     let (scramble, set_scramble) = signal(
         "R U R' U' F2 D2 L U2 B' R2 F' D L2 U' B2 R' F2 U2 L' D2".to_string(),
     );
@@ -469,6 +473,7 @@ pub fn App() -> impl IntoView {
             return;
         }
         set_selected_puzzle.set(choice);
+        update_preferences(preferences, set_preferences, |current| current.active_puzzle_key = choice.key.to_string());
         match scramble::generate(choice) {
             Ok(next) => {
                 set_scramble.set(next);
