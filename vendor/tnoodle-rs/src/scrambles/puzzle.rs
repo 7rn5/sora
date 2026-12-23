@@ -133,6 +133,11 @@ pub trait PuzzleState: Clone + Eq + Hash + Debug + Send + Sync {
     }
 
     /// A solution of at most `n` moves, or `None` if there is none.
+    /// Whether this state uses the generic fringe solver rather than a puzzle-specific solver.
+    fn uses_generic_solver(&self) -> bool {
+        true
+    }
+
     fn solve_in(&self, n: i32) -> Option<String> {
         solve_in_bfs(self, n)
     }
