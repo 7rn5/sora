@@ -1,3 +1,4 @@
+use crate::models::Session;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -22,6 +23,8 @@ pub struct Preferences {
     pub compact_mode: bool,
     pub timer_background: Option<String>,
     pub image_orientation: String,
+    pub sessions: Vec<Session>,
+    pub active_session_id: String,
 }
 
 impl Default for Preferences {
@@ -46,6 +49,8 @@ impl Default for Preferences {
             compact_mode: false,
             timer_background: None,
             image_orientation: "landscape".to_string(),
+            sessions: vec![Session { id: "default".to_string(), name: "メイン".to_string(), created_at_ms: 0 }],
+            active_session_id: "default".to_string(),
         }
     }
 }
