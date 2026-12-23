@@ -1,4 +1,5 @@
-use tnoodle::{java::JavaRandom, PuzzleRegistry};
+use std::time::Duration;
+use tnoodle::{puzzle::CubePuzzle, Puzzle, PuzzleRegistry};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PuzzleChoice {
@@ -24,42 +25,47 @@ pub const PUZZLES: [PuzzleChoice; 14] = [
     PuzzleChoice { key: "333fm", label: "3×3 FMC", family: "Other" },
 ];
 
-pub fn generate(choice: PuzzleChoice) -> Result<String, String> {
-    let puzzle = PuzzleRegistry::from_key(choice.key)
-        .ok_or_else(|| format!("Unknown puzzle key: {}", choice.key))?;
-    let mut random = JavaRandom::new(secure_seed()?);
-    Ok(puzzle.scrambler().generate_wca_scramble(&mut random))
-}
-
-pub fn generate_many(choice: PuzzleChoice, count: usize) -> Result<Vec<String>, String> {
+fn generate_from_official_puzzle(choice: PuzzleChoice, count: usize) -> Result<Vec<String>, String> {
     if !(1..=50).contains(&count) {
         return Err("生成数は1〜50の範囲で指定してください。".to_string());
     }
 
-    (0..count).map(|_| generate(choice)).collect()
+    let results = match choice.key {
+        "333" => CubePuzzle::three_by_three()
+            .with_min_search_time(Duration::from_millis(200))
+            .generate_scrambles(count),
+        "333ni" => CubePuzzle::three_by_three_no_inspection()
+            .with_min_search_time(Duration::from_millis(200))
+            .generate_scrambles(count),
+        "333fm" => CubePuzzle::three_by_three_fewest_moves()
+            .with_min_search_time(Duration::from_millis(200))
+            .generate_scrambles(count),
+        _ => {
+            let registry = PuzzleRegistry::from_key(choice.key)
+                .ok_or_else(|| format!("Unknown puzzle key: {}", choice.key))?;
+            registry.scrambler().generate_scrambles(count)
+        }
+    };
+
+    if results.len() != count {
+        return Err(format!(
+            "要求数と生成数が一致しません（要求: {count}、生成: {}）。",
+            results.len()
+        ));
+    }
+
+    Ok(results)
 }
 
-#[cfg(target_arch = "wasm32")]
-fn secure_seed() -> Result<i64, String> {
-    let window = web_sys::window().ok_or_else(|| "ブラウザーのウィンドウを取得できません。".to_string())?;
-    let crypto = window.crypto().map_err(|error| format!("安全な乱数源を取得できません: {error:?}"))?;
-    let mut bytes = [0_u8; 8];
-    crypto.get_random_values_with_u8_array(&mut bytes)
-        .map_err(|error| format!("乱数生成に失敗しました: {error:?}"))?;
-    Ok(i64::from_le_bytes(bytes))
+pub fn generate(choice: PuzzleChoice) -> Result<String, String> {
+    generate_many(choice, 1)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "スクランブルを生成できませんでした。".to_string())
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-fn secure_seed() -> Result<i64, String> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let time = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| error.to_string())?
-        .as_nanos() as u64;
-    Ok((time ^ COUNTER.fetch_add(1, Ordering::Relaxed)) as i64)
+pub fn generate_many(choice: PuzzleChoice, count: usize) -> Result<Vec<String>, String> {
+    generate_from_official_puzzle(choice, count)
 }
 
 #[cfg(test)]
