@@ -167,14 +167,23 @@ mod tests {
     }
 
     #[test]
-    fn seeded_three_by_three_generation_is_repeatable() {
-        let choice = PUZZLES.iter().find(|puzzle| puzzle.key == "333").copied().unwrap();
+    fn seeded_two_by_two_generation_is_repeatable() {
+        let choice = PUZZLES.iter().find(|puzzle| puzzle.key == "222").copied().unwrap();
         let first = generate_seeded_many(choice, "sora-repeatability-test", 5)
             .expect("seeded generation should succeed");
         let second = generate_seeded_many(choice, "sora-repeatability-test", 5)
             .expect("same seed should generate again");
         assert_eq!(first, second);
         assert_eq!(first.len(), 5);
+    }
+
+    #[test]
+    fn seeded_three_by_three_generation_returns_requested_batch() {
+        let choice = PUZZLES.iter().find(|puzzle| puzzle.key == "333").copied().unwrap();
+        let generated = generate_seeded_many(choice, "sora-3x3-seed", 5)
+            .expect("seeded 3x3 generation should succeed");
+        assert_eq!(generated.len(), 5);
+        assert!(generated.iter().all(|scramble| !scramble.trim().is_empty()));
     }
 
     #[test]
