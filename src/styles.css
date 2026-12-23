@@ -206,3 +206,6 @@ a{color:inherit;text-decoration:none}
 @media(max-width:560px){.times-toolbar{gap:5px}.times-toolbar .secondary-button{padding:6px 7px;font-size:8px}.session-manager-card{padding:11px}.session-manager-card .settings-card-heading h2{font-size:11px}.session-manager-card .settings-card-heading p{font-size:8px}}
 
 .session-action-divider{height:1px;background:var(--line);margin:2px 0}.session-form-label{font-size:9px;font-weight:700;color:var(--muted)}
+
+.manual-entry-panel{display:grid;grid-template-columns:minmax(140px,1fr) minmax(170px,220px) auto;align-items:center;gap:10px;padding:12px 14px;margin-bottom:12px}.manual-entry-copy{display:flex;flex-direction:column;gap:3px}.manual-entry-copy strong{font-size:10px}.manual-entry-copy small{font-size:8px;color:var(--muted)}.manual-time-input{min-width:0}.manual-entry-panel .primary-button{min-height:38px;padding:0 16px}
+@media(max-width:600px){.manual-entry-panel{grid-template-columns:minmax(0,1fr) auto}.manual-entry-copy{grid-column:1/-1}.manual-time-input{grid-column:1}.manual-entry-panel .primary-button{grid-column:2;grid-row:2}}
