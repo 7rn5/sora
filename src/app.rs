@@ -332,6 +332,7 @@ pub fn App() -> impl IntoView {
                     set_solves,
                     duration,
                     scramble.get_untracked(),
+                    selected_puzzle.get_untracked().key.to_string(),
                     pending_penalty.get_untracked(),
                 );
                 set_elapsed_ms.set(duration as f64);
