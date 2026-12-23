@@ -145,12 +145,20 @@ mod tests {
             name: "メイン".to_string(),
             created_at_ms: 0,
         }];
-        let json = backup_json(&[sample_solve("")], &sessions, "default", "333", &[])
+        let saved = vec![SavedScramble {
+            id: "saved-1".to_string(),
+            name: "練習用".to_string(),
+            puzzle_key: "333".to_string(),
+            algorithm: "R U R\'".to_string(),
+            created_at_ms: 10,
+        }];
+        let json = backup_json(&[sample_solve("")], &sessions, "default", "333", &saved)
             .expect("backup should serialize");
         let restored: BackupDocument =
             serde_json::from_str(&json).expect("backup should deserialize");
         assert_eq!(restored.active_session_id, "default");
         assert_eq!(restored.active_puzzle_key, "333");
         assert_eq!(restored.solves.len(), 1);
+        assert_eq!(restored.saved_scrambles, saved);
     }
 }
