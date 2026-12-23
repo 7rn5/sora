@@ -25,6 +25,7 @@ pub struct Preferences {
     pub image_orientation: String,
     pub sessions: Vec<Session>,
     pub active_session_id: String,
+    pub active_puzzle_key: String,
 }
 
 impl Default for Preferences {
@@ -51,6 +52,7 @@ impl Default for Preferences {
             image_orientation: "landscape".to_string(),
             sessions: vec![Session { id: "default".to_string(), name: "メイン".to_string(), created_at_ms: 0 }],
             active_session_id: "default".to_string(),
+            active_puzzle_key: "333".to_string(),
         }
     }
 }
