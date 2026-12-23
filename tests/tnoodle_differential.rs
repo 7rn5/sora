@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Adapted from cube-tui/tnoodle-rs integration tests.
 //! End-to-end differential tests of every TNoodle puzzle against the Java implementation.
 //!
 //! For each puzzle in the registry the fixture records metadata, move orderings, scrambles
