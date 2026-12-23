@@ -1,4 +1,4 @@
-use crate::models::{BackupDocument, Penalty, Session, Solve};
+use crate::models::{BackupDocument, Penalty, SavedScramble, Session, Solve};
 use crate::export;
 use crate::preferences::Preferences;
 use crate::scramble::{self, PuzzleChoice, PUZZLES};
@@ -13,6 +13,7 @@ use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, Point
 enum Page {
     Timer,
     ScrambleInput,
+    ScrambleLibrary,
     Times,
     Sessions,
     Statistics,
@@ -249,6 +250,7 @@ pub fn App() -> impl IntoView {
     let (batch_count, set_batch_count) = signal(10_u32);
     let (batch_seed, set_batch_seed) = signal(String::new());
     let (custom_scramble_input, set_custom_scramble_input) = signal(String::new());
+    let (saved_scramble_name, set_saved_scramble_name) = signal(String::new());
     let (batch_results, set_batch_results) = signal(Vec::<String>::new());
     let (preview_large, set_preview_large) = signal(false);
     let (preview_position, set_preview_position) = signal(None::<(i32, i32)>);
@@ -690,6 +692,81 @@ pub fn App() -> impl IntoView {
             }
             Err(error) => set_status_message.set(error),
         }
+    };
+
+    let save_custom_scramble = move |_| {
+        let algorithm = custom_scramble_input.get_untracked().trim().to_string();
+        match scramble::validate_scramble(selected_puzzle.get_untracked(), &algorithm) {
+            Ok(()) => {
+                let mut current = preferences.get_untracked();
+                if current.saved_scrambles.len() >= 100 {
+                    set_status_message.set("保存できるスクランブルは最大100件です".to_string());
+                    return;
+                }
+                let typed_name = saved_scramble_name.get_untracked().trim().chars().take(40).collect::<String>();
+                let name = if typed_name.is_empty() {
+                    format!("保存スクランブル {}", current.saved_scrambles.len() + 1)
+                } else {
+                    typed_name
+                };
+                let created_at_ms = wall_clock_ms();
+                let id = format!("scramble-{created_at_ms}-{}", current.saved_scrambles.len());
+                current.saved_scrambles.push(SavedScramble {
+                    id,
+                    name: name.clone(),
+                    puzzle_key: selected_puzzle.get_untracked().key.to_string(),
+                    algorithm,
+                    created_at_ms,
+                });
+                update_preferences(preferences, set_preferences, |stored| {
+                    stored.saved_scrambles = current.saved_scrambles;
+                });
+                set_saved_scramble_name.set(String::new());
+                set_status_message.set(format!("{}をライブラリに保存しました", name));
+            }
+            Err(error) => set_status_message.set(error),
+        }
+    };
+
+    let apply_saved_scramble = move |saved: SavedScramble| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中はスクランブルを変更できません".to_string());
+            return;
+        }
+        let Some(choice) = PUZZLES.iter().copied().find(|choice| choice.key == saved.puzzle_key) else {
+            set_status_message.set("保存された種目は現在利用できません".to_string());
+            return;
+        };
+        match scramble::validate_scramble(choice, &saved.algorithm) {
+            Ok(()) => {
+                set_selected_puzzle.set(choice);
+                update_preferences(preferences, set_preferences, |current| current.active_puzzle_key = choice.key.to_string());
+                let mut history = scramble_history.get_untracked();
+                let current_index = scramble_history_index.get_untracked();
+                history.truncate(current_index.saturating_add(1));
+                history.push(saved.algorithm.clone());
+                if history.len() > 100 {
+                    history.remove(0);
+                }
+                set_scramble_history_index.set(history.len().saturating_sub(1));
+                set_scramble_history.set(history);
+                set_scramble.set(saved.algorithm);
+                set_phase.set(TimerPhase::Idle);
+                set_elapsed_ms.set(0.0);
+                set_inspection_elapsed_ms.set(0.0);
+                set_pending_penalty.set(Penalty::None);
+                set_active_page.set(Page::Timer);
+                set_status_message.set(format!("{}を適用しました", saved.name));
+            }
+            Err(error) => set_status_message.set(format!("保存データを適用できません: {error}")),
+        }
+    };
+
+    let delete_saved_scramble = move |saved_id: String| {
+        update_preferences(preferences, set_preferences, |current| {
+            current.saved_scrambles.retain(|saved| saved.id != saved_id);
+        });
+        set_status_message.set("保存スクランブルを削除しました".to_string());
     };
 
     let generate_batch = move |_| {
@@ -1265,6 +1342,9 @@ pub fn App() -> impl IntoView {
                         <button class:rail-active=move || active_page.get() == Page::ScrambleInput on:click=move |_| navigate(Page::ScrambleInput) title="スクランブル入力">
                             <span class="rail-icon">"⌁"</span><span class="rail-text">"スクランブル入力"</span>
                         </button>
+                        <button class:rail-active=move || active_page.get() == Page::ScrambleLibrary on:click=move |_| navigate(Page::ScrambleLibrary) title="スクランブルライブラリ">
+                            <span class="rail-icon">"☆"</span><span class="rail-text">"スクランブルライブラリ"</span>
+                        </button>
                         <button class:rail-active=move || active_page.get() == Page::Times on:click=move |_| navigate(Page::Times) title="タイム詳細">
                             <span class="rail-icon">"☷"</span><span class="rail-text">"タイム詳細"</span>
                         </button>
@@ -1462,6 +1542,21 @@ pub fn App() -> impl IntoView {
                                         prop:value=move || custom_scramble_input.get()
                                         on:input=move |event| set_custom_scramble_input.set(event_target_value(&event))
                                     ></textarea>
+                                    <div class="saved-scramble-form">
+                                        <input
+                                            class="session-name-input"
+                                            type="text"
+                                            maxlength="40"
+                                            placeholder="保存名（省略可）"
+                                            prop:value=move || saved_scramble_name.get()
+                                            on:input=move |event| set_saved_scramble_name.set(event_target_value(&event))
+                                        />
+                                        <button
+                                            class="secondary-button"
+                                            disabled=move || custom_scramble_input.get().trim().is_empty() || preferences.get().saved_scrambles.len() >= 100
+                                            on:click=save_custom_scramble
+                                        >"ライブラリに保存"</button>
+                                    </div>
                                     <div class="custom-scramble-footer">
                                         <small>{move || format!("{} / 4,096文字", custom_scramble_input.get().chars().count())}</small>
                                         <div>
@@ -1479,6 +1574,59 @@ pub fn App() -> impl IntoView {
                                     <p>"有効な手順だけが適用されます。対応しない記号や種目に存在しない手順が含まれている場合は、エラーを表示して現在のスクランブルを維持します。"</p>
                                     <p>"適用したスクランブルは直近100件のスクランブル履歴に入り、タイム記録にもそのまま保存されます。"</p>
                                 </section>
+                            </section>
+                        }.into_any(),
+
+                        Page::ScrambleLibrary => view! {
+                            <section class="content-page scramble-library-page">
+                                <div class="page-heading">
+                                    <div>
+                                        <div class="eyebrow">"練習 / 保存データ"</div>
+                                        <h1>"スクランブルライブラリ"</h1>
+                                        <p>"よく使うスクランブルを種目と名前付きで保存します。"</p>
+                                    </div>
+                                    <span class="session-pill">{move || preferences.get().saved_scrambles.len()}" / 100 件"</span>
+                                </div>
+                                <div class="scramble-library-list">
+                                    {move || {
+                                        let saved_items = preferences.get().saved_scrambles;
+                                        if saved_items.is_empty() {
+                                            view! {
+                                                <section class="panel library-empty">
+                                                    <div class="settings-symbol">"☆"</div>
+                                                    <strong>"保存されたスクランブルはありません"</strong>
+                                                    <p>"スクランブル入力ページで検証した手順を名前付きで保存できます。"</p>
+                                                    <button class="secondary-button" on:click=move |_| navigate(Page::ScrambleInput)>"スクランブルを入力"</button>
+                                                </section>
+                                            }.into_any()
+                                        } else {
+                                            saved_items.into_iter().rev().map(|saved| {
+                                                let saved_for_apply = saved.clone();
+                                                let saved_id = saved.id.clone();
+                                                let puzzle_name = PUZZLES.iter()
+                                                    .find(|choice| choice.key == saved.puzzle_key)
+                                                    .map(|choice| choice.label)
+                                                    .unwrap_or("不明な種目");
+                                                view! {
+                                                    <article class="panel saved-scramble-card">
+                                                        <div class="saved-scramble-heading">
+                                                            <div>
+                                                                <strong>{saved.name.clone()}</strong>
+                                                                <span class="session-pill">{puzzle_name}</span>
+                                                            </div>
+                                                            <div class="saved-scramble-actions">
+                                                                <button class="primary-button" on:click=move |_| apply_saved_scramble(saved_for_apply.clone())>"適用"</button>
+                                                                <button class="secondary-button danger-button" on:click=move |_| delete_saved_scramble(saved_id.clone())>"削除"</button>
+                                                            </div>
+                                                        </div>
+                                                        <code>{saved.algorithm.clone()}</code>
+                                                        <small>{format!("保存日時: {}", timer::format_time_ms(saved.created_at_ms % 86_400_000))}</small>
+                                                    </article>
+                                                }
+                                            }).collect_view().into_any()
+                                        }
+                                    }}
+                                </div>
                             </section>
                         }.into_any(),
 
