@@ -390,6 +390,10 @@ pub fn App() -> impl IntoView {
     };
 
     let generate_next = move |_| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中はスクランブルを変更できません".to_string());
+            return;
+        }
         match scramble::generate(selected_puzzle.get_untracked()) {
             Ok(next) => {
                 set_scramble.set(next);
@@ -731,7 +735,7 @@ pub fn App() -> impl IntoView {
                                             <div class="scramble-tools">
                                                 <span class="scramble-index">"次の問題"</span>
                                                 <button class="icon-button" aria-label="スクランブルをコピー" title="スクランブルをコピー" on:click=move |_| copy_text(&scramble.get_untracked())>"⧉"</button>
-                                                <button class="icon-button" aria-label="新しいスクランブル" title="新しいスクランブル" on:click=generate_next>"↻"</button>
+                                                <button class="icon-button" aria-label="新しいスクランブル" title="新しいスクランブル" disabled=move || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=generate_next>"↻"</button>
                                             </div>
                                         </div>
                                         <div class="scramble-text">{scramble}</div>
@@ -877,6 +881,9 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"ベストAO5"</span><strong>{move || stat().best_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO5"</small></div>
                                     <div class="stat-tile panel"><span>"DNF"</span><strong>{move || stat().dnf_count}</strong><small>"失格記録数"</small></div>
                                     <div class="stat-tile panel"><span>"有効記録"</span><strong>{move || selected_solves().iter().filter(|solve| solve.penalty != Penalty::Dnf).count()}</strong><small>"DNFを除外"</small></div>
+                                    <div class="stat-tile panel"><span>"ベストAO12"</span><strong>{move || stat().best_ao12_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO12"</small></div>
+                                    <div class="stat-tile panel"><span>"現在のAO100"</span><strong>{move || stat().ao100_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近100回"</small></div>
+                                    <div class="stat-tile panel"><span>"中央値"</span><strong>{move || stat().median_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"有効記録の中央値"</small></div>
                                 </div>
                                 <div class="analytics-grid">
                                     <section class="panel analytics-panel">
