@@ -1128,7 +1128,7 @@ pub fn App() -> impl IntoView {
                                 <section class="panel times-panel">
                                     <div class="times-header"><span>"番号"</span><span>"タイム"</span><span>"スクランブル"</span><span>"操作"</span></div>
                                     {move || {
-                                        let entries = solves.get();
+                                        let entries = selected_solves();
                                         if entries.is_empty() {
                                             view! { <div class="empty-state"><strong>"まだ記録がありません"</strong><span>"タイマーで計測すると、ここに結果が追加されます。"</span></div> }.into_any()
                                         } else {
