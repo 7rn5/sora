@@ -1578,7 +1578,10 @@ pub fn App() -> impl IntoView {
                                         />
                                         <button
                                             class="secondary-button"
-                                            disabled=move || custom_scramble_input.get().trim().is_empty() || preferences.get().saved_scrambles.len() >= 100
+                                            disabled=move || {
+                                                custom_scramble_input.get().trim().is_empty()
+                                                    || preferences.get().saved_scrambles.len() >= 100
+                                            }
                                             on:click=save_custom_scramble
                                         >"ライブラリに保存"</button>
                                     </div>
@@ -1915,7 +1918,7 @@ pub fn App() -> impl IntoView {
                                                 view! {
                                                     <div class="distribution-column" title=format!("{}〜{} · {}件", timer::format_time_ms(*start), timer::format_time_ms(*start + 4_999), count)>
                                                         <div class="distribution-bar-wrap"><div class="distribution-bar" style=format!("height:{height:.1}%")></div></div>
-                                                        <strong>{count}</strong>
+                                                        <strong>{*count}</strong>
                                                         <small>{timer::format_time_ms(*start)}</small>
                                                     </div>
                                                 }
