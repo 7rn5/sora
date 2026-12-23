@@ -6,7 +6,7 @@ use crate::storage;
 use crate::timer::{self, TimerPhase};
 use leptos::prelude::*;
 use wasm_bindgen::{closure::Closure, JsCast};
-use web_sys::{DragEvent, Event, FileReader, HtmlInputElement, KeyboardEvent};
+use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, PointerEvent};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
@@ -93,6 +93,7 @@ fn append_solve(
     set_solves: WriteSignal<Vec<Solve>>,
     duration_ms: u64,
     scramble: String,
+    puzzle_key: String,
     penalty: Penalty,
 ) {
     let mut entries = solves.get_untracked();
@@ -104,6 +105,7 @@ fn append_solve(
         id,
         time_ms: duration_ms,
         scramble,
+        puzzle_key,
         penalty,
         timestamp_ms: now,
     });
@@ -136,6 +138,7 @@ fn copy_text(text: &str) {
 
 #[component]
 pub fn App() -> impl IntoView {
+    crate::api::install_global_api();
     let (solves, set_solves) = signal(storage::load_solves());
     let (preferences, set_preferences) = signal(storage::load_preferences());
     let (selected_puzzle, set_selected_puzzle) = signal(PUZZLES[1]);
@@ -156,12 +159,14 @@ pub fn App() -> impl IntoView {
     let (batch_results, set_batch_results) = signal(Vec::<String>::new());
     let (preview_large, set_preview_large) = signal(false);
     let (preview_position, set_preview_position) = signal(None::<(i32, i32)>);
+    let (preview_drag, set_preview_drag) = signal(None::<(i32, i32, i32, f64, f64)>);
 
     let tick_phase = phase;
     let tick_elapsed = set_elapsed_ms;
     let tick_inspection_elapsed = set_inspection_elapsed_ms;
     let tick_inspection_started = inspection_started_at;
     let tick_scramble = scramble;
+    let tick_selected_puzzle = selected_puzzle;
     let tick_solves = solves;
     let tick_set_solves = set_solves;
     let tick_set_phase = set_phase;
@@ -182,6 +187,7 @@ pub fn App() -> impl IntoView {
                         tick_set_solves,
                         0,
                         tick_scramble.get_untracked(),
+                        tick_selected_puzzle.get_untracked().key.to_string(),
                         Penalty::Dnf,
                     );
                     tick_set_pending.set(Penalty::Dnf);
@@ -244,6 +250,7 @@ pub fn App() -> impl IntoView {
                     set_solves,
                     duration,
                     scramble.get_untracked(),
+                    selected_puzzle.get_untracked().key.to_string(),
                     pending_penalty.get_untracked(),
                 );
                 set_elapsed_ms.set(duration as f64);
@@ -279,6 +286,7 @@ pub fn App() -> impl IntoView {
                     set_solves,
                     0,
                     scramble.get_untracked(),
+                    selected_puzzle.get_untracked().key.to_string(),
                     Penalty::Dnf,
                 );
                 set_phase.set(TimerPhase::Stopped);
@@ -339,6 +347,7 @@ pub fn App() -> impl IntoView {
                         set_solves,
                         0,
                         scramble.get_untracked(),
+                        selected_puzzle.get_untracked().key.to_string(),
                         Penalty::Dnf,
                     );
                     set_phase.set(TimerPhase::Stopped);
@@ -393,6 +402,10 @@ pub fn App() -> impl IntoView {
     };
 
     let select_puzzle = move |choice: PuzzleChoice| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中は種目を変更できません".to_string());
+            return;
+        }
         set_selected_puzzle.set(choice);
         match scramble::generate(choice) {
             Ok(next) => {
@@ -442,6 +455,44 @@ pub fn App() -> impl IntoView {
         }
     };
 
+    let handle_backup_import = move |event: Event| {
+        let Some(input) = event.target().and_then(|target| target.dyn_into::<HtmlInputElement>().ok()) else { return; };
+        let Some(file) = input.files().and_then(|files| files.get(0)) else { return; };
+        let Ok(reader) = FileReader::new() else {
+            set_status_message.set("バックアップを読み込めません".to_string());
+            return;
+        };
+        let callback_reader = reader.clone();
+        let onload = Closure::wrap(Box::new(move |_event: Event| {
+            let Ok(result) = callback_reader.result() else {
+                set_status_message.set("バックアップの読み込みに失敗しました".to_string());
+                return;
+            };
+            let Some(raw) = result.as_string() else {
+                set_status_message.set("バックアップの形式が正しくありません".to_string());
+                return;
+            };
+            match serde_json::from_str::<Vec<Solve>>(&raw) {
+                Ok(imported) if imported.len() <= 2_000 => {
+                    set_solves.set(imported.clone());
+                    save_snapshot(&imported);
+                    set_status_message.set(format!("{}件の記録を復元しました", imported.len()));
+                }
+                Ok(_) => set_status_message.set("記録は2,000件まで読み込めます".to_string()),
+                Err(error) => {
+                    web_sys::console::error_1(&error.to_string().into());
+                    set_status_message.set("JSON形式を確認してください".to_string());
+                }
+            }
+        }) as Box<dyn FnMut(Event)>);
+        reader.set_onload(Some(onload.as_ref().unchecked_ref()));
+        if let Err(error) = reader.read_as_text(&file) {
+            web_sys::console::error_1(&error);
+            set_status_message.set("バックアップの読み込みに失敗しました".to_string());
+        }
+        onload.forget();
+    };
+
     let handle_image_upload = move |event: Event| {
         let Some(input) = event
             .target()
@@ -481,8 +532,12 @@ pub fn App() -> impl IntoView {
         _ => timer::format_time_ms(elapsed_ms.get().max(0.0) as u64),
     };
 
-    let stat = move || stats::calculate(&solves.get());
-    let history_count = move || solves.get().len();
+    let selected_solves = move || {
+        let puzzle_key = selected_puzzle.get().key;
+        solves.get().into_iter().filter(|solve| solve.puzzle_key == puzzle_key).collect::<Vec<_>>()
+    };
+    let stat = move || stats::calculate(&selected_solves());
+    let history_count = move || selected_solves().len();
     let best_display = move || {
         stat()
             .best_single_ms
@@ -511,13 +566,22 @@ pub fn App() -> impl IntoView {
     let theme_style = move || {
         let current = preferences.get();
         format!(
-            "--app-bg:{};--surface:{};--text:{};--muted:{};--accent:{};--line:{}",
+            "--app-bg:{};--surface:{};--text:{};--muted:{};--accent:{};--line:{};--timer:{};--scramble:{};--timer-surface:{};--button:{};--button-text:{};--selection:{};--success:{};--warning:{};--danger:{}",
             current.background_color,
             current.surface_color,
             current.text_color,
             current.muted_color,
             current.accent_color,
-            current.border_color
+            current.border_color,
+            current.timer_color,
+            current.scramble_color,
+            current.timer_surface_color,
+            current.button_color,
+            current.button_text_color,
+            current.selection_color,
+            current.success_color,
+            current.warning_color,
+            current.danger_color
         )
     };
 
@@ -693,10 +757,10 @@ pub fn App() -> impl IntoView {
                                         </section>
                                         <section class="last-solve panel">
                                             <div class="side-heading"><span>"直近のタイム"</span></div>
-                                            <strong class="last-solve-value">{move || solves.get().last().map(solve_label).unwrap_or_else(|| "—".to_string())}</strong>
+                                            <strong class="last-solve-value">{move || selected_solves().last().map(solve_label).unwrap_or_else(|| "—".to_string())}</strong>
                                             <div class="penalty-actions">
                                                 <button on:click=move |_| {
-                                                    if let Some(last) = solves.get_untracked().last() {
+                                                    if let Some(last) = selected_solves().last() {
                                                         update_solve_penalty(solves, set_solves, last.id, Penalty::None);
                                                     }
                                                 }>"OK"</button>
@@ -716,7 +780,7 @@ pub fn App() -> impl IntoView {
                                         <section class="recent-solves panel">
                                             <div class="side-heading"><span>"最近の記録"</span><button class="text-link" on:click=move |_| navigate(Page::Times)>"すべて ↗"</button></div>
                                             {move || {
-                                                let entries = solves.get();
+                                                let entries = selected_solves();
                                                 if entries.is_empty() {
                                                     view! { <div class="recent-empty">"記録はまだありません"</div> }.into_any()
                                                 } else {
@@ -787,14 +851,14 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"平均タイム"</span><strong>{mean_display}</strong><small>"DNFを除く平均"</small></div>
                                     <div class="stat-tile panel"><span>"ベストAO5"</span><strong>{move || stat().best_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO5"</small></div>
                                     <div class="stat-tile panel"><span>"DNF"</span><strong>{move || stat().dnf_count}</strong><small>"失格記録数"</small></div>
-                                    <div class="stat-tile panel"><span>"有効記録"</span><strong>{move || solves.get().iter().filter(|solve| solve.penalty != Penalty::Dnf).count()}</strong><small>"DNFを除外"</small></div>
+                                    <div class="stat-tile panel"><span>"有効記録"</span><strong>{move || selected_solves().iter().filter(|solve| solve.penalty != Penalty::Dnf).count()}</strong><small>"DNFを除外"</small></div>
                                 </div>
                                 <div class="analytics-grid">
                                     <section class="panel analytics-panel">
                                         <div class="side-heading"><span>"直近12回の推移"</span><span class="muted-count">"記録順"</span></div>
                                         <div class="bar-chart">
                                             {move || {
-                                                let mut recent: Vec<u64> = solves.get().iter().rev().take(12).filter_map(Solve::effective_time_ms).collect();
+                                                let mut recent: Vec<u64> = selected_solves().iter().rev().take(12).filter_map(Solve::effective_time_ms).collect();
                                                 recent.reverse();
                                                 let maximum = recent.iter().copied().max().unwrap_or(1).max(1) as f64;
                                                 recent.into_iter().enumerate().map(|(index, value)| {
@@ -864,8 +928,8 @@ pub fn App() -> impl IntoView {
                                     <div class="section-kicker">"公開関数"</div>
                                     <code>sora_generate_scrambles(puzzle_key, count)</code>
                                     <p>"戻り値はスクランブル文字列のJSON配列です。countは1〜50に制限されます。"</p>
-                                    <pre>"const result = await wasm.sora_generate_scrambles(\"333\", 10);\nconst scrambles = JSON.parse(result);"</pre>
-                                    <small>"この関数はWebAssembly内で動くAPIです。外部サービスからHTTPで呼べるREST APIは、サーバー公開先を用意した段階で追加します。"</small>
+                                    <pre>"const scrambles = window.sora.generateScrambles(\"333\", 10);\nconsole.log(window.sora.supportedPuzzles);"</pre>
+                                    <small>"WASM初期化後、window.soraからRust製ジェネレーターを呼び出せます。返り値は文字列配列です。countは1〜50に制限されます。"</small>
                                 </section>
                             </section>
                         }.into_any(),
@@ -893,6 +957,7 @@ pub fn App() -> impl IntoView {
                                         <div class="tool-icon">"⇩"</div><h2>"履歴バックアップ"</h2>
                                         <p>"現在のSolve履歴をJSON形式に変換してクリップボードへコピーします。"</p>
                                         <button class="secondary-button" on:click=copy_backup>"JSONをコピー"</button>
+                                        <input class="file-input" type="file" accept=".json,application/json" aria-label="JSONバックアップを読み込む" on:change=handle_backup_import />
                                     </section>
                                     <section class="panel tool-card">
                                         <div class="tool-icon">"⌨"</div><h2>"キーボード操作"</h2>
@@ -917,6 +982,15 @@ pub fn App() -> impl IntoView {
                                         <label class="color-control"><span>"補助文字"</span><input type="color" prop:value=move || preferences.get().muted_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.muted_color = event_target_value(&event)) /></label>
                                         <label class="color-control"><span>"アクセント"</span><input type="color" prop:value=move || preferences.get().accent_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.accent_color = event_target_value(&event)) /></label>
                                         <label class="color-control"><span>"境界線"</span><input type="color" prop:value=move || preferences.get().border_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.border_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"タイマー文字"</span><input type="color" prop:value=move || preferences.get().timer_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.timer_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"スクランブル文字"</span><input type="color" prop:value=move || preferences.get().scramble_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.scramble_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"タイマーパネル"</span><input type="color" prop:value=move || preferences.get().timer_surface_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.timer_surface_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"ボタン背景"</span><input type="color" prop:value=move || preferences.get().button_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.button_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"ボタン文字"</span><input type="color" prop:value=move || preferences.get().button_text_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.button_text_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"選択項目"</span><input type="color" prop:value=move || preferences.get().selection_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.selection_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"成功表示"</span><input type="color" prop:value=move || preferences.get().success_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.success_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"警告表示"</span><input type="color" prop:value=move || preferences.get().warning_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.warning_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"エラー表示"</span><input type="color" prop:value=move || preferences.get().danger_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.danger_color = event_target_value(&event)) /></label>
                                     </div>
                                     <div class="settings-card-footer"><button class="secondary-button" on:click=move |_| {
                                         let defaults = Preferences::default();
@@ -972,10 +1046,33 @@ pub fn App() -> impl IntoView {
                                 class="preview-widget"
                                 class:preview-large=move || preview_large.get()
                                 style=preview_style
-                                draggable="true"
-                                on:dragend=move |event: DragEvent| {
-                                    set_preview_position.set(Some((event.client_x() - 70, event.client_y() - 35)));
+                                on:pointerdown=move |event: PointerEvent| {
+                                    let Some(target) = event.current_target().and_then(|target| target.dyn_into::<Element>().ok()) else { return; };
+                                    let bounds = target.get_bounding_client_rect();
+                                    set_preview_drag.set(Some((
+                                        event.pointer_id(),
+                                        event.client_x() - bounds.left() as i32,
+                                        event.client_y() - bounds.top() as i32,
+                                        bounds.width(),
+                                        bounds.height(),
+                                    )));
+                                    let _ = target.set_pointer_capture(event.pointer_id());
                                 }
+                                on:pointermove=move |event: PointerEvent| {
+                                    let Some((pointer_id, offset_x, offset_y, widget_width, widget_height)) = preview_drag.get_untracked() else { return; };
+                                    if pointer_id != event.pointer_id() { return; }
+                                    let mut left = event.client_x() - offset_x;
+                                    let mut top = event.client_y() - offset_y;
+                                    if let Some(window) = web_sys::window() {
+                                        let viewport_width = window.inner_width().ok().and_then(|value| value.as_f64()).unwrap_or(720.0) as i32;
+                                        let viewport_height = window.inner_height().ok().and_then(|value| value.as_f64()).unwrap_or(900.0) as i32;
+                                        left = left.clamp(0, (viewport_width - widget_width as i32).max(0));
+                                        top = top.clamp(56, (viewport_height - widget_height as i32).max(56));
+                                    }
+                                    set_preview_position.set(Some((left, top)));
+                                }
+                                on:pointerup=move |_| set_preview_drag.set(None)
+                                on:pointercancel=move |_| set_preview_drag.set(None)
                                 on:dblclick=move |_| set_preview_large.update(|large| *large = !*large)
                             >
                                 <div class="preview-window">
