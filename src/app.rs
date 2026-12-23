@@ -108,6 +108,22 @@ fn update_solve_comment(
     }
 }
 
+fn update_solve_time(
+    solves: ReadSignal<Vec<Solve>>,
+    set_solves: WriteSignal<Vec<Solve>>,
+    solve_id: u64,
+    duration_ms: u64,
+) -> bool {
+    let mut entries = solves.get_untracked();
+    let Some(solve) = entries.iter_mut().find(|solve| solve.id == solve_id) else {
+        return false;
+    };
+    solve.time_ms = duration_ms;
+    set_solves.set(entries.clone());
+    save_snapshot(&entries);
+    true
+}
+
 fn append_solve(
     solves: ReadSignal<Vec<Solve>>,
     set_solves: WriteSignal<Vec<Solve>>,
@@ -237,6 +253,7 @@ pub fn App() -> impl IntoView {
     let (new_session_name, set_new_session_name) = signal(String::new());
     let (rename_session_name, set_rename_session_name) = signal(String::new());
     let (manual_time, set_manual_time) = signal(String::new());
+    let (editing_solve_id, set_editing_solve_id) = signal(None::<u64>);
     let (solve_search, set_solve_search) = signal(String::new());
     let (solve_sort, set_solve_sort) = signal("newest".to_string());
     let (scramble_diagram_visible, set_scramble_diagram_visible) = signal(preferences.get_untracked().show_scramble_diagram);
@@ -318,6 +335,8 @@ pub fn App() -> impl IntoView {
     }
 
     let navigate = move |page: Page| {
+        set_editing_solve_id.set(None);
+        set_manual_time.set(String::new());
         set_active_page.set(page);
         if page == Page::Settings {
             let current = preferences.get_untracked();
@@ -1008,6 +1027,18 @@ pub fn App() -> impl IntoView {
         set_status_message.set("セッションと記録を削除しました".to_string());
     };
 
+    let start_edit_solve = move |solve_id: u64, time_ms: u64| {
+        set_editing_solve_id.set(Some(solve_id));
+        set_manual_time.set(timer::format_time_ms(time_ms));
+        set_status_message.set("タイムを編集しています".to_string());
+    };
+
+    let cancel_edit_solve = move |_| {
+        set_editing_solve_id.set(None);
+        set_manual_time.set(String::new());
+        set_status_message.set("タイム編集をキャンセルしました".to_string());
+    };
+
     let add_manual_time = move |_| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             set_status_message.set("計測中は手動タイムを追加できません".to_string());
@@ -1015,17 +1046,26 @@ pub fn App() -> impl IntoView {
         }
         match timer::parse_time_ms(&manual_time.get_untracked()) {
             Ok(duration_ms) => {
-                append_solve(
-                    solves,
-                    set_solves,
-                    duration_ms,
-                    "手動入力".to_string(),
-                    selected_puzzle.get_untracked().key.to_string(),
-                    preferences.get_untracked().active_session_id.clone(),
-                    Penalty::None,
-                );
+                if let Some(solve_id) = editing_solve_id.get_untracked() {
+                    if update_solve_time(solves, set_solves, solve_id, duration_ms) {
+                        set_status_message.set("タイムを更新しました".to_string());
+                    } else {
+                        set_status_message.set("編集対象の記録が見つかりません".to_string());
+                    }
+                    set_editing_solve_id.set(None);
+                } else {
+                    append_solve(
+                        solves,
+                        set_solves,
+                        duration_ms,
+                        "手動入力".to_string(),
+                        selected_puzzle.get_untracked().key.to_string(),
+                        preferences.get_untracked().active_session_id.clone(),
+                        Penalty::None,
+                    );
+                    set_status_message.set("手動タイムを追加しました".to_string());
+                }
                 set_manual_time.set(String::new());
-                set_status_message.set("手動タイムを追加しました".to_string());
             }
             Err(error) => set_status_message.set(error),
         }
@@ -1341,7 +1381,7 @@ pub fn App() -> impl IntoView {
                                 </div>
                                 <div class="panel manual-entry-panel">
                                     <div class="manual-entry-copy">
-                                        <strong>"手動でタイムを追加"</strong>
+                                        <strong>{move || if editing_solve_id.get().is_some() { "タイムを編集".to_string() } else { "手動でタイムを追加".to_string() }}</strong>
                                         <small>"秒・分:秒・時:分:秒に対応"</small>
                                     </div>
                                     <input
@@ -1357,7 +1397,8 @@ pub fn App() -> impl IntoView {
                                         class="primary-button"
                                         disabled=move || manual_time.get().trim().is_empty() || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection)
                                         on:click=add_manual_time
-                                    >"追加"</button>
+                                    >{move || if editing_solve_id.get().is_some() { "更新".to_string() } else { "追加".to_string() }}</button>
+                                    {move || if editing_solve_id.get().is_some() { view! { <button class="secondary-button" on:click=cancel_edit_solve>"キャンセル"</button> }.into_any() } else { view! {}.into_any() }}
                                 </div>
                                 <div class="panel times-filter-panel">
                                     <input
@@ -1410,6 +1451,7 @@ pub fn App() -> impl IntoView {
                                                             />
                                                         </div>
                                                         <div class="row-actions">
+                                                            <button class="row-edit" title="タイムを編集" aria-label="タイムを編集" on:click=move |_| start_edit_solve(solve_id, solve.time_ms)>"✎"</button>
                                                             <button class:chosen=penalty == Penalty::None title="OK" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::None)>"OK"</button>
                                                             <button class:chosen=penalty == Penalty::PlusTwo title="+2" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::PlusTwo)>"+2"</button>
                                                             <button class:chosen=penalty == Penalty::Dnf title="DNF" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::Dnf)>"DNF"</button>
