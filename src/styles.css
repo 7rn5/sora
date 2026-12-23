@@ -140,8 +140,8 @@ a{color:inherit;text-decoration:none}
 .api-form-row input{width:76px;border:1px solid var(--line);border-radius:7px;background:var(--app-bg);color:var(--text);padding:8px;font:12px var(--mono)}
 .api-form-row>span{color:var(--muted);font-size:9px;margin-right:auto}
 .generated-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-.generated-heading strong{display:block;margin-top:5px;font:12px var(--mono)}
-.generated-row{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
+.generated-heading strong{display:block;margin-top:5px;font:12px var(--mono)}.generated-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.generated-row{display:grid;grid-template-columns:30px minmax(0,1fr) 32px;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:start}.generated-copy{width:30px;height:28px;border:1px solid var(--line);border-radius:6px;background:var(--app-bg);color:var(--text);font-size:15px}.generated-copy:hover{border-color:var(--text);background:var(--selection)}
 .generated-row span{color:var(--muted);font:9px var(--mono)}
 .generated-row code,.api-docs code,.api-docs pre{font:10px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .api-docs p,.api-docs small{display:block;color:var(--muted);font-size:10px;line-height:1.7}
