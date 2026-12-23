@@ -50,3 +50,6 @@ strip = true
 
 [profile.dev]
 opt-level = 1
+
+[patch.crates-io]
+tnoodle-rs = { path = "vendor/tnoodle-rs" }
