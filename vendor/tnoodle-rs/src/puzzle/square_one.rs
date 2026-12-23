@@ -367,6 +367,10 @@ impl PuzzleState for SquareOneState {
         SquareOnePuzzle.solved_state()
     }
 
+    fn uses_generic_solver(&self) -> bool {
+        false
+    }
+
     fn solve_in(&self, n: i32) -> Option<String> {
         // sq12phase can neither represent nor solve states that cannot do a `/`.
         if !self.can_slash() {
