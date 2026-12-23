@@ -1431,6 +1431,7 @@ pub fn App() -> impl IntoView {
                                     <div class="setting-row">
                                         <div><strong>"画像ファイル"</strong><small>"端末内の2MB以下の画像を選択します。"</small></div>
                                         <input class="file-input" type="file" accept="image/*" on:change=handle_image_upload />
+                                        <button class="secondary-button" disabled=move || preferences.get().timer_background.is_none() on:click=move |_| update_preferences(preferences, set_preferences, |current| current.timer_background = None)>"背景画像を削除"</button>
                                     </div>
                                     <div class="setting-row">
                                         <div><strong>"画像の向き"</strong><small>"縦向き・横向きの画像に合わせて表示方法を切り替えます。"</small></div>
