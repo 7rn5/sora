@@ -54,6 +54,7 @@ trunk build --release
 - +2 and DNF penalties
 - Event- and session-separated solve history
 - Session management with create, rename, switch, delete, and versioned backup restore
+- TNoodle-validated custom scramble input
 - Manual time entry and CSV export
 - Responsive white-and-black interface with customizable color tokens
 - Browser-facing Rust/WASM scramble API (`window.sora.generateScrambles` and `window.sora.generateSeededScrambles`, 1–50 results)
