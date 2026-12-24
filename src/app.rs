@@ -1975,6 +1975,8 @@ pub fn App() -> impl IntoView {
     };
     let phase_statistics = move || stats::phase_statistics(&selected_solves());
     let personal_best_progress = move || stats::personal_best_progress(&selected_solves());
+    let next_single_pb_target = move || stats::next_single_pb_target(&selected_solves());
+    let next_ao5_pb_target = move || stats::next_ao5_target(&selected_solves());
 
     let mean_display = move || {
         stat()
@@ -2718,6 +2720,13 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"現在のAO100"</span><strong>{move || stat().ao100_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近100回"</small></div>
                                     <div class="stat-tile panel"><span>"中央値"</span><strong>{move || stat().median_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"有効記録の中央値"</small></div>
                                     <div class="stat-tile panel"><span>"ワーストシングル"</span><strong>{move || stat().worst_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最も遅い有効タイム"</small></div>
+                                    <div class="stat-tile panel"><span>"次のシングルPB"</span><strong>{move || next_single_pb_target().map(|time| format!("≤ {}", timer::format_time_ms(time))).unwrap_or_else(|| "—".to_string())}</strong><small>"次の記録がこのタイム以下でPB"</small></div>
+                                    <div class="stat-tile panel"><span>"次のAO5 PB"</span><strong>{move || match next_ao5_pb_target() {
+                                        Some(stats::NextAo5Target::Time(time)) => format!("≤ {}", timer::format_time_ms(time)),
+                                        Some(stats::NextAo5Target::Any) => "タイム不問".to_string(),
+                                        Some(stats::NextAo5Target::Impossible) => "更新不可".to_string(),
+                                        None => "—".to_string(),
+                                    }}</strong><small>"次の5回平均でベストAO5を更新する目安"</small></div>
                                     <div class="stat-tile panel"><span>"標準偏差"</span><strong>{move || stat().stddev_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"小さいほど安定"</small></div>
                                     <div class="stat-tile panel"><span>"+2"</span><strong>{move || stat().plus_two_count}</strong><small>"ペナルティ件数"</small></div>
                                     <div class="stat-tile panel goal-stat-tile">
