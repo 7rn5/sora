@@ -271,11 +271,19 @@ pub fn parse_csv_document(raw: &str) -> Result<CsvImportDocument, String> {
     })
 }
 
-const ALGORITHM_CSV_HEADER: [&str; 15] = [
+const ALGORITHM_CSV_LEGACY_HEADER: [&str; 15] = [
     "Name", "Category", "Puzzle", "Algorithm", "Notes",
     "Created At (ms)", "Last Practiced At (ms)", "Due At (ms)",
     "Repetitions", "Interval Days", "Review Count", "Again Count",
     "Hard Count", "Good Count", "Easy Count",
+];
+
+const ALGORITHM_CSV_HEADER: [&str; 19] = [
+    "Name", "Category", "Puzzle", "Algorithm", "Notes",
+    "Created At (ms)", "Last Practiced At (ms)", "Due At (ms)",
+    "Repetitions", "Interval Days", "Review Count", "Again Count",
+    "Hard Count", "Good Count", "Easy Count", "Practice Attempts",
+    "Practice Total Time (ms)", "Practice Best Time (ms)", "Practice Last Time (ms)",
 ];
 
 pub fn algorithm_csv_document(algorithms: &[SavedAlgorithm]) -> String {
@@ -300,6 +308,10 @@ pub fn algorithm_csv_document(algorithms: &[SavedAlgorithm]) -> String {
             algorithm.hard_count.to_string(),
             algorithm.good_count.to_string(),
             algorithm.easy_count.to_string(),
+            algorithm.practice_attempts.to_string(),
+            algorithm.practice_total_time_ms.to_string(),
+            algorithm.practice_best_time_ms.map(|value| value.to_string()).unwrap_or_default(),
+            algorithm.practice_last_time_ms.map(|value| value.to_string()).unwrap_or_default(),
         ];
         csv.push_str(&fields.iter().map(|field| csv_escape(field)).collect::<Vec<_>>().join(","));
         csv.push_str("\r\n");
@@ -317,9 +329,15 @@ pub fn parse_algorithm_csv_document(raw: &str, imported_at_ms: u64) -> Result<Ve
     if rows.is_empty() {
         return Err("アルゴリズムCSVにデータがありません".to_string());
     }
-    if rows.remove(0).iter().map(String::as_str).collect::<Vec<_>>() != ALGORITHM_CSV_HEADER {
+    let header = rows.remove(0);
+    let header_fields = header.iter().map(String::as_str).collect::<Vec<_>>();
+    let includes_practice_times = if header_fields == ALGORITHM_CSV_HEADER {
+        true
+    } else if header_fields == ALGORITHM_CSV_LEGACY_HEADER {
+        false
+    } else {
         return Err("SoraのアルゴリズムCSV形式ではありません。ヘッダーを確認してください".to_string());
-    }
+    };
     if rows.is_empty() {
         return Err("アルゴリズムCSVにケースがありません".to_string());
     }
@@ -332,7 +350,12 @@ pub fn parse_algorithm_csv_document(raw: &str, imported_at_ms: u64) -> Result<Ve
 
     for (index, fields) in rows.into_iter().enumerate() {
         let row_number = index + 2;
-        if fields.len() != ALGORITHM_CSV_HEADER.len() {
+        let expected_field_count = if includes_practice_times {
+            ALGORITHM_CSV_HEADER.len()
+        } else {
+            ALGORITHM_CSV_LEGACY_HEADER.len()
+        };
+        if fields.len() != expected_field_count {
             return Err(format!("{}行目の列数が正しくありません", row_number));
         }
         let name = csv_unescape_formula_prefix(&fields[0]).trim().to_string();
@@ -377,6 +400,46 @@ pub fn parse_algorithm_csv_document(raw: &str, imported_at_ms: u64) -> Result<Ve
         let hard_count = parse_counter(&fields[12], "Hard数")?;
         let good_count = parse_counter(&fields[13], "Good数")?;
         let easy_count = parse_counter(&fields[14], "Easy数")?;
+        let practice_attempts = if includes_practice_times {
+            parse_counter(&fields[15], "計測試行数")?
+        } else {
+            0
+        };
+        let practice_total_time_ms = if includes_practice_times {
+            fields[16].trim().parse::<u64>()
+                .map_err(|_| format!("{}行目の合計計測時間が正しくありません", row_number))?
+        } else {
+            0
+        };
+        let parse_optional_time = |field: &str, label: &str| -> Result<Option<u64>, String> {
+            if field.trim().is_empty() {
+                Ok(None)
+            } else {
+                field.trim().parse::<u64>()
+                    .map(Some)
+                    .map_err(|_| format!("{}行目の{}が正しくありません", row_number, label))
+            }
+        };
+        let practice_best_time_ms = if includes_practice_times {
+            parse_optional_time(&fields[17], "ベスト計測時間")?
+        } else {
+            None
+        };
+        let practice_last_time_ms = if includes_practice_times {
+            parse_optional_time(&fields[18], "直近計測時間")?
+        } else {
+            None
+        };
+        if practice_attempts == 0 && (practice_best_time_ms.is_some() || practice_last_time_ms.is_some())
+            || practice_attempts > 0 && (practice_best_time_ms.is_none() || practice_last_time_ms.is_none())
+        {
+            return Err(format!("{}行目の計測履歴が正しくありません", row_number));
+        }
+        if practice_best_time_ms.is_some_and(|best| best == 0)
+            || practice_last_time_ms.is_some_and(|last| last == 0)
+        {
+            return Err(format!("{}行目の計測時間は0より大きい必要があります", row_number));
+        }
         let grade_total = u64::from(again_count)
             + u64::from(hard_count)
             + u64::from(good_count)
@@ -409,6 +472,10 @@ pub fn parse_algorithm_csv_document(raw: &str, imported_at_ms: u64) -> Result<Ve
             hard_count,
             good_count,
             easy_count,
+            practice_attempts,
+            practice_total_time_ms,
+            practice_best_time_ms,
+            practice_last_time_ms,
         });
     }
 
@@ -983,6 +1050,10 @@ mod tests {
             hard_count: 1,
             good_count: 1,
             easy_count: 1,
+            practice_attempts: 3,
+            practice_total_time_ms: 5_500,
+            practice_best_time_ms: Some(1_500),
+            practice_last_time_ms: Some(2_000),
         }];
         let csv = algorithm_csv_document(&algorithms);
         let imported = parse_algorithm_csv_document(&csv, 1_800_000_000_000)
@@ -994,6 +1065,10 @@ mod tests {
         assert_eq!(imported[0].again_count, 2);
         assert_eq!(imported[0].easy_count, 1);
         assert_eq!(imported[0].last_practiced_at_ms, algorithms[0].last_practiced_at_ms);
+        assert_eq!(imported[0].practice_attempts, 3);
+        assert_eq!(imported[0].practice_total_time_ms, 5_500);
+        assert_eq!(imported[0].practice_best_time_ms, Some(1_500));
+        assert_eq!(imported[0].practice_last_time_ms, Some(2_000));
         assert_ne!(imported[0].id, algorithms[0].id);
     }
 
