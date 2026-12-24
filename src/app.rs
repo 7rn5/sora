@@ -2627,7 +2627,10 @@ pub fn App() -> impl IntoView {
                                         <option value="plus2">"+2のみ"</option>
                                         <option value="dnf">"DNFのみ"</option>
                                     </select>
-                                    <button class="secondary-button" disabled=move || solve_search.get().is_empty() on:click=move |_| set_solve_search.set(String::new())>"検索解除"</button>
+                                    <button class="secondary-button" disabled=move || solve_search.get().is_empty() && solve_penalty_filter.get() == "all" on:click=move |_| {
+                                        set_solve_search.set(String::new());
+                                        set_solve_penalty_filter.set("all".to_string());
+                                    }>"フィルター解除"</button>
                                 </div>
                                 <div class="bulk-selection-toolbar">
                                     <span>{selected_solve_count}" 件選択"</span>
