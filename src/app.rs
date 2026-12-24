@@ -1170,6 +1170,156 @@ pub fn App() -> impl IntoView {
         onload.forget();
     };
 
+    let handle_csv_import = move |event: Event| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中はCSVを読み込めません".to_string());
+            return;
+        }
+
+        let Some(input) = event.target()
+            .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
+        else {
+            return;
+        };
+        let Some(file) = input.files().and_then(|files| files.get(0)) else {
+            return;
+        };
+        if file.size() > 5.0 * 1024.0 * 1024.0 {
+            set_status_message.set("CSVファイルは5MB以下にしてください".to_string());
+            input.set_value("");
+            return;
+        }
+        let Ok(reader) = FileReader::new() else {
+            set_status_message.set("CSVファイルを読み込めません".to_string());
+            return;
+        };
+        let callback_reader = reader.clone();
+        let onload = Closure::wrap(Box::new(move |_event: Event| {
+            let Ok(result) = callback_reader.result() else {
+                set_status_message.set("CSVファイルの読み込みに失敗しました".to_string());
+                return;
+            };
+            let Some(raw) = result.as_string() else {
+                set_status_message.set("CSVファイルの文字コードまたは内容を確認してください".to_string());
+                return;
+            };
+            let imported = match export::parse_csv_document(&raw) {
+                Ok(document) => document,
+                Err(error) => {
+                    set_status_message.set(format!("CSVを読み込めません: {error}"));
+                    return;
+                }
+            };
+            if imported.solves.is_empty() {
+                set_status_message.set("CSVに試技記録がありません".to_string());
+                return;
+            }
+
+            let Some(choice) = PUZZLES.iter().copied()
+                .find(|puzzle| puzzle.key == imported.puzzle_key)
+            else {
+                set_status_message.set("CSV内の種目は現在対応していません".to_string());
+                return;
+            };
+
+            for (index, solve) in imported.solves.iter().enumerate() {
+                if let Err(error) = scramble::validate_scramble(choice, &solve.scramble) {
+                    set_status_message.set(format!("{}件目のスクランブルが正しくありません: {}", index + 1, error));
+                    return;
+                }
+                if !solve.split_times_ms.is_empty()
+                    && stats::phase_durations_ms(solve).len() != solve.split_times_ms.len() + 1
+                {
+                    set_status_message.set(format!("{}件目の区間タイムが正しくありません", index + 1));
+                    return;
+                }
+            }
+
+            let mut current = preferences.get_untracked();
+            let mut entries = solves.get_untracked();
+            if entries.len().saturating_add(imported.solves.len()) > 2_000 {
+                set_status_message.set(format!(
+                    "現在{}件の記録があります。CSVを追加すると2,000件を超えるため読み込めません",
+                    entries.len()
+                ));
+                return;
+            }
+            if current.sessions.len() >= 50 {
+                set_status_message.set("セッションは最大50個です。不要なセッションを整理してから読み込んでください".to_string());
+                return;
+            }
+
+            let mut session_suffix = current.sessions.len() + 1;
+            let session_id = loop {
+                let candidate = format!("csv-import-{}-{}", wall_clock_ms(), session_suffix);
+                if !current.sessions.iter().any(|session| session.id == candidate) {
+                    break candidate;
+                }
+                session_suffix += 1;
+            };
+            let original_name = imported.session_name.chars().take(32).collect::<String>();
+            let session_name = if current.sessions.iter().any(|session| session.name == original_name) {
+                format!("{} (CSV {})", original_name.chars().take(20).collect::<String>(), session_suffix)
+                    .chars().take(32).collect::<String>()
+            } else {
+                original_name
+            };
+
+            let mut existing_ids: std::collections::HashSet<u64> =
+                entries.iter().map(|solve| solve.id).collect();
+            let mut next_id = wall_clock_ms().saturating_mul(1_000);
+            for mut solve in imported.solves {
+                while existing_ids.contains(&next_id) {
+                    next_id = next_id.saturating_add(1);
+                }
+                solve.id = next_id;
+                solve.session_id = session_id.clone();
+                existing_ids.insert(next_id);
+                next_id = next_id.saturating_add(1);
+                entries.push(solve);
+            }
+
+            let now = wall_clock_ms();
+            current.sessions.push(Session {
+                id: session_id.clone(),
+                name: session_name.clone(),
+                created_at_ms: now,
+            });
+            current.active_session_id = session_id;
+            current.active_puzzle_key = imported.puzzle_key.clone();
+
+            let next_scramble = match scramble::generate(choice) {
+                Ok(scramble) => scramble,
+                Err(error) => {
+                    web_sys::console::error_1(&error.into());
+                    set_status_message.set("CSVは読み込めましたが、次のスクランブルを生成できませんでした".to_string());
+                    return;
+                }
+            };
+
+            set_solves.set(entries.clone());
+            save_snapshot(&entries);
+            set_preferences.set(current.clone());
+            persist_preferences(&current);
+            set_selected_puzzle.set(choice);
+            set_scramble_history.set(vec![next_scramble.clone()]);
+            set_scramble_history_index.set(0);
+            set_scramble.set(next_scramble);
+            set_status_message.set(format!(
+                "{}件の記録を「{}」として追加しました",
+                imported.solves.len(),
+                session_name
+            ));
+            input.set_value("");
+        }) as Box<dyn FnMut(Event)>);
+        reader.set_onload(Some(onload.as_ref().unchecked_ref()));
+        if let Err(error) = reader.read_as_text(&file) {
+            web_sys::console::error_1(&error);
+            set_status_message.set("CSVファイルの読み込みに失敗しました".to_string());
+        }
+        onload.forget();
+    };
+
     let handle_image_upload = move |event: Event| {
         let Some(input) = event
             .target()
@@ -2726,6 +2876,10 @@ pub fn App() -> impl IntoView {
                                         <p>"現在のSolve履歴をJSON形式に変換してクリップボードへコピーします。"</p>
                                         <div class="backup-actions"><button class="primary-button" on:click=download_backup>"JSONを保存"</button><button class="secondary-button" on:click=copy_backup>"JSONをコピー"</button></div>
                                         <input class="file-input" type="file" accept=".json,application/json" aria-label="JSONバックアップを読み込む" on:change=handle_backup_import />
+                                        <div class="backup-import-divider"></div>
+                                        <strong>"CSVから記録を追加"</strong>
+                                        <small>"SoraのCSVを新しいセッションとして追加します。既存の記録は置き換えません。"</small>
+                                        <input class="file-input" type="file" accept=".csv,text/csv" aria-label="Sora CSVを読み込む" on:change=handle_csv_import />
                                     </section>
                                     <section class="panel tool-card">
                                         <div class="tool-icon">"⌨"</div><h2>"キーボード操作"</h2>
