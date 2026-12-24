@@ -8,6 +8,8 @@ use wasm_bindgen::{closure::Closure, prelude::*};
 
 type GenerateClosure = Closure<dyn FnMut(String, u32) -> Result<JsValue, JsValue>>;
 type GenerateSeededClosure = Closure<dyn FnMut(String, String, u32) -> Result<JsValue, JsValue>>;
+type WorkerGenerateClosure = Closure<dyn FnMut(String, u32) -> Result<js_sys::Promise, JsValue>>;
+type WorkerGenerateSeededClosure = Closure<dyn FnMut(String, String, u32) -> Result<js_sys::Promise, JsValue>>;
 type DrawClosure = Closure<dyn FnMut(String, String) -> Result<String, JsValue>>;
 type ValidateClosure = Closure<dyn FnMut(String, String) -> Result<bool, JsValue>>;
 type ValidateManyClosure = Closure<dyn FnMut(String, js_sys::Array) -> Result<JsValue, JsValue>>;
@@ -72,6 +74,8 @@ impl<'de> Deserialize<'de> for ScrambleBatch {
 struct GlobalApiClosures {
     _generate: GenerateClosure,
     _generate_seeded: GenerateSeededClosure,
+    _generate_async: WorkerGenerateClosure,
+    _generate_seeded_async: WorkerGenerateSeededClosure,
     _draw: DrawClosure,
     _validate: ValidateClosure,
     _validate_many: ValidateManyClosure,
@@ -205,6 +209,42 @@ pub fn install_global_api() {
             }
         ) as Box<dyn FnMut(String, String, u32) -> Result<JsValue, JsValue>>);
 
+        let generate_async = Closure::wrap(Box::new(
+            |puzzle_key: String, count: u32| -> Result<js_sys::Promise, JsValue> {
+                let choice = PUZZLES.iter().copied()
+                    .find(|puzzle| puzzle.key == puzzle_key)
+                    .ok_or_else(|| JsValue::from_str("未対応のパズル形式です。"))?;
+                Ok(wasm_bindgen_futures::future_to_promise(async move {
+                    let scrambles = crate::scramble_worker::generate_many(choice, count as usize, None)
+                        .await
+                        .map_err(|error| JsValue::from_str(&error))?;
+                    let values = js_sys::Array::new();
+                    for scramble in scrambles {
+                        values.push(&JsValue::from_str(&scramble));
+                    }
+                    Ok(values.into())
+                }))
+            }
+        ) as Box<dyn FnMut(String, u32) -> Result<js_sys::Promise, JsValue>>);
+
+        let generate_seeded_async = Closure::wrap(Box::new(
+            |puzzle_key: String, seed: String, count: u32| -> Result<js_sys::Promise, JsValue> {
+                let choice = PUZZLES.iter().copied()
+                    .find(|puzzle| puzzle.key == puzzle_key)
+                    .ok_or_else(|| JsValue::from_str("未対応のパズル形式です。"))?;
+                Ok(wasm_bindgen_futures::future_to_promise(async move {
+                    let scrambles = crate::scramble_worker::generate_many(choice, count as usize, Some(&seed))
+                        .await
+                        .map_err(|error| JsValue::from_str(&error))?;
+                    let values = js_sys::Array::new();
+                    for scramble in scrambles {
+                        values.push(&JsValue::from_str(&scramble));
+                    }
+                    Ok(values.into())
+                }))
+            }
+        ) as Box<dyn FnMut(String, String, u32) -> Result<js_sys::Promise, JsValue>>);
+
         let validate_many = Closure::wrap(Box::new(
             |puzzle_key: String, scrambles: js_sys::Array| -> Result<JsValue, JsValue> {
                 let count = scrambles.length() as usize;
@@ -247,12 +287,22 @@ pub fn install_global_api() {
         let validate_set = Reflect::set(&api, &JsValue::from_str("validateScramble"), validate.as_ref());
         let validate_many_set = Reflect::set(&api, &JsValue::from_str("validateScrambles"), validate_many.as_ref());
         let seeded_set = Reflect::set(&api, &JsValue::from_str("generateSeededScrambles"), generate_seeded.as_ref());
+        let generate_async_set = Reflect::set(&api, &JsValue::from_str("generateScramblesAsync"), generate_async.as_ref());
+        let seeded_async_set = Reflect::set(&api, &JsValue::from_str("generateSeededScramblesAsync"), generate_seeded_async.as_ref());
         let puzzles_set = Reflect::set(&api, &JsValue::from_str("supportedPuzzles"), &supported_puzzles);
         let version_set = Reflect::set(&api, &JsValue::from_str("apiVersion"), &JsValue::from_str("1"));
-        if generate_set.is_ok() && draw_set.is_ok() && validate_set.is_ok() && validate_many_set.is_ok() && seeded_set.is_ok() && puzzles_set.is_ok() && version_set.is_ok()
+        if generate_set.is_ok() && draw_set.is_ok() && validate_set.is_ok() && validate_many_set.is_ok() && seeded_set.is_ok() && generate_async_set.is_ok() && seeded_async_set.is_ok() && puzzles_set.is_ok() && version_set.is_ok()
             && Reflect::set(&window, &JsValue::from_str("sora"), &api).is_ok()
         {
-            *stored.borrow_mut() = Some(GlobalApiClosures { _generate: generate, _generate_seeded: generate_seeded, _draw: draw, _validate: validate, _validate_many: validate_many });
+            *stored.borrow_mut() = Some(GlobalApiClosures {
+                _generate: generate,
+                _generate_seeded: generate_seeded,
+                _generate_async: generate_async,
+                _generate_seeded_async: generate_seeded_async,
+                _draw: draw,
+                _validate: validate,
+                _validate_many: validate_many,
+            });
         }
     });
 }
