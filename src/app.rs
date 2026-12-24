@@ -837,6 +837,8 @@ pub fn App() -> impl IntoView {
             set_status_message.set("計測中は種目を変更できません".to_string());
             return;
         }
+        set_selected_solve_ids.set(std::collections::HashSet::new());
+        set_bulk_target_session_id.set(String::new());
         set_selected_puzzle.set(choice);
         update_preferences(preferences, set_preferences, |current| current.active_puzzle_key = choice.key.to_string());
         match scramble::generate(choice) {
@@ -1922,6 +1924,8 @@ pub fn App() -> impl IntoView {
             set_status_message.set("セッションが見つかりません".to_string());
             return;
         }
+        set_selected_solve_ids.set(std::collections::HashSet::new());
+        set_bulk_target_session_id.set(String::new());
         update_preferences(preferences, set_preferences, |current| current.active_session_id = session_id);
         set_status_message.set("セッションを切り替えました".to_string());
         set_active_page.set(Page::Timer);
