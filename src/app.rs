@@ -327,7 +327,7 @@ pub fn App() -> impl IntoView {
                         tick_selected_puzzle.get_untracked().key.to_string(),
                         tick_preferences.get_untracked().active_session_id.clone(),
                         Penalty::Dnf,
-                    Vec::new(),
+                        Vec::new(),
                     );
                     tick_set_pending.set(Penalty::Dnf);
                     tick_set_phase.set(TimerPhase::Stopped);
@@ -493,7 +493,7 @@ pub fn App() -> impl IntoView {
                     selected_puzzle.get_untracked().key.to_string(),
                     preferences.get_untracked().active_session_id.clone(),
                     pending_penalty.get_untracked(),
-                phase_splits_ms.get_untracked(),
+                    phase_splits_ms.get_untracked(),
                 );
                 set_elapsed_ms.set(duration as f64);
                 set_phase.set(TimerPhase::Stopped);
@@ -531,7 +531,7 @@ pub fn App() -> impl IntoView {
                     selected_puzzle.get_untracked().key.to_string(),
                     preferences.get_untracked().active_session_id.clone(),
                     Penalty::Dnf,
-                Vec::new(),
+                    Vec::new(),
                 );
                 set_phase.set(TimerPhase::Stopped);
                 set_pending_penalty.set(Penalty::Dnf);
@@ -543,7 +543,7 @@ pub fn App() -> impl IntoView {
                     set_elapsed_ms,
                     set_pending_penalty,
                     penalty,
-                set_phase_splits_ms,
+                        set_phase_splits_ms,
                 );
                 set_status_message.set(if penalty == Penalty::PlusTwo {
                     "計測中 · +2".to_string()
@@ -563,7 +563,7 @@ pub fn App() -> impl IntoView {
                 set_elapsed_ms,
                 set_pending_penalty,
                 Penalty::None,
-            set_phase_splits_ms,
+                set_phase_splits_ms,
             );
             set_status_message.set("計測中".to_string());
         }
@@ -581,7 +581,7 @@ pub fn App() -> impl IntoView {
                     selected_puzzle.get_untracked().key.to_string(),
                     preferences.get_untracked().active_session_id.clone(),
                     pending_penalty.get_untracked(),
-                phase_splits_ms.get_untracked(),
+                    phase_splits_ms.get_untracked(),
                 );
                 set_elapsed_ms.set(duration as f64);
                 set_phase.set(TimerPhase::Stopped);
@@ -599,7 +599,7 @@ pub fn App() -> impl IntoView {
                         selected_puzzle.get_untracked().key.to_string(),
                     preferences.get_untracked().active_session_id.clone(),
                         Penalty::Dnf,
-                    Vec::new(),
+                        Vec::new(),
                     );
                     set_phase.set(TimerPhase::Stopped);
                     set_pending_penalty.set(Penalty::Dnf);
@@ -611,7 +611,7 @@ pub fn App() -> impl IntoView {
                         set_elapsed_ms,
                         set_pending_penalty,
                         penalty,
-                    set_phase_splits_ms,
+                        set_phase_splits_ms,
                     );
                     set_status_message.set("計測中".to_string());
                 }
@@ -629,7 +629,7 @@ pub fn App() -> impl IntoView {
                         set_elapsed_ms,
                         set_pending_penalty,
                         Penalty::None,
-                    set_phase_splits_ms,
+                        set_phase_splits_ms,
                     );
                     set_status_message.set("計測中".to_string());
                 }
@@ -1289,7 +1289,7 @@ pub fn App() -> impl IntoView {
                         selected_puzzle.get_untracked().key.to_string(),
                         preferences.get_untracked().active_session_id.clone(),
                         Penalty::None,
-                    Vec::new(),
+                        Vec::new(),
                     );
                     set_status_message.set("手動タイムを追加しました".to_string());
                 }

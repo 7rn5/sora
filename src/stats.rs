@@ -61,7 +61,7 @@ pub fn time_distribution(solves: &[Solve], bucket_size_ms: u64) -> Vec<(u64, usi
 }
 
 pub fn phase_durations_ms(solve: &Solve) -> Vec<u64> {
-    if solve.penalty == Penalty::Dnf || solve.time_ms == 0 || solve.split_times_ms.is_empty() {
+    if solve.time_ms == 0 || solve.split_times_ms.is_empty() {
         return Vec::new();
     }
 
@@ -189,6 +189,10 @@ mod tests {
 
         entry.split_times_ms = vec![12_340];
         assert!(phase_durations_ms(&entry).is_empty());
+
+        let mut dnf_entry = solve(2, 12_340, Penalty::Dnf);
+        dnf_entry.split_times_ms = vec![3_000, 8_000];
+        assert_eq!(phase_durations_ms(&dnf_entry), vec![3_000, 5_000, 4_340]);
     }
 
     #[test]
