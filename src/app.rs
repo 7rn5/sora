@@ -297,7 +297,11 @@ pub fn App() -> impl IntoView {
     let (armed_from_inspection, set_armed_from_inspection) = signal(false);
     let (pending_penalty, set_pending_penalty) = signal(Penalty::None);
     let (active_page, set_active_page) = signal(Page::Timer);
-    let (sidebar_expanded, set_sidebar_expanded) = signal(false);
+    let sidebar_expanded_by_default = web_sys::window()
+        .and_then(|window| window.inner_width().ok())
+        .and_then(|width| width.as_f64())
+        .is_some_and(|width| width > 820.0);
+    let (sidebar_expanded, set_sidebar_expanded) = signal(sidebar_expanded_by_default);
     let (status_message, set_status_message) = signal("準備完了".to_string());
     let (batch_count, set_batch_count) = signal(10_u32);
     let (batch_seed, set_batch_seed) = signal(String::new());
