@@ -39,7 +39,7 @@ function getSoraScrambleWorker() {
         const message = event.message || event.error?.message || "Workerスクリプトを読み込めませんでした";
         const location = event.filename
             ? `${event.filename}:${event.lineno || 0}:${event.colno || 0}`
-            : workerUrl.href;
+            : new URL(workerUrl, window.location.href).href;
         const error = new Error(`スクランブル生成Workerの起動に失敗しました: ${message} (${location})`);
         for (const pending of soraScrambleRequests.values()) pending.reject(error);
         soraScrambleRequests.clear();
