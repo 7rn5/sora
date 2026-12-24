@@ -15,7 +15,7 @@ pub(super) enum Page {
     Times,
     Sessions,
     Statistics,
-    ScrambleApi,
+    ScrambleGenerator,
     Tools,
     Settings,
 }
