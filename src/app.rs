@@ -1463,7 +1463,7 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             let imported_count = imported.solves.len();
             let mut current = preferences.get_untracked();
             let mut entries = solves.get_untracked();
-if current.sessions.len() >= 50 {
+            if current.sessions.len() >= 50 {
                 set_status_message.set("セッションは最大50個です。不要なセッションを整理してから読み込んでください".to_string());
                 return;
             }
@@ -1696,7 +1696,7 @@ if current.sessions.len() >= 50 {
                 set_status_message.set("セッション数が50個を超えるため読み込めません。先にセッションを整理してください".to_string());
                 return;
             }
-let Some(active_imported_session) = imported_sessions.last().cloned() else {
+            let Some(active_imported_session) = imported_sessions.last().cloned() else {
                 set_status_message.set("取り込めるセッションがありません".to_string());
                 return;
             };
@@ -1732,7 +1732,7 @@ let Some(active_imported_session) = imported_sessions.last().cloned() else {
                         set_history_index_signal.set(0);
                         set_scramble_signal.set(next_scramble);
                     }
-                    Err(error) => web_sys::console::error_1(&error.into()),
+                    Err(error) => set_status_message.set(format!("読み込みは完了しましたが、次のスクランブル生成に失敗しました: {error}")),
                 }
             });
 

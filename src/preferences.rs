@@ -42,7 +42,7 @@ impl Preferences {
         let value = value.strip_prefix('#').unwrap_or(value);
         let fallback = fallback.strip_prefix('#').unwrap_or(fallback);
         let parsed = |raw: &str| -> Option<RgbColor> {
-            if raw.len() != 6 { return None; }
+            if raw.len() != 6 || !raw.is_ascii() { return None; }
             Some(RgbColor {
                 r: u8::from_str_radix(&raw[0..2], 16).ok()?,
                 g: u8::from_str_radix(&raw[2..4], 16).ok()?,

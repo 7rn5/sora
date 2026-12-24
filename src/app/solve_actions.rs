@@ -1,7 +1,8 @@
 use super::helpers::{browser_now, wall_clock_ms, MAX_TIMER_PHASES};
 use crate::models::{Penalty, Solve};
 use crate::preferences::Preferences;
-use crate::{stats, storage, timer};
+use crate::{stats, storage};
+use crate::timer::{self, TimerPhase};
 use leptos::prelude::*;
 
 pub(super) fn save_snapshot(solves: &[Solve], set_solve_storage_error: WriteSignal<Option<String>>) {
@@ -144,7 +145,7 @@ pub(super) fn append_solve(
     let is_new_personal_best = stats::normalized_time_ms(&new_solve)
         .is_some_and(|time| previous_best.is_none_or(|best| time < best));
     entries.push(new_solve);
-set_solves.set(entries.clone());
+    set_solves.set(entries.clone());
     save_snapshot(&entries, set_solve_storage_error);
     is_new_personal_best
 }
