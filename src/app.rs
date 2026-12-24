@@ -1184,6 +1184,7 @@ pub fn App() -> impl IntoView {
         let Some(file) = input.files().and_then(|files| files.get(0)) else {
             return;
         };
+        input.set_value("");
         if file.size() > 5.0 * 1024.0 * 1024.0 {
             set_status_message.set("CSVファイルは5MB以下にしてください".to_string());
             input.set_value("");
@@ -1311,7 +1312,6 @@ pub fn App() -> impl IntoView {
                 imported_count,
                 session_name
             ));
-            input.set_value("");
         }) as Box<dyn FnMut(Event)>);
         reader.set_onload(Some(onload.as_ref().unchecked_ref()));
         if let Err(error) = reader.read_as_text(&file) {
