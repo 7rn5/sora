@@ -10,6 +10,7 @@ use wasm_bindgen::{closure::Closure, JsCast};
 use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, PointerEvent};
 
 const MAX_TIMER_PHASES: usize = 20;
+const HISTORY_PAGE_SIZE: usize = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
@@ -344,6 +345,7 @@ pub fn App() -> impl IntoView {
     let (solve_sort, set_solve_sort) = signal("newest".to_string());
     let (solve_penalty_filter, set_solve_penalty_filter) = signal("all".to_string());
     let (solve_date_filter, set_solve_date_filter) = signal("all".to_string());
+    let (history_page, set_history_page) = signal(0_usize);
     let (selected_solve_ids, set_selected_solve_ids) =
         signal(std::collections::HashSet::<u64>::new());
     let (bulk_target_session_id, set_bulk_target_session_id) = signal(String::new());
@@ -1699,6 +1701,28 @@ pub fn App() -> impl IntoView {
         entries
     };
     let visible_history_count = move || filtered_solves().len();
+    let pagination_info = move || {
+        let total = filtered_solves().len();
+        let total_pages = total.div_ceil(HISTORY_PAGE_SIZE);
+        let page = history_page.get().min(total_pages.saturating_sub(1));
+        (page, total_pages, total)
+    };
+    let paginated_solves = move || {
+        let entries = filtered_solves();
+        let page = history_page.get().min(entries.len().saturating_sub(1) / HISTORY_PAGE_SIZE);
+        let start = page * HISTORY_PAGE_SIZE;
+        entries.into_iter().skip(start).take(HISTORY_PAGE_SIZE).collect::<Vec<_>>()
+    };
+    let previous_history_page = move |_: web_sys::MouseEvent| {
+        let (page, _, _) = pagination_info();
+        set_history_page.set(page.saturating_sub(1));
+    };
+    let next_history_page = move |_: web_sys::MouseEvent| {
+        let (page, total_pages, _) = pagination_info();
+        if page + 1 < total_pages {
+            set_history_page.set(page + 1);
+        }
+    };
     let selected_solve_count = move || {
         let current = preferences.get();
         let puzzle_key = selected_puzzle.get().key;
@@ -1733,7 +1757,7 @@ pub fn App() -> impl IntoView {
     };
     let select_visible_solves = move |_: web_sys::MouseEvent| {
         let mut selected = selected_solve_ids.get_untracked();
-        for solve in filtered_solves() {
+        for solve in paginated_solves() {
             selected.insert(solve.id);
         }
         set_selected_solve_ids.set(selected);
@@ -2785,13 +2809,19 @@ pub fn App() -> impl IntoView {
                                         placeholder="スクランブル・コメントを検索"
                                         aria-label="記録を検索"
                                         prop:value=move || solve_search.get()
-                                        on:input=move |event| set_solve_search.set(event_target_value(&event))
+                                        on:input=move |event| {
+                                            set_solve_search.set(event_target_value(&event));
+                                            set_history_page.set(0);
+                                        }
                                     />
                                     <select
                                         class="select-input times-sort-select"
                                         aria-label="記録の並べ替え"
                                         prop:value=move || solve_sort.get()
-                                        on:change=move |event| set_solve_sort.set(event_target_value(&event))
+                                        on:change=move |event| {
+                                            set_solve_sort.set(event_target_value(&event));
+                                            set_history_page.set(0);
+                                        }
                                     >
                                         <option value="newest">"新しい順"</option>
                                         <option value="oldest">"古い順"</option>
@@ -2802,7 +2832,10 @@ pub fn App() -> impl IntoView {
                                         class="select-input times-penalty-select"
                                         aria-label="ペナルティで絞り込み"
                                         prop:value=move || solve_penalty_filter.get()
-                                        on:change=move |event| set_solve_penalty_filter.set(event_target_value(&event))
+                                        on:change=move |event| {
+                                            set_solve_penalty_filter.set(event_target_value(&event));
+                                            set_history_page.set(0);
+                                        }
                                     >
                                         <option value="all">"全ての記録"</option>
                                         <option value="ok">"OKのみ"</option>
@@ -2813,7 +2846,10 @@ pub fn App() -> impl IntoView {
                                         class="select-input times-date-select"
                                         aria-label="期間で絞り込み"
                                         prop:value=move || solve_date_filter.get()
-                                        on:change=move |event| set_solve_date_filter.set(event_target_value(&event))
+                                        on:change=move |event| {
+                                            set_solve_date_filter.set(event_target_value(&event));
+                                            set_history_page.set(0);
+                                        }
                                     >
                                         <option value="all">"全期間"</option>
                                         <option value="today">"今日"</option>
@@ -2825,6 +2861,7 @@ pub fn App() -> impl IntoView {
                                         set_solve_search.set(String::new());
                                         set_solve_penalty_filter.set("all".to_string());
                                         set_solve_date_filter.set("all".to_string());
+                                        set_history_page.set(0);
                                     }>"フィルター解除"</button>
                                 </div>
                                 {move || {
@@ -2840,6 +2877,25 @@ pub fn App() -> impl IntoView {
                                         }.into_any()
                                     }
                                 }}
+                                <div class="history-pagination">
+                                    <span>{move || {
+                                        let (page, total_pages, total) = pagination_info();
+                                        if total == 0 {
+                                            "0件".to_string()
+                                        } else {
+                                            let first = page * HISTORY_PAGE_SIZE + 1;
+                                            let last = (first + HISTORY_PAGE_SIZE - 1).min(total);
+                                            format!("{}–{}件 / {}件 · {}/{}ページ", first, last, total, page + 1, total_pages)
+                                        }
+                                    }}</span>
+                                    <div>
+                                        <button class="secondary-button" disabled=move || pagination_info().0 == 0 on:click=previous_history_page>"前へ"</button>
+                                        <button class="secondary-button" disabled=move || {
+                                            let (page, total_pages, _) = pagination_info();
+                                            total_pages == 0 || page + 1 >= total_pages
+                                        } on:click=next_history_page>"次へ"</button>
+                                    </div>
+                                </div>
                                 <div class="bulk-selection-toolbar">
                                     <span>{selected_solve_count}" 件選択"</span>
                                     <button class="secondary-button" disabled=move || visible_history_count() == 0 on:click=select_visible_solves>"表示中をすべて選択"</button>
@@ -2877,7 +2933,7 @@ pub fn App() -> impl IntoView {
                                 <section class="panel times-panel">
                                     <div class="times-header"><span>"選択 / 番号"</span><span>"タイム"</span><span>"スクランブル"</span><span>"操作"</span></div>
                                     {move || {
-                                        let entries = filtered_solves();
+                                        let entries = paginated_solves();
                                         let personal_best_ms = selected_solves().iter().filter_map(Solve::effective_time_ms).min();
                                         if entries.is_empty() {
                                             view! { <div class="empty-state"><strong>"まだ記録がありません"</strong><span>"タイマーで計測すると、ここに結果が追加されます。"</span></div> }.into_any()
