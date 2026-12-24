@@ -1,4 +1,4 @@
-use crate::models::{Penalty, Solve};
+use crate::models::{Penalty, Session, Solve};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SessionStats {
@@ -135,6 +135,46 @@ pub fn rolling_averages(solves: &[Solve], count: usize, limit: usize) -> Vec<Opt
     solves[first_solve..]
         .windows(count)
         .map(|window| trimmed_average(window, count))
+        .collect()
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SessionComparison {
+    pub session_id: String,
+    pub session_name: String,
+    pub solve_count: usize,
+    pub best_single_ms: Option<u64>,
+    pub mean_ms: Option<u64>,
+    pub ao5_ms: Option<u64>,
+    pub dnf_count: usize,
+}
+
+pub fn compare_sessions(
+    solves: &[Solve],
+    sessions: &[Session],
+    puzzle_key: &str,
+) -> Vec<SessionComparison> {
+    sessions
+        .iter()
+        .map(|session| {
+            let session_solves: Vec<Solve> = solves
+                .iter()
+                .filter(|solve| {
+                    solve.session_id == session.id && solve.puzzle_key == puzzle_key
+                })
+                .cloned()
+                .collect();
+            let session_stats = calculate(&session_solves);
+            SessionComparison {
+                session_id: session.id.clone(),
+                session_name: session.name.clone(),
+                solve_count: session_stats.solves,
+                best_single_ms: session_stats.best_single_ms,
+                mean_ms: session_stats.mean_ms,
+                ao5_ms: session_stats.ao5_ms,
+                dnf_count: session_stats.dnf_count,
+            }
+        })
         .collect()
 }
 
@@ -328,6 +368,57 @@ mod tests {
         assert!(rolling_averages(&solves, 12, 20).is_empty());
         assert!(rolling_averages(&solves, 5, 0).is_empty());
         assert!(rolling_averages(&solves, 2, 10).is_empty());
+    }
+
+    #[test]
+    fn session_comparison_is_scoped_to_the_selected_puzzle() {
+        let sessions = vec![
+            Session {
+                id: "morning".to_string(),
+                name: "朝練".to_string(),
+                created_at_ms: 0,
+            },
+            Session {
+                id: "evening".to_string(),
+                name: "夜練".to_string(),
+                created_at_ms: 0,
+            },
+        ];
+        let mut solves = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 11_000, Penalty::None),
+            solve(3, 12_000, Penalty::None),
+            solve(4, 13_000, Penalty::None),
+            solve(5, 14_000, Penalty::None),
+            solve(6, 20_000, Penalty::None),
+            solve(7, 21_000, Penalty::Dnf),
+        ];
+        for entry in &mut solves[..5] {
+            entry.session_id = "morning".to_string();
+        }
+        for entry in &mut solves[5..] {
+            entry.session_id = "evening".to_string();
+        }
+        solves.push(Solve {
+            id: 8,
+            time_ms: 5_000,
+            scramble: String::new(),
+            puzzle_key: "222".to_string(),
+            session_id: "morning".to_string(),
+            comment: String::new(),
+            penalty: Penalty::None,
+            timestamp_ms: 8,
+            split_times_ms: Vec::new(),
+        });
+
+        let comparison = compare_sessions(&solves, &sessions, "333");
+        assert_eq!(comparison.len(), 2);
+        assert_eq!(comparison[0].solve_count, 5);
+        assert_eq!(comparison[0].best_single_ms, Some(10_000));
+        assert_eq!(comparison[0].ao5_ms, Some(12_000));
+        assert_eq!(comparison[1].solve_count, 2);
+        assert_eq!(comparison[1].dnf_count, 1);
+        assert_eq!(comparison[1].best_single_ms, Some(20_000));
     }
 
     #[test]
