@@ -326,6 +326,39 @@ pub struct PhaseStatistics {
     pub stddev_ms: Option<u64>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PersonalBestPoint {
+    pub attempt_number: usize,
+    pub timestamp_ms: u64,
+    pub time_ms: u64,
+    pub improvement_ms: Option<u64>,
+}
+
+pub fn personal_best_progress(solves: &[Solve]) -> Vec<PersonalBestPoint> {
+    let mut ordered = solves.iter().collect::<Vec<_>>();
+    ordered.sort_by_key(|solve| (solve.timestamp_ms, solve.id));
+
+    let mut best_ms = None::<u64>;
+    let mut points = Vec::new();
+    for (index, solve) in ordered.into_iter().enumerate() {
+        let Some(time_ms) = measured_time_ms(solve) else {
+            continue;
+        };
+        if best_ms.is_none_or(|previous| time_ms < previous) {
+            let improvement_ms = best_ms.map(|previous| previous.saturating_sub(time_ms));
+            points.push(PersonalBestPoint {
+                attempt_number: index + 1,
+                timestamp_ms: solve.timestamp_ms,
+                time_ms,
+                improvement_ms,
+            });
+            best_ms = Some(time_ms);
+        }
+    }
+
+    points
+}
+
 pub fn phase_statistics(solves: &[Solve]) -> Vec<PhaseStatistics> {
     let mut phases = Vec::<Vec<u64>>::new();
 
@@ -555,6 +588,31 @@ mod tests {
         let mut dnf_entry = solve(2, 12_340, Penalty::Dnf);
         dnf_entry.split_times_ms = vec![3_000, 8_000];
         assert_eq!(phase_durations_ms(&dnf_entry), vec![3_000, 5_000, 4_340]);
+    }
+
+    #[test]
+    fn personal_best_progress_tracks_only_strict_improvements_in_time_order() {
+        let mut solves = vec![
+            solve(1, 12_000, Penalty::None),
+            solve(2, 10_000, Penalty::None),
+            solve(3, 11_000, Penalty::None),
+            solve(4, 8_000, Penalty::Dnf),
+            solve(5, 9_000, Penalty::PlusTwo),
+        ];
+        for (entry, timestamp) in solves.iter_mut().zip([3_u64, 1, 2, 4, 5]) {
+            entry.timestamp_ms = timestamp;
+        }
+
+        let progress = personal_best_progress(&solves);
+        assert_eq!(progress.len(), 3);
+        assert_eq!(progress[0].timestamp_ms, 1);
+        assert_eq!(progress[0].time_ms, 10_000);
+        assert_eq!(progress[0].improvement_ms, None);
+        assert_eq!(progress[1].timestamp_ms, 3);
+        assert_eq!(progress[1].time_ms, 12_000);
+        assert_eq!(progress[2].timestamp_ms, 5);
+        assert_eq!(progress[2].time_ms, 11_000);
+        assert_eq!(progress[2].improvement_ms, Some(1_000));
     }
 
     #[test]
