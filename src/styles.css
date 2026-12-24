@@ -642,3 +642,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 .bulk-target-session-select{min-width:150px;min-height:40px;max-width:230px}
 @media(max-width:560px){.bulk-target-session-select{min-width:150px;max-width:100%;flex:1}}
+
+
+.solve-timestamp{display:block;margin-top:3px;color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+@media(max-width:560px){.solve-timestamp{font-size:9px}}
