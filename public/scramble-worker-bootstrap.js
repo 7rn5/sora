@@ -37,9 +37,8 @@ self.addEventListener("message", async event => {
                     totalElapsedMs: Number((performance.now() - bootstrapStartedAt).toFixed(3))
                 });
 
-                // The Rust listener is installed during this first message.
-                // Forward this message explicitly because it may not receive
-                // the event that caused the module to initialize.
+                // Dispatch the message that triggered WASM initialization.
+                // Subsequent messages use the already initialized module below.
                 module.sora_handle_scramble_message(data);
                 return module;
             }).catch(error => {
