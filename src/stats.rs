@@ -48,6 +48,11 @@ fn measured_time_ms(solve: &Solve) -> Option<u64> {
     }
 }
 
+/// Returns a solve time normalized to the same precision used by the statistics.
+pub fn normalized_time_ms(solve: &Solve) -> Option<u64> {
+    measured_time_ms(solve)
+}
+
 fn rounded_average_ms(sum_ms: u128, samples: usize) -> Option<u64> {
     if samples == 0 {
         return None;
@@ -532,6 +537,14 @@ mod tests {
 
     fn solve(id: u64, time_ms: u64, penalty: Penalty) -> Solve {
         Solve { id, time_ms, scramble: String::new(), puzzle_key: "333".to_string(), session_id: "default".to_string(), comment: String::new(), penalty, timestamp_ms: id, split_times_ms: Vec::new() }
+    }
+
+    #[test]
+    fn normalized_solve_time_matches_statistical_precision() {
+        assert_eq!(normalized_time_ms(&solve(1, 12_349, Penalty::None)), Some(12_340));
+        assert_eq!(normalized_time_ms(&solve(2, 600_999, Penalty::None)), Some(600_000));
+        assert_eq!(normalized_time_ms(&solve(3, 10_000, Penalty::PlusTwo)), Some(12_000));
+        assert_eq!(normalized_time_ms(&solve(4, 10_000, Penalty::Dnf)), None);
     }
 
     #[test]
