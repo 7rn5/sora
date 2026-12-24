@@ -1127,6 +1127,30 @@ mod tests {
     }
 
     #[test]
+    fn session_comparison_uses_timestamp_order_after_imports() {
+        let sessions = vec![Session {
+            id: "default".to_string(),
+            name: "Main".to_string(),
+            created_at_ms: 0,
+        }];
+        let mut solves = vec![
+            solve(6, 14_000, Penalty::None),
+            solve(1, 90_000, Penalty::None),
+            solve(5, 13_000, Penalty::None),
+            solve(2, 10_000, Penalty::None),
+            solve(4, 12_000, Penalty::None),
+            solve(3, 11_000, Penalty::None),
+        ];
+        for solve in &mut solves {
+            solve.timestamp_ms = solve.id;
+        }
+
+        let comparison = compare_sessions(&solves, &sessions, "333");
+        assert_eq!(comparison[0].ao5_ms, Some(12_000));
+        assert_eq!(comparison[0].best_single_ms, Some(10_000));
+    }
+
+    #[test]
     fn median_uses_the_middle_of_sorted_valid_times() {
         let solves = vec![
             solve(1, 12_000, Penalty::None),
