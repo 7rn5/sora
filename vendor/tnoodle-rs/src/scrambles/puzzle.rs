@@ -379,9 +379,9 @@ pub(crate) fn generate_random_turns<S: PuzzleState>(
     while ab.total_cost() < move_count {
         let mut successors = ab.state().scramble_successor_names_cow();
         let mv = loop {
-            let (index, mv) = choose(r, successors.iter().enumerate())
-                .expect("a puzzle state always has a non-redundant move");
-            let mv = mv.clone();
+            let mv = choose(r, successors.iter())
+                .expect("a puzzle state always has a non-redundant move")
+                .clone();
             if !ab
                 .is_redundant(mv.as_ref())
                 .expect("scramble successors are valid moves")
@@ -390,7 +390,6 @@ pub(crate) fn generate_random_turns<S: PuzzleState>(
             }
             // Preserve the original candidate order and remove every duplicate name.
             successors.retain(|candidate| candidate.as_ref() != mv.as_ref());
-            debug_assert!(index < successors.len() + 1);
         };
         ab.append_move(mv.as_ref())
             .expect("scramble successors are valid moves");
