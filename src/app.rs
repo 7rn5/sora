@@ -1323,7 +1323,7 @@ pub fn App() -> impl IntoView {
         onload.forget();
     };
 
-    let handle_cstimer_import = move |event: Event| {
+    let handle_timer_history_import = move |event: Event| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             set_status_message.set("計測中はcsTimerの履歴を読み込めません".to_string());
             return;
@@ -1356,10 +1356,22 @@ pub fn App() -> impl IntoView {
                 set_status_message.set("csTimerのJSONファイルの内容を確認してください".to_string());
                 return;
             };
-            let imported = match export::parse_cstimer_json(&raw, wall_clock_ms()) {
+            let import_result = if raw.trim_start().starts_with('{') {
+                export::parse_cstimer_json(&raw, wall_clock_ms())
+            } else {
+                let csv_text = raw.trim_start_matches('\u{FEFF}').trim_start();
+                if csv_text.starts_with("Puzzle,Category,Time(millis)")
+                    || csv_text.starts_with("Puzzle;Category;Time(millis)")
+                {
+                    export::parse_twisty_timer_csv(&raw, wall_clock_ms())
+                } else {
+                    Err("csTimerのJSON、またはTwisty TimerのCSVではありません".to_string())
+                }
+            };
+            let imported = match import_result {
                 Ok(document) => document,
                 Err(error) => {
-                    set_status_message.set(format!("csTimerを読み込めません: {error}"));
+                    set_status_message.set(format!("タイマー履歴を読み込めません: {error}"));
                     return;
                 }
             };
@@ -1381,7 +1393,11 @@ pub fn App() -> impl IntoView {
 
             let mut current = preferences.get_untracked();
             let mut entries = solves.get_untracked();
+            let existing_session_names = current.sessions.iter()
+                .map(|session| (session.id.as_str(), session.name.as_str()))
+                .collect::<std::collections::HashMap<_, _>>();
             let mut seen = entries.iter().map(|solve| (
+                existing_session_names.get(solve.session_id.as_str()).copied().unwrap_or("").to_string(),
                 solve.puzzle_key.clone(),
                 solve.timestamp_ms,
                 solve.time_ms,
@@ -1389,6 +1405,9 @@ pub fn App() -> impl IntoView {
                 solve.scramble.clone(),
                 solve.comment.clone(),
             )).collect::<std::collections::HashSet<_>>();
+            let source_session_names = imported.sessions.iter()
+                .map(|session| (session.id.clone(), session.name.clone()))
+                .collect::<std::collections::HashMap<_, _>>();
 
             let now = wall_clock_ms();
             let mut session_id_map = std::collections::HashMap::<String, String>::new();
@@ -1416,6 +1435,7 @@ pub fn App() -> impl IntoView {
             let mut duplicate_count = 0_usize;
             for mut solve in imported.solves {
                 let duplicate_key = (
+                    source_session_names.get(&solve.session_id).cloned().unwrap_or_default(),
                     solve.puzzle_key.clone(),
                     solve.timestamp_ms,
                     solve.time_ms,
@@ -3078,9 +3098,9 @@ pub fn App() -> impl IntoView {
                                         <div class="backup-actions"><button class="primary-button" on:click=download_backup>"JSONを保存"</button><button class="secondary-button" on:click=copy_backup>"JSONをコピー"</button></div>
                                         <input class="file-input" type="file" accept=".json,application/json" aria-label="JSONバックアップを読み込む" on:change=handle_backup_import />
                                         <div class="backup-import-divider"></div>
-                                        <strong>"csTimerから全履歴を追加"</strong>
-                                        <small>"csTimerの「Export to file」で保存したJSONを読み込みます。全セッションを保持して追加し、既存データは置き換えません。"</small>
-                                        <input class="file-input" type="file" accept=".txt,.json,application/json,text/plain" aria-label="csTimer JSONを読み込む" on:change=handle_cstimer_import />
+                                        <strong>"外部タイマーから履歴を追加"</strong>
+                                        <small>"csTimerのJSONまたはTwisty TimerのCSVに対応しています。セッションを保持して追加し、既存データは置き換えません。"</small>
+                                        <input class="file-input" type="file" accept=".txt,.json,.csv,application/json,text/plain,text/csv" aria-label="csTimerまたはTwisty Timerの履歴を読み込む" on:change=handle_timer_history_import />
                                         <div class="backup-import-divider"></div>
                                         <strong>"CSVから記録を追加"</strong>
                                         <small>"SoraのCSVを新しいセッションとして追加します。既存の記録は置き換えません。"</small>
