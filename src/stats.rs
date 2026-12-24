@@ -194,20 +194,85 @@ pub fn next_single_pb_target(solves: &[Solve]) -> Option<u64> {
         .checked_sub(1)
 }
 
-pub fn best_average(solves: &[Solve], count: usize) -> Option<u64> {
-    if solves.len() < count || count < 3 {
+fn update_trimmed_window(
+    solve: &Solve,
+    values: &mut std::collections::BTreeMap<u64, usize>,
+    sum_ms: &mut u128,
+    dnf_count: &mut usize,
+    add: bool,
+) {
+    if let Some(value) = measured_time_ms(solve) {
+        let amount = u128::from(value);
+        if add {
+            *sum_ms += amount;
+            *values.entry(value).or_insert(0) += 1;
+        } else {
+            *sum_ms = sum_ms.saturating_sub(amount);
+            if let Some(count) = values.get_mut(&value) {
+                if *count <= 1 {
+                    values.remove(&value);
+                } else {
+                    *count -= 1;
+                }
+            }
+        }
+    } else if add {
+        *dnf_count += 1;
+    } else {
+        *dnf_count = dnf_count.saturating_sub(1);
+    }
+}
+
+fn trimmed_average_from_window(
+    values: &std::collections::BTreeMap<u64, usize>,
+    sum_ms: u128,
+    count: usize,
+    dnf_count: usize,
+) -> Option<u64> {
+    if count < 3 || dnf_count > 1 {
         return None;
     }
 
-    solves.windows(count).filter_map(|window| trimmed_average(window, count)).min()
+    let fastest = u128::from(*values.keys().next()?);
+    let trimmed_sum = if dnf_count == 1 {
+        sum_ms.checked_sub(fastest)?
+    } else {
+        let slowest = u128::from(*values.keys().next_back()?);
+        sum_ms.checked_sub(fastest)?.checked_sub(slowest)?
+    };
+    rounded_average_ms(trimmed_sum, count - 2)
+}
+
+fn rolling_trimmed_averages(solves: &[Solve], count: usize) -> Vec<Option<u64>> {
+    if count < 3 || solves.len() < count {
+        return Vec::new();
+    }
+
+    let mut values = std::collections::BTreeMap::<u64, usize>::new();
+    let mut sum_ms = 0_u128;
+    let mut dnf_count = 0_usize;
+    for solve in &solves[..count] {
+        update_trimmed_window(solve, &mut values, &mut sum_ms, &mut dnf_count, true);
+    }
+
+    let windows = solves.len() - count + 1;
+    let mut averages = Vec::with_capacity(windows);
+    for start in 0..windows {
+        averages.push(trimmed_average_from_window(&values, sum_ms, count, dnf_count));
+        if start + count < solves.len() {
+            update_trimmed_window(&solves[start], &mut values, &mut sum_ms, &mut dnf_count, false);
+            update_trimmed_window(&solves[start + count], &mut values, &mut sum_ms, &mut dnf_count, true);
+        }
+    }
+    averages
+}
+
+pub fn best_average(solves: &[Solve], count: usize) -> Option<u64> {
+    rolling_trimmed_averages(solves, count).into_iter().flatten().min()
 }
 
 pub fn worst_average(solves: &[Solve], count: usize) -> Option<u64> {
-    if solves.len() < count || count < 3 {
-        return None;
-    }
-
-    solves.windows(count).filter_map(|window| trimmed_average(window, count)).max()
+    rolling_trimmed_averages(solves, count).into_iter().flatten().max()
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -930,6 +995,55 @@ mod tests {
         assert_eq!(activity.active_days_30, 5);
         assert_eq!(activity.current_streak_days, 2);
         assert_eq!(activity.longest_streak_days, 3);
+    }
+
+    #[test]
+    fn rolling_trimmed_averages_match_individual_window_calculations() {
+        let source = [
+            (10_000, Penalty::None),
+            (12_000, Penalty::None),
+            (11_000, Penalty::None),
+            (14_000, Penalty::None),
+            (13_000, Penalty::None),
+            (0, Penalty::Dnf),
+            (15_000, Penalty::None),
+            (9_000, Penalty::PlusTwo),
+            (17_000, Penalty::None),
+        ];
+        let solves = source.iter().enumerate()
+            .map(|(index, (time, penalty))| solve(index as u64 + 1, *time, *penalty))
+            .collect::<Vec<_>>();
+
+        for count in 3..=solves.len() {
+            let expected = solves.windows(count)
+                .map(|window| trimmed_average(window, count))
+                .collect::<Vec<_>>();
+            assert_eq!(rolling_trimmed_averages(&solves, count), expected);
+        }
+    }
+
+    #[test]
+    fn rolling_trimmed_averages_trims_one_dnf_but_rejects_two() {
+        let one_dnf = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 11_000, Penalty::None),
+            solve(3, 0, Penalty::Dnf),
+            solve(4, 13_000, Penalty::None),
+            solve(5, 14_000, Penalty::None),
+        ];
+        assert_eq!(
+            rolling_trimmed_averages(&one_dnf, 5),
+            vec![trimmed_average(&one_dnf, 5)]
+        );
+
+        let two_dnf = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 0, Penalty::Dnf),
+            solve(3, 0, Penalty::Dnf),
+            solve(4, 13_000, Penalty::None),
+            solve(5, 14_000, Penalty::None),
+        ];
+        assert_eq!(rolling_trimmed_averages(&two_dnf, 5), vec![None]);
     }
 
     #[test]
