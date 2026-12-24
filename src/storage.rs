@@ -1,5 +1,5 @@
 use crate::compact_scramble;
-use crate::models::{Penalty, Solve};
+use crate::models::{Penalty, SavedAlgorithm, SavedScramble, Solve};
 use crate::preferences::Preferences;
 use serde::{Deserialize, Serialize};
 
@@ -26,6 +26,47 @@ struct CompactSolve {
 struct CompactSolveHistory {
     version: u8,
     solves: Vec<CompactSolve>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct CompactSavedScramble {
+    id: String,
+    name: String,
+    puzzle_key: String,
+    algorithm: Vec<u8>,
+    created_at_ms: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct CompactSavedAlgorithm {
+    id: String,
+    name: String,
+    category: String,
+    puzzle_key: String,
+    algorithm: Vec<u8>,
+    notes: String,
+    created_at_ms: u64,
+    last_practiced_at_ms: Option<u64>,
+    due_at_ms: u64,
+    repetitions: u32,
+    interval_days: u32,
+    review_count: u32,
+    again_count: u32,
+    hard_count: u32,
+    good_count: u32,
+    easy_count: u32,
+    practice_attempts: u32,
+    practice_total_time_ms: u64,
+    practice_best_time_ms: Option<u64>,
+    practice_last_time_ms: Option<u64>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct CompactPreferences {
+    version: u8,
+    preferences: Preferences,
+    saved_scrambles: Vec<CompactSavedScramble>,
+    saved_algorithms: Vec<CompactSavedAlgorithm>,
 }
 
 impl TryFrom<&Solve> for CompactSolve {
@@ -61,6 +102,132 @@ impl TryFrom<CompactSolve> for Solve {
             timestamp_ms: solve.timestamp_ms,
             split_times_ms: solve.split_times_ms,
         })
+    }
+}
+
+impl TryFrom<&SavedScramble> for CompactSavedScramble {
+    type Error = String;
+
+    fn try_from(scramble: &SavedScramble) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: scramble.id.clone(),
+            name: scramble.name.clone(),
+            puzzle_key: scramble.puzzle_key.clone(),
+            algorithm: compact_scramble::encode_scramble(&scramble.algorithm)?,
+            created_at_ms: scramble.created_at_ms,
+        })
+    }
+}
+
+impl TryFrom<CompactSavedScramble> for SavedScramble {
+    type Error = String;
+
+    fn try_from(scramble: CompactSavedScramble) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: scramble.id,
+            name: scramble.name,
+            puzzle_key: scramble.puzzle_key,
+            algorithm: compact_scramble::decode_scramble(&scramble.algorithm)?,
+            created_at_ms: scramble.created_at_ms,
+        })
+    }
+}
+
+impl TryFrom<&SavedAlgorithm> for CompactSavedAlgorithm {
+    type Error = String;
+
+    fn try_from(algorithm: &SavedAlgorithm) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: algorithm.id.clone(),
+            name: algorithm.name.clone(),
+            category: algorithm.category.clone(),
+            puzzle_key: algorithm.puzzle_key.clone(),
+            algorithm: compact_scramble::encode_scramble(&algorithm.algorithm)?,
+            notes: algorithm.notes.clone(),
+            created_at_ms: algorithm.created_at_ms,
+            last_practiced_at_ms: algorithm.last_practiced_at_ms,
+            due_at_ms: algorithm.due_at_ms,
+            repetitions: algorithm.repetitions,
+            interval_days: algorithm.interval_days,
+            review_count: algorithm.review_count,
+            again_count: algorithm.again_count,
+            hard_count: algorithm.hard_count,
+            good_count: algorithm.good_count,
+            easy_count: algorithm.easy_count,
+            practice_attempts: algorithm.practice_attempts,
+            practice_total_time_ms: algorithm.practice_total_time_ms,
+            practice_best_time_ms: algorithm.practice_best_time_ms,
+            practice_last_time_ms: algorithm.practice_last_time_ms,
+        })
+    }
+}
+
+impl TryFrom<CompactSavedAlgorithm> for SavedAlgorithm {
+    type Error = String;
+
+    fn try_from(algorithm: CompactSavedAlgorithm) -> Result<Self, Self::Error> {
+        Ok(Self {
+            id: algorithm.id,
+            name: algorithm.name,
+            category: algorithm.category,
+            puzzle_key: algorithm.puzzle_key,
+            algorithm: compact_scramble::decode_scramble(&algorithm.algorithm)?,
+            notes: algorithm.notes,
+            created_at_ms: algorithm.created_at_ms,
+            last_practiced_at_ms: algorithm.last_practiced_at_ms,
+            due_at_ms: algorithm.due_at_ms,
+            repetitions: algorithm.repetitions,
+            interval_days: algorithm.interval_days,
+            review_count: algorithm.review_count,
+            again_count: algorithm.again_count,
+            hard_count: algorithm.hard_count,
+            good_count: algorithm.good_count,
+            easy_count: algorithm.easy_count,
+            practice_attempts: algorithm.practice_attempts,
+            practice_total_time_ms: algorithm.practice_total_time_ms,
+            practice_best_time_ms: algorithm.practice_best_time_ms,
+            practice_last_time_ms: algorithm.practice_last_time_ms,
+        })
+    }
+}
+
+impl TryFrom<&Preferences> for CompactPreferences {
+    type Error = String;
+
+    fn try_from(preferences: &Preferences) -> Result<Self, Self::Error> {
+        let saved_scrambles = preferences.saved_scrambles.iter()
+            .map(CompactSavedScramble::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
+        let saved_algorithms = preferences.saved_algorithms.iter()
+            .map(CompactSavedAlgorithm::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut preferences = preferences.clone();
+        preferences.saved_scrambles.clear();
+        preferences.saved_algorithms.clear();
+        Ok(Self {
+            version: STORAGE_FORMAT_VERSION,
+            preferences,
+            saved_scrambles,
+            saved_algorithms,
+        })
+    }
+}
+
+impl TryFrom<CompactPreferences> for Preferences {
+    type Error = String;
+
+    fn try_from(compact: CompactPreferences) -> Result<Self, Self::Error> {
+        if compact.version != STORAGE_FORMAT_VERSION {
+            return Err(format!("未対応の設定保存形式です: {}", compact.version));
+        }
+        let mut preferences = compact.preferences;
+        preferences.saved_scrambles = compact.saved_scrambles.into_iter()
+            .map(SavedScramble::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
+        preferences.saved_algorithms = compact.saved_algorithms.into_iter()
+            .map(SavedAlgorithm::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(preferences)
     }
 }
 
@@ -114,6 +281,17 @@ fn log_storage_error(message: &str, error: &str) {
     web_sys::console::error_1(&format!("sora: {message}: {error}").into());
 }
 
+fn read_legacy_json<T: for<'de> Deserialize<'de>>(key: &str) -> Result<Option<T>, String> {
+    let Some(raw) = browser_storage()?.get_item(key)
+        .map_err(|error| format!("旧JSONデータを読み込めません: {error:?}"))?
+    else {
+        return Ok(None);
+    };
+    serde_json::from_str(&raw)
+        .map(Some)
+        .map_err(|error| format!("旧JSONデータを解析できません: {error}"))
+}
+
 pub fn load_solves() -> Vec<Solve> {
     match load_postcard::<CompactSolveHistory>(SOLVES_POSTCARD_KEY) {
         Ok(Some(history)) if history.version == STORAGE_FORMAT_VERSION => {
@@ -137,26 +315,21 @@ pub fn load_solves() -> Vec<Solve> {
         Err(error) => log_storage_error("Postcard履歴を読み込めません", &error),
     }
 
-    let legacy = browser_storage()
-        .and_then(|storage| storage.get_item(SOLVES_KEY)
-            .map_err(|error| format!("旧履歴を読み込めません: {error:?}")))
-        .ok()
-        .flatten()
-        .and_then(|raw| match serde_json::from_str::<Vec<Solve>>(&raw) {
-            Ok(solves) => Some(solves),
-            Err(error) => {
-                log_storage_error("旧JSON履歴を読み込めません", &error.to_string());
-                None
+    match read_legacy_json::<Vec<Solve>>(SOLVES_KEY) {
+        Ok(Some(solves)) => {
+            if let Err(error) = save_solves(&solves) {
+                log_storage_error("旧JSON履歴のPostcard移行に失敗しました", &error);
+            } else if let Ok(storage) = browser_storage() {
+                let _ = storage.remove_item(SOLVES_KEY);
             }
-        })
-        .unwrap_or_default();
-
-    if let Err(error) = save_solves(&legacy) {
-        log_storage_error("旧JSON履歴のPostcard移行に失敗しました", &error);
-    } else if let Ok(storage) = browser_storage() {
-        let _ = storage.remove_item(SOLVES_KEY);
+            solves
+        }
+        Ok(None) => Vec::new(),
+        Err(error) => {
+            log_storage_error("旧JSON履歴を読み込めません", &error);
+            Vec::new()
+        }
     }
-    legacy
 }
 
 pub fn save_solves(solves: &[Solve]) -> Result<(), String> {
@@ -170,25 +343,23 @@ pub fn save_solves(solves: &[Solve]) -> Result<(), String> {
 }
 
 pub fn load_preferences() -> Preferences {
-    match load_postcard::<Preferences>(PREFERENCES_POSTCARD_KEY) {
-        Ok(Some(preferences)) => return preferences,
+    match load_postcard::<CompactPreferences>(PREFERENCES_POSTCARD_KEY) {
+        Ok(Some(preferences)) => match Preferences::try_from(preferences) {
+            Ok(preferences) => return preferences,
+            Err(error) => log_storage_error("Postcard設定を復元できません", &error),
+        },
         Ok(None) => {}
         Err(error) => log_storage_error("Postcard設定を読み込めません", &error),
     }
 
-    let mut preferences = browser_storage()
-        .and_then(|storage| storage.get_item(PREFERENCES_KEY)
-            .map_err(|error| format!("旧設定を読み込めません: {error:?}")))
-        .ok()
-        .flatten()
-        .and_then(|raw| match serde_json::from_str::<Preferences>(&raw) {
-            Ok(preferences) => Some(preferences),
-            Err(error) => {
-                log_storage_error("旧JSON設定を読み込めません", &error.to_string());
-                None
-            }
-        })
-        .unwrap_or_default();
+    let mut preferences = match read_legacy_json::<Preferences>(PREFERENCES_KEY) {
+        Ok(Some(preferences)) => preferences,
+        Ok(None) => return Preferences::default(),
+        Err(error) => {
+            log_storage_error("旧JSON設定を読み込めません", &error);
+            return Preferences::default();
+        }
+    };
 
     if preferences.migrate_legacy_light_palette() {
         web_sys::console::info_1(&"sora: legacy palette migrated".into());
@@ -203,5 +374,6 @@ pub fn load_preferences() -> Preferences {
 }
 
 pub fn save_preferences(preferences: &Preferences) -> Result<(), String> {
-    save_postcard(PREFERENCES_POSTCARD_KEY, preferences)
+    let compact = CompactPreferences::try_from(preferences)?;
+    save_postcard(PREFERENCES_POSTCARD_KEY, &compact)
 }
