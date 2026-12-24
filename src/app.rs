@@ -1773,7 +1773,15 @@ pub fn App() -> impl IntoView {
             selected.insert(solve.id);
         }
         set_selected_solve_ids.set(selected);
-        set_status_message.set("表示中の記録を選択しました".to_string());
+        set_status_message.set("このページの記録を選択しました".to_string());
+    };
+    let select_all_filtered_solves = move |_: web_sys::MouseEvent| {
+        let mut selected = selected_solve_ids.get_untracked();
+        for solve in filtered_solves() {
+            selected.insert(solve.id);
+        }
+        set_selected_solve_ids.set(selected);
+        set_status_message.set("フィルター結果の記録をすべて選択しました".to_string());
     };
     let clear_solve_selection = move |_: web_sys::MouseEvent| {
         set_selected_solve_ids.set(std::collections::HashSet::new());
@@ -2910,7 +2918,8 @@ pub fn App() -> impl IntoView {
                                 </div>
                                 <div class="bulk-selection-toolbar">
                                     <span>{selected_solve_count}" 件選択"</span>
-                                    <button class="secondary-button" disabled=move || visible_history_count() == 0 on:click=select_visible_solves>"表示中をすべて選択"</button>
+                                    <button class="secondary-button" disabled=move || visible_history_count() == 0 on:click=select_visible_solves>"このページを選択"</button>
+                                    <button class="secondary-button" disabled=move || visible_history_count() == 0 on:click=select_all_filtered_solves>"検索結果をすべて選択"</button>
                                     <button class="secondary-button" disabled=move || selected_solve_count() == 0 on:click=clear_solve_selection>"選択解除"</button>
                                     <button class="secondary-button" disabled=move || selected_solve_count() == 0 on:click=download_selected_csv>"選択した記録をCSV保存"</button>
                                     <select
