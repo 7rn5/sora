@@ -373,3 +373,19 @@ a{color:inherit;text-decoration:none}
 .backup-import-divider{height:1px;width:100%;margin:12px 0 2px;background:var(--line)}
 .tool-card>strong{font-size:10px;color:var(--text)}
 .tool-card>small{font-size:8px;line-height:1.6;color:var(--muted)}
+
+
+/* Personal-best progression history. */
+.pb-progress-panel{display:flex;flex-direction:column;gap:10px;padding:16px;min-width:0}
+.pb-progress-summary{display:flex;align-items:baseline;gap:7px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--app-bg)}
+.pb-progress-summary strong{font:600 18px var(--mono);color:var(--text)}
+.pb-progress-summary small{font-size:8px;color:var(--muted)}
+.pb-progress-list{display:flex;flex-direction:column;min-width:0}
+.pb-progress-header,.pb-progress-row{display:grid;grid-template-columns:62px minmax(95px,1fr) minmax(90px,1fr) minmax(70px,.8fr);align-items:center;gap:10px;padding:9px 8px;border-bottom:1px solid var(--line);font:9px var(--mono)}
+.pb-progress-header{color:var(--muted);font:700 8px sans-serif}
+.pb-progress-row:last-child{border-bottom:0}
+.pb-progress-row>span{display:flex;flex-direction:column;gap:3px;white-space:nowrap}
+.pb-progress-row>span small{display:none;color:var(--muted);font:8px sans-serif}
+.pb-progress-row>strong{font:600 12px var(--mono);color:var(--text)}
+.pb-improvement{color:var(--success)}
+@media(max-width:600px){.pb-progress-panel{padding:12px}.pb-progress-header{display:none}.pb-progress-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px 5px}.pb-progress-row>span small{display:block}.pb-progress-row>strong{font-size:11px}}
