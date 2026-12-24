@@ -88,6 +88,14 @@ pub struct SavedAlgorithm {
     pub good_count: u32,
     #[serde(default)]
     pub easy_count: u32,
+    #[serde(default)]
+    pub practice_attempts: u32,
+    #[serde(default)]
+    pub practice_total_time_ms: u64,
+    #[serde(default)]
+    pub practice_best_time_ms: Option<u64>,
+    #[serde(default)]
+    pub practice_last_time_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -194,6 +202,10 @@ mod tests {
                 hard_count: 0,
                 good_count: 0,
                 easy_count: 0,
+                practice_attempts: 0,
+                practice_total_time_ms: 0,
+                practice_best_time_ms: None,
+                practice_last_time_ms: None,
             }],
         };
         let json = serde_json::to_string(&backup).expect("backup should serialize");
