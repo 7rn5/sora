@@ -1,14 +1,29 @@
 use crate::scramble::PuzzleChoice;
 use js_sys::{Object, Reflect};
 use std::cell::RefCell;
+use std::collections::{HashMap, HashSet, VecDeque};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{DedicatedWorkerGlobalScope, MessageEvent};
+use web_sys::DedicatedWorkerGlobalScope;
+
+const PREFETCH_QUEUE_CAPACITY: usize = 3;
 
 thread_local! {
-    static WORKER_MESSAGE_HANDLER: RefCell<Option<Closure<dyn FnMut(MessageEvent)>>> =
-        const { RefCell::new(None) };
+    static SCRAMBLE_QUEUES: RefCell<HashMap<&'static str, VecDeque<String>>> =
+        RefCell::new(HashMap::new());
+    static SCRAMBLE_PREFETCH_IN_PROGRESS: RefCell<HashSet<&'static str>> =
+        RefCell::new(HashSet::new());
+}
+
+#[wasm_bindgen(inline_js = r#"
+export function soraScramblePerformanceNow() {
+    return globalThis.performance?.now?.() ?? Date.now();
+}
+"#)]
+extern "C" {
+    #[wasm_bindgen(js_name = soraScramblePerformanceNow)]
+    fn high_resolution_now() -> f64;
 }
 
 #[wasm_bindgen(inline_js = r#"
@@ -66,7 +81,7 @@ function getSoraScrambleWorker() {
             return;
         }
         soraScrambleRequests.delete(message.id);
-        const elapsedMs = Math.round(performance.now() - pending.startedAt);
+        const elapsedMs = Number((performance.now() - pending.startedAt).toFixed(3));
         if (message.ok) {
             console.info("[sora Worker][INFO] 応答を受信しました:", {
                 requestId: message.id,
@@ -157,6 +172,132 @@ extern "C" {
     ) -> Result<js_sys::Promise, JsValue>;
 }
 
+/// Starts filling the per-puzzle queue without blocking the timer UI.
+pub fn start_prefetch(choice: PuzzleChoice) {
+    let queued = SCRAMBLE_QUEUES.with(|queues| {
+        queues.borrow().get(choice.key).map_or(0, VecDeque::len)
+    });
+    if queued >= PREFETCH_QUEUE_CAPACITY {
+        return;
+    }
+
+    let should_start = SCRAMBLE_PREFETCH_IN_PROGRESS.with(|pending| {
+        pending.borrow_mut().insert(choice.key)
+    });
+    if !should_start {
+        return;
+    }
+
+    let count = PREFETCH_QUEUE_CAPACITY - queued;
+    wasm_bindgen_futures::spawn_local(async move {
+        let started_at = high_resolution_now();
+        let result = generate_many_via_worker(choice, count, None).await;
+        let elapsed_ms = (high_resolution_now() - started_at).max(0.0);
+
+        match result {
+            Ok(scrambles) => {
+                let generated = scrambles.len();
+                SCRAMBLE_QUEUES.with(|queues| {
+                    queues.borrow_mut().entry(choice.key).or_default().extend(scrambles);
+                });
+                let queue_len = SCRAMBLE_QUEUES.with(|queues| {
+                    queues.borrow().get(choice.key).map_or(0, VecDeque::len)
+                });
+                web_sys::console::info_1(&JsValue::from_str(&format!(
+                    "[sora Scramble][INFO] 先行生成完了: puzzle={}, generated={}, elapsed_ms={:.3}, queue={}/{}",
+                    choice.key, generated, elapsed_ms, queue_len, PREFETCH_QUEUE_CAPACITY
+                )));
+                SCRAMBLE_PREFETCH_IN_PROGRESS.with(|pending| {
+                    pending.borrow_mut().remove(choice.key);
+                });
+                if queue_len < PREFETCH_QUEUE_CAPACITY {
+                    start_prefetch(choice);
+                }
+            }
+            Err(error) => {
+                SCRAMBLE_PREFETCH_IN_PROGRESS.with(|pending| {
+                    pending.borrow_mut().remove(choice.key);
+                });
+                web_sys::console::warn_1(&JsValue::from_str(&format!(
+                    "[sora Scramble][WARN] 先行生成に失敗しました: puzzle={}, error={}",
+                    choice.key, error
+                )));
+            }
+        }
+    });
+}
+
+/// Generates the first timer scramble after site startup, then warms its queue.
+pub async fn generate_initial(choice: PuzzleChoice) -> Result<String, String> {
+    let started_at = high_resolution_now();
+    let scramble = generate_one(choice).await?;
+    let elapsed_ms = (high_resolution_now() - started_at).max(0.0);
+    web_sys::console::info_1(&JsValue::from_str(&format!(
+        "[sora Scramble][INFO] 初回生成完了: puzzle={}, elapsed_ms={:.3}",
+        choice.key, elapsed_ms
+    )));
+    start_prefetch(choice);
+    Ok(scramble)
+}
+
+/// Returns a ready scramble when available; otherwise generates one on demand.
+pub async fn generate_next(choice: PuzzleChoice) -> Result<String, String> {
+    let cache_started_at = high_resolution_now();
+    let cached = SCRAMBLE_QUEUES.with(|queues| {
+        queues.borrow_mut().get_mut(choice.key).and_then(VecDeque::pop_front)
+    });
+    let cache_elapsed_ms = (high_resolution_now() - cache_started_at).max(0.0);
+
+    if let Some(scramble) = cached {
+        web_sys::console::info_1(&JsValue::from_str(&format!(
+            "[sora Scramble][INFO] キュー取得: puzzle={}, elapsed_ms={:.3}, target_ms=0.100, target_met={}",
+            choice.key, cache_elapsed_ms, cache_elapsed_ms <= 0.1
+        )));
+        start_prefetch(choice);
+        return Ok(scramble);
+    }
+
+    web_sys::console::info_1(&JsValue::from_str(&format!(
+        "[sora Scramble][INFO] キュー枯渇: puzzle={}, cache_lookup_ms={:.3}; オンデマンド生成へ移行",
+        choice.key, cache_elapsed_ms
+    )));
+    let started_at = high_resolution_now();
+    let scramble = generate_one(choice).await?;
+    let elapsed_ms = (high_resolution_now() - started_at).max(0.0);
+    web_sys::console::info_1(&JsValue::from_str(&format!(
+        "[sora Scramble][INFO] オンデマンド生成完了: puzzle={}, elapsed_ms={:.3}",
+        choice.key, elapsed_ms
+    )));
+    start_prefetch(choice);
+    Ok(scramble)
+}
+
+/// Generates a batch through the Worker only; prefetch must never block the UI
+/// by falling back to synchronous main-thread generation.
+async fn generate_many_via_worker(
+    choice: PuzzleChoice,
+    count: usize,
+    seed: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let promise = generate_scrambles_in_worker(choice.key, count as u32, seed.unwrap_or(""))
+        .map_err(|error| format!("Workerを起動できません: {error:?}"))?;
+    let value = JsFuture::from(promise)
+        .await
+        .map_err(|error| format!("Worker実行エラー: {error:?}"))?;
+    let json = value
+        .as_string()
+        .ok_or_else(|| "Workerから不正な応答が返されました".to_string())?;
+    let scrambles: Vec<String> = serde_json::from_str(&json)
+        .map_err(|error| format!("Workerの結果を解析できません: {error}"))?;
+    if scrambles.len() != count {
+        return Err(format!(
+            "生成件数が一致しません（要求: {count} / 結果: {}）",
+            scrambles.len()
+        ));
+    }
+    Ok(scrambles)
+}
+
 /// Generates a single scramble, preferring a dedicated Web Worker.
 pub async fn generate_one(choice: PuzzleChoice) -> Result<String, String> {
     let generated = generate_many(choice, 1, None).await?;
@@ -183,38 +324,19 @@ pub async fn generate_many(
         return Err("シードは1〜128文字で指定してください。".to_string());
     }
 
-    let generation_started_at = js_sys::Date::now();
-    let worker_result = async {
-        let promise = generate_scrambles_in_worker(choice.key, count as u32, seed.unwrap_or(""))
-            .map_err(|error| format!("Workerを起動できません: {error:?}"))?;
-        let value = JsFuture::from(promise)
-            .await
-            .map_err(|error| format!("Worker実行エラー: {error:?}"))?;
-        let json = value
-            .as_string()
-            .ok_or_else(|| "Workerから不正な応答が返されました".to_string())?;
-        let scrambles: Vec<String> = serde_json::from_str(&json)
-            .map_err(|error| format!("Workerの結果を解析できません: {error}"))?;
-        if scrambles.len() != count {
-            return Err(format!(
-                "生成件数が一致しません（要求: {count} / 結果: {}）",
-                scrambles.len()
-            ));
-        }
-        Ok(scrambles)
-    }
-    .await;
+    let generation_started_at = high_resolution_now();
+    let worker_result = generate_many_via_worker(choice, count, seed).await;
 
     match worker_result {
         Ok(scrambles) => {
-            let elapsed_ms = (js_sys::Date::now() - generation_started_at).max(0.0);
+            let elapsed_ms = (high_resolution_now() - generation_started_at).max(0.0);
             let scrambles_per_second = if elapsed_ms > 0.0 {
                 scrambles.len() as f64 * 1000.0 / elapsed_ms
             } else {
                 0.0
             };
             web_sys::console::info_1(&JsValue::from_str(&format!(
-                "[sora Scramble][INFO] 生成速度: method=Worker, puzzle={}, generated={}, elapsed_ms={:.2}, speed={:.2} scrambles/sec",
+                "[sora Scramble][INFO] 生成速度: method=Worker, puzzle={}, generated={}, elapsed_ms={:.3}, speed={:.2} scrambles/sec",
                 choice.key,
                 scrambles.len(),
                 elapsed_ms,
@@ -235,14 +357,14 @@ pub async fn generate_many(
 
             match local_result {
                 Ok(scrambles) => {
-                    let elapsed_ms = (js_sys::Date::now() - generation_started_at).max(0.0);
+                    let elapsed_ms = (high_resolution_now() - generation_started_at).max(0.0);
                     let scrambles_per_second = if elapsed_ms > 0.0 {
                         scrambles.len() as f64 * 1000.0 / elapsed_ms
                     } else {
                         0.0
                     };
                     web_sys::console::info_1(&JsValue::from_str(&format!(
-                        "[sora Scramble][INFO] 生成速度: method=MainThreadFallback, puzzle={}, generated={}, elapsed_ms={:.2}, speed={:.2} scrambles/sec",
+                        "[sora Scramble][INFO] 生成速度: method=MainThreadFallback, puzzle={}, generated={}, elapsed_ms={:.3}, speed={:.2} scrambles/sec",
                         choice.key,
                         scrambles.len(),
                         elapsed_ms,
@@ -329,21 +451,21 @@ pub fn sora_handle_scramble_message(data: JsValue) {
                 .map(|scrambles| scrambles.len())
                 .unwrap_or_default();
             web_sys::console::info_1(&JsValue::from_str(&format!(
-                "[sora Worker][INFO] Rust生成が完了しました: request_id={}, generated={}, elapsed_ms={:.0}",
+                "[sora Worker][INFO] Rust生成が完了しました: request_id={}, generated={}, elapsed_ms={:.3}",
                 request_id,
                 result_count,
-                js_sys::Date::now() - started_at
+                high_resolution_now() - started_at
             )));
             let _ = set_response_field(&response, "ok", &JsValue::TRUE);
             let _ = set_response_field(&response, "json", &JsValue::from_str(&json));
         }
         Err(error) => {
             web_sys::console::error_1(&JsValue::from_str(&format!(
-                "[sora Worker][ERROR] Rust生成に失敗しました: request_id={}, puzzle={}, count={}, elapsed_ms={:.0}, error={}",
+                "[sora Worker][ERROR] Rust生成に失敗しました: request_id={}, puzzle={}, count={}, elapsed_ms={:.3}, error={}",
                 request_id,
                 puzzle_key,
                 count,
-                js_sys::Date::now() - started_at,
+                high_resolution_now() - started_at,
                 error
             )));
             let _ = set_response_field(&response, "ok", &JsValue::FALSE);
@@ -361,26 +483,13 @@ pub fn sora_handle_scramble_message(data: JsValue) {
     }
 }
 
-/// Installs the message listener after the Worker WASM module is initialized.
+/// Confirms Worker scope initialization. The bootstrap dispatches each message
+/// directly to Rust so a second event listener cannot process it twice.
 #[wasm_bindgen]
 pub fn sora_initialize_scramble_worker() -> Result<(), JsValue> {
-    let scope = worker_scope()?;
+    let _scope = worker_scope()?;
     web_sys::console::info_1(&JsValue::from_str(
-        "[sora Worker][INFO] Rust Workerメッセージリスナーを登録します"
-    ));
-    let handler = Closure::wrap(Box::new(move |event: MessageEvent| {
-        web_sys::console::debug_1(&JsValue::from_str(
-            "[sora Worker][DEBUG] RustがWorkerメッセージを受信しました"
-        ));
-        sora_handle_scramble_message(event.data());
-    }) as Box<dyn FnMut(MessageEvent)>);
-
-    scope.add_event_listener_with_callback("message", handler.as_ref().unchecked_ref())?;
-    WORKER_MESSAGE_HANDLER.with(|stored| {
-        *stored.borrow_mut() = Some(handler);
-    });
-    web_sys::console::info_1(&JsValue::from_str(
-        "[sora Worker][INFO] Rust Workerメッセージリスナーの登録が完了しました"
+        "[sora Worker][INFO] Rust Workerの初期化が完了しました"
     ));
     Ok(())
 }
