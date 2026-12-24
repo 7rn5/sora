@@ -353,6 +353,7 @@ pub fn App() -> impl IntoView {
     let (algorithm_puzzle_key, set_algorithm_puzzle_key) = signal("333".to_string());
     let (algorithm_text, set_algorithm_text) = signal(String::new());
     let (algorithm_notes, set_algorithm_notes) = signal(String::new());
+    let (editing_algorithm_id, set_editing_algorithm_id) = signal(None::<String>);
     let (algorithm_search, set_algorithm_search) = signal(String::new());
     let (algorithm_category_filter, set_algorithm_category_filter) = signal("all".to_string());
     let (practice_algorithm_id, set_practice_algorithm_id) = signal(None::<String>);
@@ -1068,6 +1069,30 @@ pub fn App() -> impl IntoView {
         }
 
         let mut current = preferences.get_untracked();
+        if let Some(editing_id) = editing_algorithm_id.get_untracked() {
+            let Some(existing) = current.saved_algorithms.iter_mut()
+                .find(|saved| saved.id == editing_id)
+            else {
+                set_status_message.set("編集対象のアルゴリズムが見つかりません".to_string());
+                set_editing_algorithm_id.set(None);
+                return;
+            };
+            existing.name = name.clone();
+            existing.category = category;
+            existing.puzzle_key = puzzle_key;
+            existing.algorithm = algorithm;
+            existing.notes = notes;
+            let saved_algorithms = current.saved_algorithms.clone();
+            update_preferences(preferences, set_preferences, |stored| {
+                stored.saved_algorithms = saved_algorithms;
+            });
+            set_editing_algorithm_id.set(None);
+            set_algorithm_name.set(String::new());
+            set_algorithm_text.set(String::new());
+            set_algorithm_notes.set(String::new());
+            set_status_message.set(format!("「{}」を更新しました。復習履歴は保持されています", name));
+            return;
+        }
         if current.saved_algorithms.len() >= 500 {
             set_status_message.set("アルゴリズムは最大500件まで保存できます".to_string());
             return;
@@ -1098,10 +1123,34 @@ pub fn App() -> impl IntoView {
         update_preferences(preferences, set_preferences, |stored| {
             stored.saved_algorithms = saved_algorithms;
         });
+        set_editing_algorithm_id.set(None);
         set_algorithm_name.set(String::new());
         set_algorithm_text.set(String::new());
         set_algorithm_notes.set(String::new());
         set_status_message.set(format!("「{}」をアルゴリズムライブラリに保存しました", name));
+    };
+
+    let edit_algorithm = move |algorithm_id: String| {
+        let algorithm = preferences.get_untracked().saved_algorithms.into_iter()
+            .find(|saved| saved.id == algorithm_id);
+        if let Some(algorithm) = algorithm {
+            set_editing_algorithm_id.set(Some(algorithm.id));
+            set_algorithm_name.set(algorithm.name);
+            set_algorithm_category.set(algorithm.category);
+            set_algorithm_puzzle_key.set(algorithm.puzzle_key);
+            set_algorithm_text.set(algorithm.algorithm);
+            set_algorithm_notes.set(algorithm.notes);
+            set_status_message.set("アルゴリズムを編集中です。復習履歴は保持されます".to_string());
+        } else {
+            set_status_message.set("編集対象のアルゴリズムが見つかりません".to_string());
+        }
+    };
+    let cancel_algorithm_edit = move |_: web_sys::MouseEvent| {
+        set_editing_algorithm_id.set(None);
+        set_algorithm_name.set(String::new());
+        set_algorithm_text.set(String::new());
+        set_algorithm_notes.set(String::new());
+        set_status_message.set("アルゴリズムの編集をキャンセルしました".to_string());
     };
 
     let filtered_algorithms = move || {
@@ -3127,7 +3176,10 @@ pub fn App() -> impl IntoView {
 
                                 <div class="algorithm-trainer-grid">
                                     <section class="panel algorithm-form-card">
-                                        <div class="side-heading"><span>"アルゴリズムを登録"</span><span class="muted-count">"最大500件"</span></div>
+                                        <div class="side-heading">
+                                            <span>{move || if editing_algorithm_id.get().is_some() { "アルゴリズムを編集".to_string() } else { "アルゴリズムを登録".to_string() }}</span>
+                                            <span class="muted-count">"最大500件"</span>
+                                        </div>
                                         <label class="algorithm-field">
                                             <span>"ケース名"</span>
                                             <input
@@ -3189,11 +3241,18 @@ pub fn App() -> impl IntoView {
                                                 on:input=move |event| set_algorithm_notes.set(event_target_value(&event))
                                             ></textarea>
                                         </label>
-                                        <button
-                                            class="primary-button"
-                                            disabled=move || algorithm_name.get().trim().is_empty() || algorithm_text.get().trim().is_empty() || preferences.get().saved_algorithms.len() >= 500
-                                            on:click=save_algorithm
-                                        >"アルゴリズムを保存"</button>
+                                        <div class="algorithm-form-actions">
+                                            <button
+                                                class="primary-button"
+                                                disabled=move || algorithm_name.get().trim().is_empty() || algorithm_text.get().trim().is_empty() || (editing_algorithm_id.get().is_none() && preferences.get().saved_algorithms.len() >= 500)
+                                                on:click=save_algorithm
+                                            >{move || if editing_algorithm_id.get().is_some() { "変更を保存".to_string() } else { "アルゴリズムを保存".to_string() }}</button>
+                                            {move || if editing_algorithm_id.get().is_some() {
+                                                view! { <button class="secondary-button" on:click=cancel_algorithm_edit>"編集をキャンセル"</button> }.into_any()
+                                            } else {
+                                                view! {}.into_any()
+                                            }}
+                                        </div>
                                         <small class="algorithm-hint">"手順は現在の種目の記法として検証してから保存します。"</small>
                                     </section>
 
@@ -3343,6 +3402,7 @@ pub fn App() -> impl IntoView {
                                                                 set_practice_algorithm_id.set(Some(practice_id.clone()));
                                                                 set_practice_algorithm_revealed.set(false);
                                                             }>"このケースを練習"</button>
+                                                            <button class="secondary-button" on:click=move |_| edit_algorithm(algorithm_id.clone())>"編集"</button>
                                                             <button class="secondary-button danger-button" on:click=move |_| remove_algorithm(algorithm_id.clone())>"削除"</button>
                                                         </div>
                                                     </article>
