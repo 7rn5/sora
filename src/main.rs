@@ -10,6 +10,12 @@ fn main() {
 
     wasm_bindgen_futures::spawn_local(async {
         let (solves, preferences) = sora_core::storage::load_initial_data().await;
+        let initial_puzzle = sora_core::scramble::PUZZLES
+            .iter()
+            .copied()
+            .find(|puzzle| puzzle.key == preferences.active_puzzle_key)
+            .unwrap_or(sora_core::scramble::PUZZLES[1]);
+        sora_core::scramble_worker::start_worker_prewarm(initial_puzzle);
         leptos::mount::mount_to_body(move || {
             leptos::view! {
                 <sora_core::app::App initial_solves=solves loaded_preferences=preferences />

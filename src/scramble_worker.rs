@@ -128,7 +128,7 @@ function getSoraScrambleWorker() {
     return worker;
 }
 
-export function soraGenerateScramblesInWorker(puzzleKey, count, seed) {
+function postSoraWorkerRequest(payload, count) {
     return new Promise((resolve, reject) => {
         let worker;
         let wasmModuleUrl;
@@ -143,14 +143,12 @@ export function soraGenerateScramblesInWorker(puzzleKey, count, seed) {
         }
         const id = ++soraScrambleRequestId;
         soraScrambleRequests.set(id, { resolve, reject, count, startedAt: performance.now() });
-        console.debug("[sora Worker][DEBUG] 生成リクエストを送信します:", {
+        console.debug("[sora Worker][DEBUG] リクエストを送信します:", {
             requestId: id,
-            puzzleKey,
-            count,
-            seeded: seed.length > 0
+            ...payload
         });
         try {
-            worker.postMessage({ id, puzzleKey, count, seed, wasmModuleUrl, wasmUrl });
+            worker.postMessage({ id, ...payload, wasmModuleUrl, wasmUrl });
             console.debug("[sora Worker][DEBUG] postMessageが完了しました:", { requestId: id });
         } catch (error) {
             soraScrambleRequests.delete(id);
@@ -162,6 +160,14 @@ export function soraGenerateScramblesInWorker(puzzleKey, count, seed) {
         }
     });
 }
+
+export function soraGenerateScramblesInWorker(puzzleKey, count, seed) {
+    return postSoraWorkerRequest({ puzzleKey, count, seed }, count);
+}
+
+export function soraInitializeScrambleWorkerInWorker(puzzleKey) {
+    return postSoraWorkerRequest({ kind: "initialize", puzzleKey, count: 0, seed: "" }, 0);
+}
 "#)]
 extern "C" {
     #[wasm_bindgen(catch, js_name = soraGenerateScramblesInWorker)]
@@ -170,6 +176,36 @@ extern "C" {
         count: u32,
         seed: &str,
     ) -> Result<js_sys::Promise, JsValue>;
+
+    #[wasm_bindgen(catch, js_name = soraInitializeScrambleWorkerInWorker)]
+    fn initialize_scramble_worker_in_worker(
+        puzzle_key: &str,
+    ) -> Result<js_sys::Promise, JsValue>;
+}
+
+/// Starts the dedicated Worker and initializes its WASM/search tables in the background.
+pub fn start_worker_prewarm(choice: PuzzleChoice) {
+    wasm_bindgen_futures::spawn_local(async move {
+        let result = async {
+            let promise = initialize_scramble_worker_in_worker(choice.key)
+                .map_err(|error| format!("Workerを起動できません: {error:?}"))?;
+            JsFuture::from(promise)
+                .await
+                .map_err(|error| format!("Worker初期化エラー: {error:?}"))?;
+            Ok::<(), String>(())
+        }.await;
+
+        match result {
+            Ok(()) => web_sys::console::info_1(&JsValue::from_str(&format!(
+                "[sora Scramble][INFO] 起動時Worker先行初期化が完了しました: puzzle={}",
+                choice.key
+            ))),
+            Err(error) => web_sys::console::warn_1(&JsValue::from_str(&format!(
+                "[sora Scramble][WARN] 起動時Worker先行初期化に失敗しました: puzzle={}, error={}",
+                choice.key, error
+            ))),
+        }
+    });
 }
 
 /// Starts filling the per-puzzle queue without blocking the timer UI.

@@ -37,9 +37,11 @@ self.addEventListener("message", async event => {
                     totalElapsedMs: Number((performance.now() - bootstrapStartedAt).toFixed(3))
                 });
 
-                // Dispatch the message that triggered WASM initialization.
-                // Subsequent messages use the already initialized module below.
-                module.sora_handle_scramble_message(data);
+                if (data.kind === "initialize") {
+                    self.postMessage({ id: data.id, ok: true, json: "[]" });
+                } else {
+                    module.sora_handle_scramble_message(data);
+                }
                 return module;
             }).catch(error => {
                 console.error("[sora Worker][ERROR] WASMモジュールの読み込み・初期化に失敗しました:", error);
@@ -51,7 +53,11 @@ self.addEventListener("message", async event => {
         }
 
         const module = await wasmModulePromise;
-        module.sora_handle_scramble_message(data);
+        if (data.kind === "initialize") {
+            self.postMessage({ id: data.id, ok: true, json: "[]" });
+        } else {
+            module.sora_handle_scramble_message(data);
+        }
     } catch (error) {
         console.error("[sora Worker][ERROR] bootstrap処理に失敗しました:", {
             requestId: data.id,
