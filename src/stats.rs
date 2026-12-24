@@ -312,27 +312,27 @@ pub fn practice_activity(
         *durations.entry(day).or_insert(0) += u128::from(solve.time_ms);
     }
 
-    let first_display_day = today_day - (DISPLAY_DAYS - 1);
+    let first_display_day = today_day.saturating_sub(DISPLAY_DAYS - 1);
     let daily_counts = (first_display_day..=today_day)
         .map(|day| (day, counts.get(&day).copied().unwrap_or(0)))
         .collect();
 
     let last_7_solves: usize = counts
-        .range((today_day - 6)..=today_day)
+        .range(today_day.saturating_sub(6)..=today_day)
         .map(|(_, count)| *count)
         .sum();
     let last_7_time_ms = durations
-        .range((today_day - 6)..=today_day)
+        .range(today_day.saturating_sub(6)..=today_day)
         .map(|(_, duration)| *duration)
         .sum::<u128>()
         .min(u128::from(u64::MAX)) as u64;
     let recent_30: Vec<(i64, usize)> = counts
-        .range((today_day - 29)..=today_day)
+        .range(today_day.saturating_sub(29)..=today_day)
         .map(|(day, count)| (*day, *count))
         .collect();
     let last_30_solves = recent_30.iter().map(|(_, count)| *count).sum();
     let last_30_time_ms = durations
-        .range((today_day - 29)..=today_day)
+        .range(today_day.saturating_sub(29)..=today_day)
         .map(|(_, duration)| *duration)
         .sum::<u128>()
         .min(u128::from(u64::MAX)) as u64;
@@ -348,19 +348,22 @@ pub fn practice_activity(
     let mut streak_cursor = if counts.contains_key(&today_day) {
         today_day
     } else {
-        today_day - 1
+        today_day.saturating_sub(1)
     };
     let mut current_streak_days = 0;
     while counts.contains_key(&streak_cursor) {
         current_streak_days += 1;
-        streak_cursor -= 1;
+        let Some(previous_day) = streak_cursor.checked_sub(1) else {
+            break;
+        };
+        streak_cursor = previous_day;
     }
 
     let mut longest_streak_days = 0;
     let mut running_streak = 0;
     let mut previous_day = None;
     for day in counts.keys().copied() {
-        if previous_day.is_some_and(|previous| day == previous + 1) {
+        if previous_day.is_some_and(|previous| previous.checked_add(1) == Some(day)) {
             running_streak += 1;
         } else {
             running_streak = 1;
@@ -1003,6 +1006,41 @@ mod tests {
         assert_eq!(activity.active_days_30, 5);
         assert_eq!(activity.current_streak_days, 2);
         assert_eq!(activity.longest_streak_days, 3);
+    }
+
+    #[test]
+    fn practice_activity_handles_day_number_boundaries_without_overflow() {
+        let minimum_day = practice_activity(&[], i64::MIN, |_| i64::MIN);
+        assert_eq!(minimum_day.today_day, i64::MIN);
+        assert_eq!(minimum_day.daily_counts.len(), 1);
+        assert_eq!(minimum_day.current_streak_days, 0);
+        assert_eq!(minimum_day.longest_streak_days, 0);
+
+        let maximum_day = practice_activity(&[], i64::MAX, |_| i64::MAX);
+        assert_eq!(maximum_day.today_day, i64::MAX);
+        assert_eq!(maximum_day.daily_counts.len(), 42);
+        assert_eq!(maximum_day.current_streak_days, 0);
+        assert_eq!(maximum_day.longest_streak_days, 0);
+    }
+
+    #[test]
+    fn practice_activity_streaks_do_not_overflow_at_day_boundaries() {
+        let mut solves = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 10_000, Penalty::None),
+        ];
+        solves[0].timestamp_ms = 1;
+        solves[1].timestamp_ms = 2;
+
+        let minimum_streak = practice_activity(&solves, i64::MIN, |_| i64::MIN);
+        assert_eq!(minimum_streak.current_streak_days, 1);
+        assert_eq!(minimum_streak.longest_streak_days, 1);
+
+        let maximum_streak = practice_activity(&solves, i64::MAX, |timestamp| {
+            if timestamp == 1 { i64::MAX - 1 } else { i64::MAX }
+        });
+        assert_eq!(maximum_streak.current_streak_days, 2);
+        assert_eq!(maximum_streak.longest_streak_days, 2);
     }
 
     #[test]
