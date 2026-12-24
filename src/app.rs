@@ -2459,6 +2459,7 @@ pub fn App() -> impl IntoView {
                                                 let scramble_text = solve.scramble.clone();
                                                 let replay_scramble = scramble_text.clone();
                                                 let replay_puzzle_key = puzzle_key.clone();
+                                                let replay_is_available = !replay_scramble.trim().is_empty();
                                                 let time_text = solve_label(solve);
                                                 let phase_summary = stats::phase_durations_ms(solve).iter().enumerate()
                                                     .map(|(index, duration)| format!("{}: {}", index + 1, timer::format_time_ms(*duration)))
@@ -2497,7 +2498,7 @@ pub fn App() -> impl IntoView {
                                                                 class="row-replay"
                                                                 title="このスクランブルをタイマーで再現"
                                                                 aria-label="このスクランブルをタイマーで再現"
-                                                                disabled=move || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) || replay_scramble.trim().is_empty()
+                                                                disabled=move || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) || !replay_is_available
                                                                 on:click=move |_| {
                                                                     if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
                                                                         set_status_message.set("計測中はスクランブルを切り替えられません".to_string());
