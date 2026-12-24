@@ -1,6 +1,6 @@
 # スクランブル生成の正当性ガードレールと最適化方針
 
-> 調査基準: `main` / `4c85e3778791734f68ddfdd8af8c4bf433fcb500`  
+> 調査基準: `main` / 2026-12-25（今回の最適化反映後）  
 > 調査日: 2026-12-25  
 > 対象: `src/scramble.rs`、Web Worker、vendored `tnoodle-rs`、各パズルの生成器・探索器、既存の差分テスト  
 > 目的: WCA規則と既存TNoodle互換性を守りながら、性能改善のために変更してよい実装と、挙動を変える前に必ず根拠を確認すべき処理を区別する。
@@ -134,7 +134,7 @@ Square-1ではWCA 12c4に関係する手数の扱いがある。現在の `Squar
 
 理由:
 - パズルキーは画面の選択状態、保存済みセッション、Workerキュー、生成ルートの識別子として使われる。
-- `333oh`、`333ni`、`333fm` は通常のregistry fallbackとは異なる専用振り分けがある。
+- `333oh` は `333` と同じ共有Registryインスタンスへ解決する。`333ni` と `333fm` はそれぞれ専用のRegistry variantを使う。
 - ここで別のvariantに振り分けると、同じキーでも別の分布・表記・解法になる可能性がある。
 - 検証とSVG描画は、生成器とは別の経路だが、合法手順や盤面の意味を保証するうえで重要。
 
@@ -196,7 +196,7 @@ Square-1ではWCA 12c4に関係する手数の扱いがある。現在の `Squar
 - BLDの向き、FMCのprefix/suffix、最初／最後の軸制約を外すと、出力の意味や互換性が変わる。
 - `TNOODLE_333_MIN_DISTANCE` による最小距離上書きがある。固定値と決めつけない。
 
-現行CubePuzzleは `three_searchers: PerThread<SearchWca>` と `four_searchers: PerThread<threephase::Search>` を既に持つ。3×3・4×4に対して単純に「solverを再利用する」変更を重ねる必要はない。再利用方法そのものの改善は別途検討できる。
+現行CubePuzzleは `three_searchers: PerThread<SearchWca>` と `four_searchers: PerThread<threephase::Search>` を持つ。アプリ側も `PuzzleRegistry::scrambler()` が返す `LazyLock` の共有インスタンスを使用するようになり、3×3/3×3 OH/3×3 BLD/3×3 FMCをバッチ間で同じPuzzleインスタンスに結び付ける。これにより、3×3探索器のスレッド単位再利用がバッチをまたいで機能する。4×4も同じくRegistryの共有インスタンスを使用する。
 
 ### 4.5 専用パズルsolver
 
@@ -243,6 +243,8 @@ Square-1ではWCA 12c4に関係する手数の扱いがある。現在の `Squar
 - Workerエラー時のPromise拒否、Workerの終了・再生成、初期化済みパズルの追跡は、生成結果だけでなくアプリの停止・固まりやすさに関わる。
 - タイマー操作中に重い探索をメインスレッドへ移さない。
 - 先行生成キューはパズルkeyごとに管理され、最大3件を保持する。keyを変える場合はキュー分離も維持する。
+- 選択中パズルのテーブルはWorker内で先行初期化する。対象は2×2、3×3系、4×4系、Pyraminx、Skewb、Square-1、FTO。
+- Worker要求には180秒のタイムアウトがあり、期限超過時は該当Workerを終了して保留中要求を拒否し、次回要求でWorkerを再生成する。タイムアウト時は同期メインスレッド生成へフォールバックしない。
 
 **性能計測の主指標:** コンソールの `[sora Scramble][INFO] 先行生成完了` に出る `elapsed_ms`。これはWorker要求から応答、キューへの格納までの時間を含む。キューから1件取り出す時間は、既に生成済みの結果を消費するだけなので、先行生成性能の主指標にしない。
 
@@ -266,6 +268,8 @@ Square-1ではWCA 12c4に関係する手数の扱いがある。現在の `Squar
 - 長さが固定のデータは、範囲と上限が明確なら固定長配列を検討する。
 - 同じ文字列・状態表現の不要な複製を削減する。
 - `String::clone`、`to_owned`、中間Vecを、意味を変えずに減らす。
+- `generate_random_turns` は候補選択時に文字列を毎回複製しない。Cubeの静的ムーブ名は `Cow<'static, str>` で借用し、動的なムーブ名は既存どおり所有する。
+- 候補選択は従来どおりJava互換のreservoir samplingを使い、候補列・乱数呼び出し順・冗長候補の除去規則を維持する。
 - ただし、切り詰める文字列の前後空白の意味を変えない。`trim()` と `trim_end()` は同じ動作ではない。
 
 ### 5.2 探索器とテーブルの再利用
@@ -300,13 +304,13 @@ Square-1ではWCA 12c4に関係する手数の扱いがある。現在の `Squar
 
 4×4は次の事情がある。
 
-1. `src/scramble_worker.rs::sora_initialize_scramble_worker` は、現状 `333` / `333oh` / `333ni` / `333fm` のmin2phaseテーブルを先行初期化する。4×4のthreephaseテーブルはここで初期化されていない。
-2. `vendor/tnoodle-rs/src/threephase/tables.rs` の `TABLES` は `LazyLock` で、最初にアクセスされたときにテーブルを構築する。よって4×4の初回生成では、この初期化コストが最初の検索に含まれる。
+1. `src/scramble_worker.rs::sora_initialize_scramble_worker` は、選択中パズルのテーブルをWorker内で先行初期化する。4×4 / 4×4 BLDでは `threephase::Search::init()` を呼び出し、初回生成より前にthreephaseテーブルを構築する。
+2. `vendor/tnoodle-rs/src/threephase/tables.rs` の `TABLES` は `LazyLock` である。先行初期化を行わない場合は最初の検索時に構築されるが、現在のアプリ経路では初期化要求の中で明示的に構築する。
 3. `CubePuzzle` はすでに `four_searchers: PerThread<threephase::Search>` を持つ。4×4 solverの単純なインスタンス再利用を追加する段階ではない。
 4. 4×4はthreephaseで縮約した後、最後にmin2phaseで3×3を解く。現行呼び出しの `1_000_000` と `500` は、min2phase API上のphase 2 probe上限・下限であり、ミリ秒ではない。
 5. vendored crateはdefaultで `parallel` featureを有効にし、Rayonを使う。ただし、実際のWASM Worker内で何スレッド使われているかは未計測。WASMで並列化されていると決めつけない。
 
-次の調査では、**4×4テーブル初期化、phase 1、phase 2、phase 3、最後のmin2phase、Worker往復**を分けて計測し、同時にRayonの実スレッド数を記録する。初回だけの遅さと、毎回の生成時間を混ぜて判断しない。
+次の調査では、**phase 1、phase 2、phase 3、最後のmin2phase、Worker往復**を分けて計測し、同時にRayonの実スレッド数を記録する。テーブル初期化時間はWorkerの `パズル探索テーブルの先行初期化が完了しました` ログで別に確認できる。初回だけの遅さと、毎回の生成時間を混ぜて判断しない。
 
 WCAの公式Scramblesページも、4×4の初期化・生成に時間がかかることと、テーブルのキャッシュ後は後続生成が速くなることを説明している。ただし、soraのWASM実行環境での所要時間は実測して判断する。
 
@@ -316,16 +320,11 @@ WCAの公式Scramblesページも、4×4の初期化・生成に時間がかか�
 
 このセクションは、次の最適化を始める前に見落とさないためのメモ。
 
-### 7.1 Square-1の構造変更に伴うコンパイルエラー
+### 7.1 Square-1の構造変更に伴うコンパイルエラー（修正済み）
 
-現在の `vendor/tnoodle-rs/src/puzzle/square_one.rs` では、`SquareOnePuzzle` がユニット構造体から `searchers: PerThread<sq12phase::Search>` を持つ構造体へ変わっている。一方、既存コードにユニット構造体を値として扱う記述が残っている。
+`SquareOnePuzzle` に `searchers: PerThread<sq12phase::Search>` を追加した際、ユニット構造体として参照していた `solved()`、`draw()`、unit testの箇所でE0423が発生していた。
 
-確認できている箇所:
-- `SquareOneState::solved()` 内の `SquareOnePuzzle.solved_state()`
-- `SquareOneState::draw()` 内の `SquareOnePuzzle.preferred_size()` （2箇所）
-- 同ファイルのunit testにも同形式の参照がある
-
-ユーザーのビルドログではこの変更により3件のE0423が報告されている。これはWCA規則の問題ではなく、構造変更に伴う修正漏れである。コンパイラの `::` 提案だけで機械的に置換せず、`Puzzle` traitのインスタンスメソッドとして正しいインスタンスを使うか、寸法・solved stateをインスタンスに依存しない形で扱うかを設計して修正すること。
+この修正は `c371d428dcb7ef6a18ff44be64561c008e615b86` で適用済み。現在のソースでは `SquareOnePuzzle::new()` でインスタンスを生成してtraitメソッドを呼ぶ。以後、構造体にフィールドを追加・変更する場合は、同ファイル内の描画・状態生成・テストも含めて値参照が残っていないか確認すること。
 
 ### 7.2 既存ドキュメントとソースの不一致
 
@@ -380,12 +379,11 @@ trunk build --release
 
 ## 9. 今後の推奨調査・最適化順
 
-1. **Square-1:** 現在の構造変更に伴うコンパイルエラーと、solver再利用時の状態リセット・出力互換性を確認する。
-2. **4×4 / 4×4 BLD:** テーブル初期化とthreephase各段階の時間を分けて計測する。4×4テーブルのWorker先行初期化を検討する。
-3. **2×2:** 専用solverのテーブル初期化・solver作成・毎回確保されるメモリを調査する。
-4. **Pyraminx / Skewb:** solver生成と一時バッファ、探索の乱数源を分離して調査する。
-5. **5×5〜7×7 / Megaminx:** ランダムターン生成における状態コピー、successor生成、文字列構築のコストを調査する。ムーブ数は性能だけで減らさない。
-6. **Clock / FTO / BLD / FMC:** 専用処理の中で、状態分布・向き・手順の意味を維持できる軽量化を調査する。
+1. **4×4 / 4×4 BLD:** phase 1〜3と最後のmin2phaseを個別計測し、実際に支配的な処理だけを最適化する。RayonのWorker内スレッド数も確認する。
+2. **Square-1 / FTO / Skewb / Pyraminx / 2×2:** 選択時のテーブル先行初期化後、初回生成と定常生成の差を実測する。探索器再利用時の状態リセットと出力互換性を継続確認する。
+3. **5×5〜7×7:** 今回の借用ムーブ名によるメモリ削減を、端末上の生成時間・割当量で比較する。
+4. **Clock / Megaminx:** successor生成とAlgorithmBuilderの状態コピーを計測し、候補集合・Java互換順序・乱数消費を維持できる箇所だけを最適化する。
+5. **Worker / 先行生成キュー:** パズル別にキューが揃うまでの待ち時間を測定し、バッチ件数・通信回数・メモリ使用量の均衡を調整する。
 
 ---
 
