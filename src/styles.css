@@ -881,3 +881,65 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .algorithm-practice-start-actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}
 .algorithm-practice-start-actions button{min-width:145px;min-height:42px}
 @media(max-width:560px){.algorithm-practice-start-actions{display:grid;grid-template-columns:minmax(0,1fr);width:100%}.algorithm-practice-start-actions button{width:100%}}
+
+
+/* Accessible, conventional high-contrast interface defaults. */
+:root{
+  color-scheme:dark;
+  --app-bg:#000;
+  --surface:#111;
+  --text:#fff;
+  --muted:#b8b8b8;
+  --line:#383838;
+  --selection:#292929;
+}
+html,body,.app-shell{background:#000;color:#fff}
+body{font-size:14px;line-height:1.55}
+p{line-height:1.7}
+button,input,select,textarea{font:inherit}
+button{min-height:36px}
+button:disabled{opacity:.42;cursor:not-allowed}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:2px solid #fff;
+  outline-offset:3px;
+}
+.panel,.timer-panel,.settings-card,.tool-card{
+  border-color:var(--line);
+  box-shadow:none;
+}
+.page-heading p,.settings-card-heading p,.comparison-description,.custom-scramble-note p{
+  color:var(--muted);
+}
+input,select,textarea{
+  color:var(--text);
+  background:#0b0b0b;
+  border-color:#454545;
+}
+input::placeholder,textarea::placeholder{color:#929292;opacity:1}
+.primary-button,.secondary-button,.danger-button,.icon-button,.select-input,.palette-presets button{
+  min-height:40px;
+}
+.left-rail button{min-height:46px}
+.times-row:hover,.session-list-item:hover,.saved-scramble-card:hover{
+  border-color:#777;
+}
+.stat-tile,.activity-metric,.pb-progress-summary{
+  background:#0c0c0c;
+}
+@media(max-width:820px){
+  body{font-size:14px}
+  .main-content{padding:14px 12px}
+}
+@media(max-width:560px){
+  body{font-size:13px}
+  .main-content{padding:12px 9px}
+  .primary-button,.secondary-button,.danger-button{min-height:40px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    scroll-behavior:auto!important;
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+  }
+}
