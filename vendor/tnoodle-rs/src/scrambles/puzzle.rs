@@ -379,9 +379,9 @@ pub(crate) fn generate_random_turns<S: PuzzleState>(
     while ab.total_cost() < move_count {
         let mut successors = ab.state().scramble_successor_names_cow();
         let mv = loop {
-            let mv = choose(r, successors.iter())
-                .expect("a puzzle state always has a non-redundant move")
-                .clone();
+            let selected = choose(r, successors.iter())
+                .expect("a puzzle state always has a non-redundant move");
+            let mv: Cow<'static, str> = (*selected).clone();
             if !ab
                 .is_redundant(mv.as_ref())
                 .expect("scramble successors are valid moves")
