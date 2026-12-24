@@ -825,3 +825,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .algorithm-library-item-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
   .algorithm-library-item-actions button{padding:7px 6px;font-size:9px}
 }
+
+
+.algorithm-library-heading-top{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.algorithm-answer-toggle{min-height:36px;padding:7px 11px;font-size:10px;flex:0 0 auto}
+@media(max-width:560px){
+  .algorithm-library-heading-top{align-items:flex-start;flex-direction:column;gap:7px}
+  .algorithm-answer-toggle{min-height:34px}
+}
