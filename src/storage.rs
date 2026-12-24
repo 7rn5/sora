@@ -25,7 +25,13 @@ pub fn load_preferences() -> Preferences {
     let Some(window) = web_sys::window() else { return Preferences::default(); };
     let Ok(Some(storage)) = window.local_storage() else { return Preferences::default(); };
     let Ok(Some(raw)) = storage.get_item(PREFERENCES_KEY) else { return Preferences::default(); };
-    serde_json::from_str(&raw).unwrap_or_default()
+    let mut preferences: Preferences = serde_json::from_str(&raw).unwrap_or_default();
+    if preferences.migrate_legacy_light_palette() {
+        if let Err(error) = save_preferences(&preferences) {
+            web_sys::console::error_1(&format!("sora: theme migration could not be saved: {error}").into());
+        }
+    }
+    preferences
 }
 
 pub fn save_preferences(preferences: &Preferences) -> Result<(), String> {
