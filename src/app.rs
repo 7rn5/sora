@@ -1192,7 +1192,11 @@ pub fn App() -> impl IntoView {
             .map(|algorithm| u64::from(algorithm.review_count))
             .sum::<u64>();
         let successful_reviews = algorithms.iter()
-            .map(|algorithm| u64::from(algorithm.hard_count + algorithm.good_count + algorithm.easy_count))
+            .map(|algorithm| {
+                u64::from(algorithm.hard_count)
+                    + u64::from(algorithm.good_count)
+                    + u64::from(algorithm.easy_count)
+            })
             .sum::<u64>();
         let again_reviews = algorithms.iter()
             .map(|algorithm| u64::from(algorithm.again_count))
@@ -1486,6 +1490,12 @@ pub fn App() -> impl IntoView {
                         || algorithm.notes.chars().count() > 500
                         || algorithm.algorithm.trim().is_empty()
                         || algorithm.algorithm.chars().count() > 256
+                        || (algorithm.review_count != u32::MAX
+                            && u64::from(algorithm.again_count)
+                                + u64::from(algorithm.hard_count)
+                                + u64::from(algorithm.good_count)
+                                + u64::from(algorithm.easy_count)
+                                > u64::from(algorithm.review_count))
                         || !PUZZLES.iter().any(|puzzle| puzzle.key == algorithm.puzzle_key)
                         || PUZZLES.iter()
                             .find(|puzzle| puzzle.key == algorithm.puzzle_key)
@@ -3202,6 +3212,7 @@ pub fn App() -> impl IntoView {
                                         <span class="session-pill">{due_algorithm_count}" 復習待ち"</span>
                                         <span class="session-pill">{move || algorithm_review_summary().0}" 回レビュー"</span>
                                         <span class="session-pill">{move || algorithm_review_summary().1}" 成功率"</span>
+                                        <span class="session-pill">{move || algorithm_review_summary().2}" Again"</span>
                                     </div>
                                 </div>
 
