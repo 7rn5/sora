@@ -11,7 +11,7 @@ function getSoraScrambleWorker() {
     if (soraScrambleWorker) return soraScrambleWorker;
 
     const worker = new Worker(
-        new URL("./scramble-worker.js", import.meta.url),
+        new URL("scramble-worker.js", document.baseURI),
         { type: "module", name: "sora-scramble-generator" }
     );
     worker.addEventListener("message", event => {
