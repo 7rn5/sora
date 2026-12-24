@@ -273,6 +273,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let (algorithm_category_filter, set_algorithm_category_filter) = signal("all".to_string());
     let (algorithm_due_filter, set_algorithm_due_filter) = signal("all".to_string());
     let (practice_algorithm_id, set_practice_algorithm_id) = signal(None::<String>);
+    let (practice_started_at_ms, set_practice_started_at_ms) = signal(None::<u64>);
     let (practice_algorithm_revealed, set_practice_algorithm_revealed) = signal(false);
     let (batch_results, set_batch_results) = signal(Vec::<String>::new());
     let (preview_large, set_preview_large) = signal(false);
@@ -1132,6 +1133,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             .filter(|algorithm| algorithm.due_at_ms <= now)
             .count()
     };
+    let algorithm_training_progress = move || training::progress(&preferences.get().saved_algorithms);
     let algorithm_review_summary = move || {
         let algorithms = preferences.get().saved_algorithms;
         let total_reviews = algorithms.iter()
@@ -1237,7 +1239,11 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             return;
         };
         let name = card.name.clone();
-        training::apply_review(card, grade, now);
+        let duration_ms = practice_started_at_ms.get_untracked()
+            .map(|started_at| now.saturating_sub(started_at))
+            .unwrap_or(0);
+        training::apply_review_with_duration(card, grade, now, duration_ms);
+        set_practice_started_at_ms.set(None);
         let interval_days = card.interval_days;
         let saved_algorithms = current.saved_algorithms.clone();
         update_preferences(preferences, set_preferences, set_storage_error, |stored| {
@@ -3376,6 +3382,12 @@ let mut existing_ids = entries.iter()
                                         <span class="session-pill">{move || algorithm_review_summary().0}" 回レビュー"</span>
                                         <span class="session-pill">{move || algorithm_review_summary().1}" 成功率"</span>
                                         <span class="session-pill">{move || algorithm_review_summary().2}" Again"</span>
+                                        <span class="session-pill">{move || format!("Lv. {}", algorithm_training_progress().level)}</span>
+                                        <span class="session-pill">{move || format!("{} XP", algorithm_training_progress().experience)}</span>
+                                    </div>
+                                    <div class="algorithm-xp-progress">
+                                        <div><strong>{move || format!("レベル {} · 次のレベルまで {} XP", algorithm_training_progress().level, 100 - algorithm_training_progress().level_progress)}</strong><small>{move || format!("習得済み {} ケース · 最高連続成功 {} 回", algorithm_training_progress().mastered_algorithms, algorithm_training_progress().current_streak)}</small></div>
+                                        <div class="algorithm-xp-track"><i style=move || format!("width:{}%", algorithm_training_progress().level_progress)></i></div>
                                     </div>
                                 </div>
 
@@ -3475,6 +3487,13 @@ let mut existing_ids = entries.iter()
                                                 let formula = algorithm.algorithm.clone();
                                                 let repetitions = algorithm.repetitions;
                                                 let interval_days = algorithm.interval_days;
+                                                let practice_attempts = algorithm.practice_attempts;
+                                                let practice_best = algorithm.practice_best_time_ms
+                                                    .map(timer::format_time_ms)
+                                                    .unwrap_or_else(|| "—".to_string());
+                                                let next_streak_milestone = [5_u32, 10, 25, 50].into_iter()
+                                                    .find(|milestone| *milestone > repetitions);
+                                                let is_mastered = repetitions >= 5;
                                                 let review_again_handler = {
                                                     let review = review_algorithm.clone();
                                                     move |_: web_sys::MouseEvent| review(ReviewGrade::Again)
@@ -3494,8 +3513,13 @@ let mut existing_ids = entries.iter()
                                                 view! {
                                                     <div class="practice-card-heading">
                                                         <span class="session-pill">{category}</span>
+                                                        {if is_mastered {
+                                                            view! { <span class="algorithm-mastered-badge">"習得認定"</span> }.into_any()
+                                                        } else {
+                                                            view! {}.into_any()
+                                                        }}
                                                         <strong>{algorithm_name}</strong>
-                                                        <small>{puzzle_label}" · 復習 "{repetitions}" 回"</small>
+                                                        <small>{puzzle_label}" · 連続成功 "{repetitions}" 回"</small>
                                                     </div>
                                                     <div class="practice-prompt">
                                                         <span>"このケースの手順を思い出してください"</span>
@@ -3509,7 +3533,10 @@ let mut existing_ids = entries.iter()
                                                             }.into_any()
                                                         } else {
                                                             view! {
-                                                                <button class="primary-button reveal-algorithm-button" on:click=move |_| set_practice_algorithm_revealed.set(true)>"答えを表示"</button>
+                                                                <button class="primary-button reveal-algorithm-button" on:click=move |_| {
+                                                                    set_practice_started_at_ms.set(Some(wall_clock_ms()));
+                                                                    set_practice_algorithm_revealed.set(true);
+                                                                }>"答えを表示"</button>
                                                             }.into_any()
                                                         }}
                                                         {if notes.is_empty() {
@@ -3519,12 +3546,16 @@ let mut existing_ids = entries.iter()
                                                         }}
                                                     </div>
                                                     <div class="practice-review-footer">
-                                                        <small>{format!("現在の復習間隔: {}日", interval_days)}</small>
+                                                        <small>{format!("復習間隔: {}日 · 練習 {}回 · ベスト {}", interval_days, practice_attempts, practice_best)}</small>
+                                                        <small>{match next_streak_milestone {
+                                                            Some(milestone) => format!("次の習得マイルストーンまであと {} 回", milestone.saturating_sub(repetitions)),
+                                                            None => "連続成功マイルストーンをすべて達成しました".to_string(),
+                                                        }}</small>
                                                         <div class="practice-grade-actions">
-                                                            <button class="practice-grade-button grade-again" disabled=move || !practice_algorithm_revealed.get() on:click=review_again_handler>"もう一度"</button>
-                                                            <button class="practice-grade-button grade-hard" disabled=move || !practice_algorithm_revealed.get() on:click=review_hard_handler>"難しい"</button>
-                                                            <button class="practice-grade-button grade-good" disabled=move || !practice_algorithm_revealed.get() on:click=review_good_handler>"できた"</button>
-                                                            <button class="practice-grade-button grade-easy" disabled=move || !practice_algorithm_revealed.get() on:click=review_easy_handler>"簡単"</button>
+                                                            <button class="practice-grade-button grade-again" disabled=move || !practice_algorithm_revealed.get() on:click=review_again_handler>"もう一度 +2 XP"</button>
+                                                            <button class="practice-grade-button grade-hard" disabled=move || !practice_algorithm_revealed.get() on:click=review_hard_handler>"難しい +8 XP"</button>
+                                                            <button class="practice-grade-button grade-good" disabled=move || !practice_algorithm_revealed.get() on:click=review_good_handler>"できた +15 XP"</button>
+                                                            <button class="practice-grade-button grade-easy" disabled=move || !practice_algorithm_revealed.get() on:click=review_easy_handler>"簡単 +20 XP"</button>
                                                         </div>
                                                     </div>
                                                 }.into_any()

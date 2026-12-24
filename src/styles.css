@@ -1213,3 +1213,49 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
     font-size: 0.72rem;
     line-height: 1.35;
 }
+
+
+/* Algorithm practice progression feedback. */
+.algorithm-xp-progress {
+    display: grid;
+    gap: 7px;
+    margin: 10px 0 16px;
+}
+.algorithm-xp-progress > div:first-child {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+}
+.algorithm-xp-progress strong {
+    font-size: 0.78rem;
+    font-weight: 650;
+}
+.algorithm-xp-progress small {
+    color: var(--muted);
+    font-size: 0.72rem;
+}
+.algorithm-xp-track {
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--selection);
+}
+.algorithm-xp-track i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+    transition: width 180ms ease;
+}
+.algorithm-mastered-badge {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    border: 1px solid var(--success);
+    border-radius: 999px;
+    padding: 2px 7px;
+    color: var(--success);
+    font-size: 0.68rem;
+    font-weight: 700;
+}
