@@ -1,14 +1,21 @@
 use crate::scramble::PuzzleChoice;
+use js_sys::{Object, Reflect};
+use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
+use web_sys::{DedicatedWorkerGlobalScope, MessageEvent};
+
+thread_local! {
+    static WORKER_MESSAGE_HANDLER: RefCell<Option<Closure<dyn FnMut(MessageEvent)>>> =
+        const { RefCell::new(None) };
+}
 
 #[wasm_bindgen(inline_js = r#"
 let soraScrambleWorker;
 let soraScrambleRequestId = 0;
 const soraScrambleRequests = new Map();
 
-// This inline JavaScript is emitted into Trunk's hash-addressed ES module.
-// import.meta.url therefore always identifies the exact WASM glue module.
 function getSoraWasmModuleUrl() {
     return import.meta.url;
 }
@@ -148,36 +155,85 @@ pub async fn generate_many(
     }
 }
 
-
-/// Site-internal WASM entry point. The website Worker calls this directly;
-/// the public `window.sora` API remains implemented separately in api.rs.
-#[wasm_bindgen]
-pub fn sora_site_generate_scrambles(puzzle_key: &str, count: u32) -> Result<String, JsValue> {
-    let choice = crate::scramble::PUZZLES
-        .iter()
-        .copied()
-        .find(|puzzle| puzzle.key == puzzle_key)
-        .ok_or_else(|| JsValue::from_str("未対応のパズル形式です。"))?;
-    let scrambles = crate::scramble::generate_many(choice, count as usize)
-        .map_err(|error| JsValue::from_str(&error))?;
-    serde_json::to_string(&scrambles)
-        .map_err(|error| JsValue::from_str(&format!("JSON変換に失敗しました: {error}")))
+fn worker_scope() -> Result<DedicatedWorkerGlobalScope, JsValue> {
+    js_sys::global().dyn_into::<DedicatedWorkerGlobalScope>()
 }
 
-/// Seeded site-internal entry point, separate from the public API wrappers.
+fn set_response_field(
+    response: &Object,
+    key: &str,
+    value: &JsValue,
+) -> Result<(), JsValue> {
+    Reflect::set(response, &JsValue::from_str(key), value).map(|_| ())
+}
+
+/// Handles one Worker message and performs all scramble work in Rust.
 #[wasm_bindgen]
-pub fn sora_site_generate_seeded_scrambles(
-    puzzle_key: &str,
-    seed: &str,
-    count: u32,
-) -> Result<String, JsValue> {
-    let choice = crate::scramble::PUZZLES
+pub fn sora_handle_scramble_message(data: JsValue) {
+    let id = Reflect::get(&data, &JsValue::from_str("id")).unwrap_or(JsValue::NULL);
+    let puzzle_key = Reflect::get(&data, &JsValue::from_str("puzzleKey"))
+        .ok()
+        .and_then(|value| value.as_string())
+        .unwrap_or_default();
+    let count = Reflect::get(&data, &JsValue::from_str("count"))
+        .ok()
+        .and_then(|value| value.as_f64())
+        .unwrap_or_default() as usize;
+    let seed = Reflect::get(&data, &JsValue::from_str("seed"))
+        .ok()
+        .and_then(|value| value.as_string())
+        .unwrap_or_default();
+
+    let result = crate::scramble::PUZZLES
         .iter()
         .copied()
         .find(|puzzle| puzzle.key == puzzle_key)
-        .ok_or_else(|| JsValue::from_str("未対応のパズル形式です。"))?;
-    let scrambles = crate::scramble::generate_seeded_many(choice, seed, count as usize)
-        .map_err(|error| JsValue::from_str(&error))?;
-    serde_json::to_string(&scrambles)
-        .map_err(|error| JsValue::from_str(&format!("JSON変換に失敗しました: {error}")))
+        .ok_or_else(|| "未対応のパズル形式です。".to_string())
+        .and_then(|choice| {
+            if seed.is_empty() {
+                crate::scramble::generate_many(choice, count)
+            } else {
+                crate::scramble::generate_seeded_many(choice, &seed, count)
+            }
+        });
+
+    let response = Object::new();
+    let _ = set_response_field(&response, "id", &id);
+    match result.and_then(|scrambles| {
+        serde_json::to_string(&scrambles)
+            .map_err(|error| format!("JSON変換に失敗しました: {error}"))
+    }) {
+        Ok(json) => {
+            let _ = set_response_field(&response, "ok", &JsValue::TRUE);
+            let _ = set_response_field(&response, "json", &JsValue::from_str(&json));
+        }
+        Err(error) => {
+            let _ = set_response_field(&response, "ok", &JsValue::FALSE);
+            let _ = set_response_field(&response, "error", &JsValue::from_str(&error));
+        }
+    }
+
+    if let Ok(scope) = worker_scope() {
+        if let Err(error) = scope.post_message(response.as_ref()) {
+            web_sys::console::error_2(
+                &JsValue::from_str("[sora Worker] 応答の送信に失敗しました:"),
+                &error,
+            );
+        }
+    }
+}
+
+/// Installs the message listener after the Worker WASM module is initialized.
+#[wasm_bindgen]
+pub fn sora_initialize_scramble_worker() -> Result<(), JsValue> {
+    let scope = worker_scope()?;
+    let handler = Closure::wrap(Box::new(move |event: MessageEvent| {
+        sora_handle_scramble_message(event.data());
+    }) as Box<dyn FnMut(MessageEvent)>);
+
+    scope.add_event_listener_with_callback("message", handler.as_ref().unchecked_ref())?;
+    WORKER_MESSAGE_HANDLER.with(|stored| {
+        *stored.borrow_mut() = Some(handler);
+    });
+    Ok(())
 }
