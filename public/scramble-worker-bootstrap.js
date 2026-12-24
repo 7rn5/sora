@@ -1,4 +1,11 @@
 let wasmModulePromise;
+const initializedPuzzleKeys = new Set();
+
+function initializePuzzle(module, puzzleKey) {
+    if (initializedPuzzleKeys.has(puzzleKey)) return;
+    module.sora_initialize_scramble_worker(puzzleKey);
+    initializedPuzzleKeys.add(puzzleKey);
+}
 
 self.addEventListener("message", async event => {
     const data = event.data || {};
@@ -32,7 +39,7 @@ self.addEventListener("message", async event => {
                 console.info("[sora Worker][INFO] WASM初期化時間:", {
                     elapsedMs: Number((performance.now() - wasmInitStartedAt).toFixed(3))
                 });
-                module.sora_initialize_scramble_worker(data.puzzleKey);
+                initializePuzzle(module, data.puzzleKey);
                 console.info("[sora Worker][INFO] Rust Worker初期化が完了しました", {
                     totalElapsedMs: Number((performance.now() - bootstrapStartedAt).toFixed(3))
                 });
@@ -53,6 +60,7 @@ self.addEventListener("message", async event => {
         }
 
         const module = await wasmModulePromise;
+        initializePuzzle(module, data.puzzleKey);
         if (data.kind === "initialize") {
             self.postMessage({ id: data.id, ok: true, json: "[]" });
         } else {
