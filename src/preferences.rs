@@ -21,6 +21,8 @@ pub struct Preferences {
     pub danger_color: String,
     pub inspection_enabled: bool,
     pub inspection_vibration_enabled: bool,
+    pub metronome_vibration_enabled: bool,
+    pub metronome_bpm: u16,
     pub compact_mode: bool,
     pub show_scramble_diagram: bool,
     pub timer_background: Option<String>,
@@ -114,6 +116,8 @@ impl Default for Preferences {
             danger_color: "#ff7777".to_string(),
             inspection_enabled: false,
             inspection_vibration_enabled: false,
+            metronome_vibration_enabled: false,
+            metronome_bpm: 100,
             compact_mode: false,
             show_scramble_diagram: false,
             timer_background: None,
@@ -212,6 +216,8 @@ mod tests {
         assert_eq!(preferences.target_ao5_ms, None);
         assert_eq!(preferences.daily_solve_goal, 0);
         assert!(!preferences.inspection_vibration_enabled);
+        assert!(!preferences.metronome_vibration_enabled);
+        assert_eq!(preferences.metronome_bpm, 100);
         assert!(!preferences.show_scramble_diagram);
     }
 }
