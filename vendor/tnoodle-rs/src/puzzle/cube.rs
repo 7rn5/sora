@@ -359,7 +359,7 @@ impl CubePuzzle {
         last: Option<&str>,
     ) -> PuzzleStateAndGenerator<CubeState> {
         let random_state = min2phase_tools::random_cube(r);
-        let scramble = self.three_searchers.with(SearchWca::new, |searcher| {
+        let mut scramble = self.three_searchers.with(SearchWca::new, |searcher| {
             searcher.solution(
                 &random_state,
                 THREE_BY_THREE_MAX_SCRAMBLE_LENGTH,
@@ -369,7 +369,9 @@ impl CubePuzzle {
                 first,
                 last,
             )
-        }).trim().to_owned();
+        });
+        let trimmed_length = scramble.trim_end().len();
+        scramble.truncate(trimmed_length);
         self.canonicalized(&scramble)
     }
 
