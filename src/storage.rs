@@ -265,9 +265,11 @@ fn read_legacy_json<T: for<'de> Deserialize<'de>>(key: &str) -> Result<Option<T>
 
 #[wasm_bindgen(inline_js = r#"
 let soraDbPromise;
+const soraIdbWriteQueues = new Map();
+
 function soraOpenDb() {
     if (!soraDbPromise) {
-        soraDbPromise = new Promise((resolve, reject) => {
+        const opening = new Promise((resolve, reject) => {
             const request = indexedDB.open("sora-binary-storage", 1);
             request.onupgradeneeded = () => {
                 const db = request.result;
@@ -275,9 +277,21 @@ function soraOpenDb() {
                     db.createObjectStore("records");
                 }
             };
-            request.onsuccess = () => resolve(request.result);
+            request.onsuccess = () => {
+                const db = request.result;
+                db.onversionchange = () => {
+                    db.close();
+                    soraDbPromise = undefined;
+                };
+                resolve(db);
+            };
             request.onerror = () => reject(request.error || new Error("IndexedDBを開けません"));
             request.onblocked = () => reject(new Error("IndexedDBの更新がブロックされました"));
+        });
+
+        soraDbPromise = opening.catch(error => {
+            soraDbPromise = undefined;
+            throw error;
         });
     }
     return soraDbPromise;
@@ -293,14 +307,26 @@ export async function soraIdbGet(key) {
     });
 }
 export async function soraIdbSet(key, bytes) {
-    const db = await soraOpenDb();
-    await new Promise((resolve, reject) => {
-        const transaction = db.transaction("records", "readwrite");
-        transaction.objectStore("records").put(bytes, key);
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error || new Error("IndexedDBの保存に失敗しました"));
-        transaction.onabort = () => reject(transaction.error || new Error("IndexedDBの保存が中断されました"));
+    const previousWrite = soraIdbWriteQueues.get(key) || Promise.resolve();
+    const currentWrite = previousWrite.catch(() => undefined).then(async () => {
+        const db = await soraOpenDb();
+        await new Promise((resolve, reject) => {
+            const transaction = db.transaction("records", "readwrite");
+            transaction.objectStore("records").put(bytes, key);
+            transaction.oncomplete = () => resolve();
+            transaction.onerror = () => reject(transaction.error || new Error("IndexedDBの保存に失敗しました"));
+            transaction.onabort = () => reject(transaction.error || new Error("IndexedDBの保存が中断されました"));
+        });
     });
+
+    soraIdbWriteQueues.set(key, currentWrite);
+    try {
+        await currentWrite;
+    } finally {
+        if (soraIdbWriteQueues.get(key) === currentWrite) {
+            soraIdbWriteQueues.delete(key);
+        }
+    }
 }
 "#)]
 extern "C" {
