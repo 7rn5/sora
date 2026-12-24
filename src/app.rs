@@ -61,7 +61,7 @@ fn RailIcon(name: &'static str) -> impl IntoView {
                 <rect x="15.5" y="5" width="3.5" height="14" rx="1.5" fill="currentColor" />
             </svg>
         }.into_any(),
-        "api" => view! {
+        "scramble" => view! {
             <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="m8 6-6 6 6 6M16 6l6 6-6 6M14 4l-4 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
@@ -3275,7 +3275,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                             <span class="rail-icon"><RailIcon name="statistics"/></span><span class="rail-text">"統計"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::ScrambleGenerator on:click=move |_| navigate(Page::ScrambleGenerator) title="スクランブル生成">
-                            <span class="rail-icon"><RailIcon name="shuffle"/></span><span class="rail-text">"スクランブル生成"</span>
+                            <span class="rail-icon"><RailIcon name="scramble"/></span><span class="rail-text">"スクランブル生成"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::Tools on:click=move |_| navigate(Page::Tools) title="ツール">
                             <span class="rail-icon"><RailIcon name="tools"/></span><span class="rail-text">"ツール"</span>
@@ -4853,7 +4853,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                         Page::ScrambleGenerator => view! {
                             <section class="content-page">
                                 <div class="page-heading">
-                                    <div><div class="eyebrow">"サイト内ツール / RUST"</div><h1>"スクランブルAPI"</h1><p>"Rustで生成したスクランブルを1〜50件まとめて取得できます。"</p></div>
+                                    <div><div class="eyebrow">"サイト内ツール / RUST"</div><h1>"スクランブル生成"</h1><p>"Rustで生成したスクランブルを1〜50件まとめて取得できます。"</p></div>
                                     <span class="session-pill">"RUST ENGINE"</span>
                                 </div>
                                 <section class="panel api-controls">
