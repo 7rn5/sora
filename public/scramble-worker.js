@@ -1,22 +1,37 @@
-import init, {
-    sora_generate_scrambles,
-    sora_generate_seeded_scrambles,
-} from "./sora.js";
+let wasmModulePromise;
 
-const wasmReady = init();
+async function loadSoraWasmModule(moduleUrl) {
+    if (typeof moduleUrl !== "string" || moduleUrl.length === 0) {
+        throw new Error("WASMモジュールのURLがWorkerに渡されていません");
+    }
+
+    wasmModulePromise ??= import(moduleUrl)
+        .then(async module => {
+            if (typeof module.default !== "function") {
+                throw new Error("WASMモジュールに初期化関数がありません");
+            }
+            await module.default();
+            return module;
+        })
+        .catch(error => {
+            wasmModulePromise = undefined;
+            throw error;
+        });
+
+    return wasmModulePromise;
+}
 
 /**
- * Handles one request after the module itself has been imported.
- * Keeping this function exported lets the classic bootstrap worker report
- * failures that happen while importing this module or initializing WASM.
+ * Loads the hash-addressed Trunk WASM module supplied by the main thread,
+ * then handles one scramble generation request.
  */
 export async function handleScrambleMessage(data) {
-    const { id, puzzleKey, count, seed } = data || {};
+    const { id, puzzleKey, count, seed, wasmModuleUrl } = data || {};
     try {
-        await wasmReady;
+        const wasm = await loadSoraWasmModule(wasmModuleUrl);
         const json = typeof seed === "string" && seed.length > 0
-            ? sora_generate_seeded_scrambles(puzzleKey, seed, count)
-            : sora_generate_scrambles(puzzleKey, count);
+            ? wasm.sora_generate_seeded_scrambles(puzzleKey, seed, count)
+            : wasm.sora_generate_scrambles(puzzleKey, count);
         self.postMessage({ id, ok: true, json });
     } catch (error) {
         self.postMessage({
