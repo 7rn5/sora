@@ -1333,3 +1333,29 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 .app-shell.timer-only .workspace.nav-expanded {
     grid-template-columns: minmax(0, 1fr) 218px;
 }
+
+
+/* Rounded, lightweight icon treatment for the page navigation. */
+.rail-icon {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.rail-icon svg {
+    display: block;
+    width: 21px;
+    height: 21px;
+    overflow: visible;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform .18s ease, opacity .18s ease;
+}
+.left-rail button:hover .rail-icon svg {
+    transform: scale(1.08);
+}
+.left-rail button.rail-active .rail-icon svg {
+    stroke-width: 2;
+}
