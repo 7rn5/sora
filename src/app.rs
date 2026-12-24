@@ -312,6 +312,7 @@ pub fn App() -> impl IntoView {
     let (scramble_history, set_scramble_history) = signal(vec![scramble.get_untracked()]);
     let (scramble_history_index, set_scramble_history_index) = signal(0_usize);
     let (phase, set_phase) = signal(TimerPhase::Idle);
+    let (metronome_beat, set_metronome_beat) = signal(0_u8);
     let (elapsed_ms, set_elapsed_ms) = signal(0.0_f64);
     let (phase_splits_ms, set_phase_splits_ms) = signal(Vec::<u64>::new());
     let (started_at, set_started_at) = signal(0.0_f64);
@@ -369,6 +370,7 @@ pub fn App() -> impl IntoView {
     let tick_set_phase = set_phase;
     let tick_set_pending = set_pending_penalty;
     let tick_started_at = started_at;
+    let tick_set_metronome_beat = set_metronome_beat;
     let mut last_metronome_beat = None::<u64>;
     let interval_callback = Closure::wrap(Box::new(move || {
         let now = browser_now();
@@ -387,13 +389,16 @@ pub fn App() -> impl IntoView {
                             let _ = window.navigator().vibrate_with_duration(duration);
                         }
                         last_metronome_beat = Some(beat);
+                        tick_set_metronome_beat.set((beat % 4) as u8);
                     }
                 } else {
                     last_metronome_beat = None;
+                    tick_set_metronome_beat.set(0);
                 }
             }
             TimerPhase::Inspection => {
                 last_metronome_beat = None;
+                tick_set_metronome_beat.set(0);
                 let previous_spent = tick_inspection_elapsed.get_untracked();
                 let spent = (now - tick_inspection_started.get_untracked()).max(0.0);
                 if tick_preferences.get_untracked().inspection_vibration_enabled {
@@ -426,6 +431,7 @@ pub fn App() -> impl IntoView {
             }
             _ => {
                 last_metronome_beat = None;
+                tick_set_metronome_beat.set(0);
             }
         }
     }) as Box<dyn FnMut()>);
@@ -2618,6 +2624,23 @@ pub fn App() -> impl IntoView {
                                                 {timer_display}
                                             </div>
                                             <div class="timer-unit">"分 : 秒 . 1/100秒"</div>
+                                            {move || {
+                                                if !preferences.get().metronome_vibration_enabled {
+                                                    view! {}.into_any()
+                                                } else {
+                                                    view! {
+                                                        <div class="metronome-indicator" aria-label="メトロノームの拍">
+                                                            <div class="metronome-beats">
+                                                                <span class:active=move || metronome_beat.get() == 0></span>
+                                                                <span class:active=move || metronome_beat.get() == 1></span>
+                                                                <span class:active=move || metronome_beat.get() == 2></span>
+                                                                <span class:active=move || metronome_beat.get() == 3></span>
+                                                            </div>
+                                                            <small>{move || format!("{} BPM", preferences.get().metronome_bpm)}</small>
+                                                        </div>
+                                                    }.into_any()
+                                                }
+                                            }}
                                             {move || {
                                                 let mut previous = 0_u64;
                                                 let labels = phase_splits_ms.get().iter().enumerate().map(|(index, split)| {
