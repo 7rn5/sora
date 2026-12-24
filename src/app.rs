@@ -2892,6 +2892,9 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"ベストシングル"</span><strong>{best_display}</strong><small>"最速の有効タイム"</small></div>
                                     <div class="stat-tile panel"><span>"現在のAO5"</span><strong>{ao5_display}</strong><small>"直近5回の平均"</small></div>
                                     <div class="stat-tile panel"><span>"現在のAO12"</span><strong>{ao12_display}</strong><small>"直近12回の平均"</small></div>
+                                    <div class="stat-tile panel"><span>"現在のAO50"</span><strong>{move || stat().ao50_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近50回の平均"</small></div>
+                                    <div class="stat-tile panel"><span>"現在のAO100"</span><strong>{move || stat().ao100_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近100回の平均"</small></div>
+                                    <div class="stat-tile panel"><span>"現在のAO1000"</span><strong>{move || stat().ao1000_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近1,000回の平均"</small></div>
                                     <div class="stat-tile panel"><span>"平均タイム"</span><strong>{mean_display}</strong><small>"DNFを除く平均"</small></div>
                                     <div class="stat-tile panel"><span>"現在のMo3"</span><strong>{move || stat().mean3_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近3回・DNF時はDNF"</small></div>
                                     <div class="stat-tile panel"><span>"ベストMo3"</span><strong>{move || stat().best_mean3_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最良の平均3回"</small></div>
@@ -2902,6 +2905,8 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"有効記録"</span><strong>{move || selected_solves().iter().filter(|solve| solve.penalty != Penalty::Dnf).count()}</strong><small>"DNFを除外"</small></div>
                                     <div class="stat-tile panel"><span>"ベストAO12"</span><strong>{move || stat().best_ao12_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO12"</small></div>
                                     <div class="stat-tile panel"><span>"ワーストAO12"</span><strong>{move || stat().worst_ao12_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO12"</small></div>
+                                    <div class="stat-tile panel"><span>"ベストAO50"</span><strong>{move || stat().best_ao50_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO50"</small></div>
+                                    <div class="stat-tile panel"><span>"ベストAO1000"</span><strong>{move || stat().best_ao1000_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO1000"</small></div>
                                     <div class="stat-tile panel"><span>"現在のAO100"</span><strong>{move || stat().ao100_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近100回"</small></div>
                                     <div class="stat-tile panel"><span>"中央値"</span><strong>{move || stat().median_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"有効記録の中央値"</small></div>
                                     <div class="stat-tile panel"><span>"ワーストシングル"</span><strong>{move || stat().worst_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最も遅い有効タイム"</small></div>
