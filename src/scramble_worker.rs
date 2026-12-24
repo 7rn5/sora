@@ -147,3 +147,37 @@ pub async fn generate_many(
         }
     }
 }
+
+
+/// Site-internal WASM entry point. The website Worker calls this directly;
+/// the public `window.sora` API remains implemented separately in api.rs.
+#[wasm_bindgen]
+pub fn sora_site_generate_scrambles(puzzle_key: &str, count: u32) -> Result<String, JsValue> {
+    let choice = crate::scramble::PUZZLES
+        .iter()
+        .copied()
+        .find(|puzzle| puzzle.key == puzzle_key)
+        .ok_or_else(|| JsValue::from_str("未対応のパズル形式です。"))?;
+    let scrambles = crate::scramble::generate_many(choice, count as usize)
+        .map_err(|error| JsValue::from_str(&error))?;
+    serde_json::to_string(&scrambles)
+        .map_err(|error| JsValue::from_str(&format!("JSON変換に失敗しました: {error}")))
+}
+
+/// Seeded site-internal entry point, separate from the public API wrappers.
+#[wasm_bindgen]
+pub fn sora_site_generate_seeded_scrambles(
+    puzzle_key: &str,
+    seed: &str,
+    count: u32,
+) -> Result<String, JsValue> {
+    let choice = crate::scramble::PUZZLES
+        .iter()
+        .copied()
+        .find(|puzzle| puzzle.key == puzzle_key)
+        .ok_or_else(|| JsValue::from_str("未対応のパズル形式です。"))?;
+    let scrambles = crate::scramble::generate_seeded_many(choice, seed, count as usize)
+        .map_err(|error| JsValue::from_str(&error))?;
+    serde_json::to_string(&scrambles)
+        .map_err(|error| JsValue::from_str(&format!("JSON変換に失敗しました: {error}")))
+}
