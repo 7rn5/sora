@@ -1,6 +1,7 @@
 //! The Square-1 (`SquareOnePuzzle`).
 
 use crate::java::{self, RandomSource, array_hash};
+use crate::scrambles::per_thread::PerThread;
 use crate::scrambles::{
     AlgorithmBuilder, ColorScheme, MergingMode, Puzzle, PuzzleState, PuzzleStateAndGenerator,
 };
@@ -32,13 +33,15 @@ fn height(radius: i32) -> i32 {
 }
 
 /// The Square-1 puzzle.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct SquareOnePuzzle;
+#[derive(Debug, Default)]
+pub struct SquareOnePuzzle {
+    searchers: PerThread<sq12phase::Search>,
+}
 
 impl SquareOnePuzzle {
     /// Creates the puzzle.
-    pub const fn new() -> Self {
-        Self
+    pub fn new() -> Self {
+        Self::default()
     }
 }
 
@@ -83,8 +86,11 @@ impl Puzzle for SquareOnePuzzle {
         r: &mut dyn RandomSource,
     ) -> PuzzleStateAndGenerator<SquareOneState> {
         let random_state = FullCube::random(r);
-        let scramble = sq12phase::Search::new()
-            .solution(&random_state, sq12phase::INVERSE_SOLUTION)
+        let scramble = self
+            .searchers
+            .with(sq12phase::Search::new, |searcher| {
+                searcher.solution(&random_state, sq12phase::INVERSE_SOLUTION)
+            })
             .expect("every square-1 state has a solution")
             .trim()
             .to_owned();
