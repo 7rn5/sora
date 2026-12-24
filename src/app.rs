@@ -2281,6 +2281,9 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"現在のAO5"</span><strong>{ao5_display}</strong><small>"直近5回の平均"</small></div>
                                     <div class="stat-tile panel"><span>"現在のAO12"</span><strong>{ao12_display}</strong><small>"直近12回の平均"</small></div>
                                     <div class="stat-tile panel"><span>"平均タイム"</span><strong>{mean_display}</strong><small>"DNFを除く平均"</small></div>
+                                    <div class="stat-tile panel"><span>"現在のMo3"</span><strong>{move || stat().mean3_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近3回・DNF時はDNF"</small></div>
+                                    <div class="stat-tile panel"><span>"ベストMo3"</span><strong>{move || stat().best_mean3_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最良の平均3回"</small></div>
+                                    <div class="stat-tile panel"><span>"ワーストMo3"</span><strong>{move || stat().worst_mean3_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最遅の平均3回"</small></div>
                                     <div class="stat-tile panel"><span>"ベストAO5"</span><strong>{move || stat().best_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO5"</small></div>
                                     <div class="stat-tile panel"><span>"ワーストAO5"</span><strong>{move || stat().worst_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO5"</small></div>
                                     <div class="stat-tile panel"><span>"DNF"</span><strong>{move || stat().dnf_count}</strong><small>"失格記録数"</small></div>
@@ -2581,6 +2584,9 @@ pub fn App() -> impl IntoView {
                                                 let ao5 = entry.ao5_ms
                                                     .map(timer::format_time_ms)
                                                     .unwrap_or_else(|| "—".to_string());
+                                                let mean3 = entry.mean3_ms
+                                                    .map(timer::format_time_ms)
+                                                    .unwrap_or_else(|| "—".to_string());
                                                 view! {
                                                     <div class="comparison-row">
                                                         <strong class="comparison-session-name">{entry.session_name}</strong>
@@ -2588,6 +2594,7 @@ pub fn App() -> impl IntoView {
                                                         <span><small>"Best"</small>{best}</span>
                                                         <span><small>"Mean"</small>{mean}</span>
                                                         <span><small>"AO5"</small>{ao5}</span>
+                                                        <span><small>"Mo3"</small>{mean3}</span>
                                                         <span><small>"DNF"</small>{entry.dnf_count}</span>
                                                     </div>
                                                 }
@@ -2595,7 +2602,7 @@ pub fn App() -> impl IntoView {
                                             view! {
                                                 <div class="session-comparison-table">
                                                     <div class="comparison-header">
-                                                        <span>"セッション"</span><span>"試技"</span><span>"Best"</span><span>"Mean"</span><span>"AO5"</span><span>"DNF"</span>
+                                                        <span>"セッション"</span><span>"試技"</span><span>"Best"</span><span>"Mean"</span><span>"AO5"</span><span>"Mo3"</span><span>"DNF"</span>
                                                     </div>
                                                     {rows}
                                                 </div>
