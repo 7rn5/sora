@@ -1564,6 +1564,11 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 return;
             }
 
+            if !crate::models::has_unique_solve_ids(&imported_solves) {
+                set_status_message.set("記録IDが重複しているため、バックアップを復元できません".to_string());
+                return;
+            }
+
             let known_sessions: std::collections::HashSet<&str> =
                 imported_sessions.iter().map(|session| session.id.as_str()).collect();
             if imported_solves.iter().any(|solve| !known_sessions.contains(solve.session_id.as_str())) {

@@ -112,6 +112,12 @@ pub struct BackupDocument {
     pub saved_algorithms: Vec<SavedAlgorithm>,
 }
 
+/// Returns whether every solve has a distinct identifier.
+pub fn has_unique_solve_ids(solves: &[Solve]) -> bool {
+    let mut identifiers = std::collections::HashSet::with_capacity(solves.len());
+    solves.iter().all(|solve| identifiers.insert(solve.id))
+}
+
 impl Solve {
     pub fn effective_time_ms(&self) -> Option<u64> {
         match self.penalty {
@@ -126,6 +132,27 @@ impl Solve {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sample_solve(id: u64) -> Solve {
+        Solve {
+            id,
+            time_ms: 12_340,
+            scramble: "R U R'".to_string(),
+            puzzle_key: "333".to_string(),
+            session_id: "default".to_string(),
+            comment: String::new(),
+            penalty: Penalty::None,
+            timestamp_ms: 1,
+            split_times_ms: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn solve_identifiers_must_be_unique() {
+        assert!(has_unique_solve_ids(&[]));
+        assert!(has_unique_solve_ids(&[sample_solve(1), sample_solve(2)]));
+        assert!(!has_unique_solve_ids(&[sample_solve(1), sample_solve(1)]));
+    }
 
     #[test]
     fn legacy_solve_json_defaults_to_main_three_by_three_session() {
