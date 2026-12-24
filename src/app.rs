@@ -1658,18 +1658,24 @@ pub fn App() -> impl IntoView {
     let selected_solves = move || {
         let puzzle_key = selected_puzzle.get().key;
         let session_id = preferences.get().active_session_id;
-        solves.get().into_iter().filter(|solve| solve.puzzle_key == puzzle_key && solve.session_id == session_id).collect::<Vec<_>>()
+        let mut entries = solves.get().into_iter()
+            .filter(|solve| solve.puzzle_key == puzzle_key && solve.session_id == session_id)
+            .collect::<Vec<_>>();
+        entries.sort_by_key(|solve| (solve.timestamp_ms, solve.id));
+        entries
     };
     let analysis_solves = move || {
         let puzzle_key = selected_puzzle.get().key;
         let active_session_id = preferences.get().active_session_id;
         let include_all_sessions = stats_scope.get() == "all";
-        solves.get().into_iter()
+        let mut entries = solves.get().into_iter()
             .filter(|solve| {
                 solve.puzzle_key == puzzle_key
                     && (include_all_sessions || solve.session_id == active_session_id)
             })
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        entries.sort_by_key(|solve| (solve.timestamp_ms, solve.id));
+        entries
     };
     let filtered_solves = move || {
         let query = solve_search.get().trim().to_lowercase();
