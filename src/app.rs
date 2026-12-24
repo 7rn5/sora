@@ -1321,6 +1321,216 @@ pub fn App() -> impl IntoView {
         onload.forget();
     };
 
+    let handle_cstimer_import = move |event: Event| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中はcsTimerの履歴を読み込めません".to_string());
+            return;
+        }
+
+        let Some(input) = event.target()
+            .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
+        else {
+            return;
+        };
+        let Some(file) = input.files().and_then(|files| files.get(0)) else {
+            return;
+        };
+        input.set_value("");
+        if file.size() > 10.0 * 1024.0 * 1024.0 {
+            set_status_message.set("csTimerのJSONファイルは10MB以下にしてください".to_string());
+            return;
+        }
+        let Ok(reader) = FileReader::new() else {
+            set_status_message.set("csTimerのJSONファイルを読み込めません".to_string());
+            return;
+        };
+        let callback_reader = reader.clone();
+        let onload = Closure::wrap(Box::new(move |_event: Event| {
+            let Ok(result) = callback_reader.result() else {
+                set_status_message.set("csTimerのJSON読み込みに失敗しました".to_string());
+                return;
+            };
+            let Some(raw) = result.as_string() else {
+                set_status_message.set("csTimerのJSONファイルの内容を確認してください".to_string());
+                return;
+            };
+            let imported = match export::parse_cstimer_json(&raw, wall_clock_ms()) {
+                Ok(document) => document,
+                Err(error) => {
+                    set_status_message.set(format!("csTimerを読み込めません: {error}"));
+                    return;
+                }
+            };
+
+            let mut puzzle_by_session = std::collections::HashMap::<String, PuzzleChoice>::new();
+            for session in &imported.sessions {
+                let Some(choice) = PUZZLES.iter().copied()
+                    .find(|puzzle| imported.solves.iter().any(|solve| {
+                        solve.session_id == session.id && solve.puzzle_key == puzzle.key
+                    }))
+                else {
+                    continue;
+                };
+                puzzle_by_session.insert(session.id.clone(), choice);
+            }
+
+            for (index, solve) in imported.solves.iter().enumerate() {
+                let Some(choice) = PUZZLES.iter().copied()
+                    .find(|puzzle| puzzle.key == solve.puzzle_key)
+                else {
+                    set_status_message.set(format!("{}件目の種目は現在対応していません", index + 1));
+                    return;
+                };
+                if !solve.scramble.trim().is_empty() {
+                    if let Err(error) = scramble::validate_scramble(choice, &solve.scramble) {
+                        set_status_message.set(format!("{}件目のスクランブルを検証できません: {}", index + 1, error));
+                        return;
+                    }
+                }
+            }
+
+            let mut current = preferences.get_untracked();
+            let mut entries = solves.get_untracked();
+            let mut seen = entries.iter().map(|solve| (
+                solve.puzzle_key.clone(),
+                solve.timestamp_ms,
+                solve.time_ms,
+                match solve.penalty { Penalty::None => 0_u8, Penalty::PlusTwo => 1, Penalty::Dnf => 2 },
+                solve.scramble.clone(),
+                solve.comment.clone(),
+            )).collect::<std::collections::HashSet<_>>();
+
+            let now = wall_clock_ms();
+            let mut session_id_map = std::collections::HashMap::<String, String>::new();
+            let mut imported_sessions = Vec::new();
+            for (index, session) in imported.sessions.iter().enumerate() {
+                let candidate = format!("cstimer-import-{}-{}", now, index + 1);
+                let mut unique_id = candidate.clone();
+                let mut suffix = index + 1;
+                while current.sessions.iter().any(|existing| existing.id == unique_id)
+                    || imported_sessions.iter().any(|existing: &Session| existing.id == unique_id)
+                {
+                    suffix += 1;
+                    unique_id = format!("cstimer-import-{}-{}", now, suffix);
+                }
+                session_id_map.insert(session.id.clone(), unique_id.clone());
+                imported_sessions.push(Session {
+                    id: unique_id,
+                    name: session.name.clone(),
+                    created_at_ms: session.created_at_ms,
+                });
+            }
+
+            let mut next_id = now.saturating_mul(1_000);
+            let mut imported_solves = Vec::new();
+            let mut duplicate_count = 0_usize;
+            for mut solve in imported.solves {
+                let duplicate_key = (
+                    solve.puzzle_key.clone(),
+                    solve.timestamp_ms,
+                    solve.time_ms,
+                    match solve.penalty { Penalty::None => 0_u8, Penalty::PlusTwo => 1, Penalty::Dnf => 2 },
+                    solve.scramble.clone(),
+                    solve.comment.clone(),
+                );
+                if !seen.insert(duplicate_key) {
+                    duplicate_count += 1;
+                    continue;
+                }
+                let Some(session_id) = session_id_map.get(&solve.session_id) else {
+                    set_status_message.set("csTimerのセッション参照が正しくありません".to_string());
+                    return;
+                };
+                solve.session_id = session_id.clone();
+                while entries.iter().any(|existing| existing.id == next_id)
+                    || imported_solves.iter().any(|existing: &Solve| existing.id == next_id)
+                {
+                    next_id = next_id.saturating_add(1);
+                }
+                solve.id = next_id;
+                next_id = next_id.saturating_add(1);
+                imported_solves.push(solve);
+            }
+
+            if imported_solves.is_empty() {
+                set_status_message.set(format!(
+                    "新しい記録はありません。{}件は既に取り込み済みです",
+                    duplicate_count
+                ));
+                return;
+            }
+
+            let imported_session_ids = imported_solves.iter()
+                .map(|solve| solve.session_id.clone())
+                .collect::<std::collections::HashSet<_>>();
+            imported_sessions.retain(|session| imported_session_ids.contains(&session.id));
+            if current.sessions.len().saturating_add(imported_sessions.len()) > 50 {
+                set_status_message.set("セッション数が50個を超えるため読み込めません。先にセッションを整理してください".to_string());
+                return;
+            }
+            if entries.len().saturating_add(imported_solves.len()) > 2_000 {
+                set_status_message.set("記録数が2,000件を超えるため読み込めません".to_string());
+                return;
+            }
+
+            let Some(active_imported_session) = imported_sessions.last().cloned() else {
+                set_status_message.set("取り込めるセッションがありません".to_string());
+                return;
+            };
+            let active_puzzle_key = imported_solves.iter()
+                .rev()
+                .find(|solve| solve.session_id == active_imported_session.id)
+                .map(|solve| solve.puzzle_key.clone())
+                .unwrap_or_else(|| "333".to_string());
+            let Some(active_choice) = PUZZLES.iter().copied()
+                .find(|puzzle| puzzle.key == active_puzzle_key)
+            else {
+                set_status_message.set("取り込み後の種目を選択できません".to_string());
+                return;
+            };
+            let next_scramble = match scramble::generate(active_choice) {
+                Ok(scramble) => scramble,
+                Err(error) => {
+                    web_sys::console::error_1(&error.into());
+                    set_status_message.set("履歴を取り込めませんでした。スクランブルを生成できません".to_string());
+                    return;
+                }
+            };
+
+            entries.extend(imported_solves.iter().cloned());
+            current.sessions.extend(imported_sessions.iter().cloned());
+            current.active_session_id = active_imported_session.id;
+            current.active_puzzle_key = active_puzzle_key;
+            set_solves.set(entries.clone());
+            save_snapshot(&entries);
+            set_preferences.set(current.clone());
+            persist_preferences(&current);
+            set_selected_puzzle.set(active_choice);
+            set_scramble_history.set(vec![next_scramble.clone()]);
+            set_scramble_history_index.set(0);
+            set_scramble.set(next_scramble);
+
+            let missing_timestamp_note = if imported.missing_timestamps > 0 {
+                format!(" / 日時不明{}件は読み込み日時を使用", imported.missing_timestamps)
+            } else {
+                String::new()
+            };
+            set_status_message.set(format!(
+                "csTimerから{}件・{}セッションを追加しました（重複{}件を除外）{}",
+                imported_solves.len(),
+                imported_sessions.len(),
+                duplicate_count,
+                missing_timestamp_note
+            ));
+        }) as Box<dyn FnMut(Event)>);
+        reader.set_onload(Some(onload.as_ref().unchecked_ref()));
+        if let Err(error) = reader.read_as_text(&file) {
+            web_sys::console::error_1(&error);
+            set_status_message.set("csTimerのJSONファイルを読み込めませんでした".to_string());
+        }
+        onload.forget();
+    };
+
     let handle_image_upload = move |event: Event| {
         let Some(input) = event
             .target()
@@ -2877,6 +3087,10 @@ pub fn App() -> impl IntoView {
                                         <p>"現在のSolve履歴をJSON形式に変換してクリップボードへコピーします。"</p>
                                         <div class="backup-actions"><button class="primary-button" on:click=download_backup>"JSONを保存"</button><button class="secondary-button" on:click=copy_backup>"JSONをコピー"</button></div>
                                         <input class="file-input" type="file" accept=".json,application/json" aria-label="JSONバックアップを読み込む" on:change=handle_backup_import />
+                                        <div class="backup-import-divider"></div>
+                                        <strong>"csTimerから全履歴を追加"</strong>
+                                        <small>"csTimerの「Export to file」で保存したJSONを読み込みます。全セッションを保持して追加し、既存データは置き換えません。"</small>
+                                        <input class="file-input" type="file" accept=".txt,.json,application/json,text/plain" aria-label="csTimer JSONを読み込む" on:change=handle_cstimer_import />
                                         <div class="backup-import-divider"></div>
                                         <strong>"CSVから記録を追加"</strong>
                                         <small>"SoraのCSVを新しいセッションとして追加します。既存の記録は置き換えません。"</small>
