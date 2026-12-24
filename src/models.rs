@@ -60,6 +60,26 @@ pub struct SavedScramble {
     pub created_at_ms: u64,
 }
 
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct SavedAlgorithm {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub puzzle_key: String,
+    pub algorithm: String,
+    #[serde(default)]
+    pub notes: String,
+    pub created_at_ms: u64,
+    #[serde(default)]
+    pub last_practiced_at_ms: Option<u64>,
+    #[serde(default)]
+    pub due_at_ms: u64,
+    #[serde(default)]
+    pub repetitions: u32,
+    #[serde(default)]
+    pub interval_days: u32,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct BackupDocument {
     pub version: u8,
@@ -70,6 +90,8 @@ pub struct BackupDocument {
     pub active_puzzle_key: String,
     #[serde(default)]
     pub saved_scrambles: Vec<SavedScramble>,
+    #[serde(default)]
+    pub saved_algorithms: Vec<SavedAlgorithm>,
 }
 
 impl Solve {
@@ -113,6 +135,7 @@ mod tests {
         let backup: BackupDocument = serde_json::from_str(json).expect("old v1 backup should deserialize");
         assert_eq!(backup.active_puzzle_key, "333");
         assert!(backup.saved_scrambles.is_empty());
+        assert!(backup.saved_algorithms.is_empty());
     }
 
     #[test]
@@ -143,6 +166,19 @@ mod tests {
                 puzzle_key: "333".to_string(),
                 algorithm: "R U R'".to_string(),
                 created_at_ms: 75,
+            }],
+            saved_algorithms: vec![SavedAlgorithm {
+                id: "algorithm-1".to_string(),
+                name: "Sune".to_string(),
+                category: "OLL".to_string(),
+                puzzle_key: "333".to_string(),
+                algorithm: "R U R' U R U2 R'".to_string(),
+                notes: "右前にケースを置く".to_string(),
+                created_at_ms: 80,
+                last_practiced_at_ms: None,
+                due_at_ms: 80,
+                repetitions: 0,
+                interval_days: 0,
             }],
         };
         let json = serde_json::to_string(&backup).expect("backup should serialize");
