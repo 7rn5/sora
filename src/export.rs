@@ -190,15 +190,15 @@ pub fn parse_csv_document(raw: &str) -> Result<CsvImportDocument, String> {
         }
         let time_ms = fields[3].parse::<u64>()
             .map_err(|_| format!("{}行目のタイムが正しくありません", line_number))?;
-        if time_ms == 0 {
-            return Err(format!("{}行目のタイムが0です", line_number));
-        }
         let penalty = match fields[5].trim() {
             "" | "OK" => Penalty::None,
             "+2" => Penalty::PlusTwo,
             "DNF" => Penalty::Dnf,
             _ => return Err(format!("{}行目のペナルティが正しくありません", line_number)),
         };
+        if time_ms == 0 && penalty != Penalty::Dnf {
+            return Err(format!("{}行目のタイムが0です", line_number));
+        }
         let timestamp_ms = fields[8].parse::<u64>()
             .map_err(|_| format!("{}行目の日時が正しくありません", line_number))?;
         if timestamp_ms == 0 {
@@ -351,6 +351,17 @@ mod tests {
         assert_eq!(imported.solves[0].time_ms, entry.time_ms);
         assert_eq!(imported.solves[0].timestamp_ms, entry.timestamp_ms);
         assert_eq!(imported.solves[0].split_times_ms, vec![3_000, 8_000]);
+    }
+
+    #[test]
+    fn csv_round_trip_preserves_dnf_with_zero_raw_time() {
+        let mut entry = sample_solve("DNF test");
+        entry.time_ms = 0;
+        entry.penalty = Penalty::Dnf;
+        let csv = csv_document(&[entry], "Main");
+        let imported = parse_csv_document(&csv).expect("DNF CSV should parse");
+        assert_eq!(imported.solves[0].penalty, Penalty::Dnf);
+        assert_eq!(imported.solves[0].time_ms, 0);
     }
 
     #[test]
