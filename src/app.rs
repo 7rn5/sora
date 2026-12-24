@@ -93,7 +93,6 @@ thread_local! {
 
 #[component]
 pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl IntoView {
-    crate::api::install_global_api();
     let (solves, set_solves) = signal(initial_solves);
     let initial_puzzle = PUZZLES
         .iter()
@@ -3275,7 +3274,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                         <button class:rail-active=move || active_page.get() == Page::Statistics on:click=move |_| navigate(Page::Statistics) title="統計">
                             <span class="rail-icon"><RailIcon name="statistics"/></span><span class="rail-text">"統計"</span>
                         </button>
-                        <button class:rail-active=move || active_page.get() == Page::ScrambleApi on:click=move |_| navigate(Page::ScrambleApi) title="スクランブルAPI">
+                        <button class:rail-active=move || active_page.get() == Page::ScrambleApi on:click=move |_| navigate(Page::ScrambleApi) title="スクランブル生成">
                             <span class="rail-icon"><RailIcon name="api"/></span><span class="rail-text">"スクランブルAPI"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::Tools on:click=move |_| navigate(Page::Tools) title="ツール">
@@ -4923,13 +4922,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         }
                                     }}
                                 </section>
-                                <section class="panel api-docs">
-                                    <div class="section-kicker">"公開関数"</div>
-                                    <code>sora_generate_scrambles(puzzle_key, count)</code>
-                                    <p>"戻り値はスクランブル文字列のJSON配列です。countは1〜50に制限されます。"</p>
-                                    <pre>"const scrambles = window.sora.generateScrambles(\"333\", 10);\nconst repeated = window.sora.generateSeededScrambles(\"333\", \"practice-001\", 10);\nconst svg = window.sora.drawScrambleSvg(\"333\", scrambles[0]);\nconst valid = window.sora.validateScramble(\"333\", scrambles[0]);\nconsole.log(svg, repeated, window.sora.supportedPuzzles);"</pre>
-                                    <small>"ランダム生成とシード付き生成のどちらもRustで処理します。シード付き生成は同じ条件を再利用するための機能です。countは1〜50に制限されます。"</small>
-                                </section>
                             </section>
                         }.into_any(),
 
@@ -4949,7 +4941,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     </section>
                                     <section class="panel tool-card">
                                         <div class="tool-icon">"⌘"</div><h2>"スクランブル一括生成"</h2>
-                                        <p>"指定した種目のスクランブルを最大50件生成できます。外部連携用のWASM関数も用意しています。"</p>
+                                        <p>"指定した種目のスクランブルを最大50件生成できます。サイト内のRust処理でスクランブルを生成します。"</p>
                                         <button class="secondary-button" on:click=move |_| navigate(Page::ScrambleApi)>"生成画面を開く"</button>
                                     </section>
                                     <section class="panel tool-card">
