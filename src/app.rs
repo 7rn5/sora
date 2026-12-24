@@ -357,6 +357,7 @@ pub fn App() -> impl IntoView {
     let (algorithm_search, set_algorithm_search) = signal(String::new());
     let (show_algorithm_library_answers, set_show_algorithm_library_answers) = signal(false);
     let (algorithm_category_filter, set_algorithm_category_filter) = signal("all".to_string());
+    let (algorithm_due_filter, set_algorithm_due_filter) = signal("all".to_string());
     let (practice_algorithm_id, set_practice_algorithm_id) = signal(None::<String>);
     let (practice_algorithm_revealed, set_practice_algorithm_revealed) = signal(false);
     let (batch_results, set_batch_results) = signal(Vec::<String>::new());
@@ -1157,10 +1158,14 @@ pub fn App() -> impl IntoView {
     let filtered_algorithms = move || {
         let query = algorithm_search.get().trim().to_lowercase();
         let category = algorithm_category_filter.get();
+        let due_filter = algorithm_due_filter.get();
         let now = wall_clock_ms();
         let mut items = preferences.get().saved_algorithms;
         items.retain(|item| {
             (category == "all" || item.category == category)
+                && (due_filter == "all"
+                    || (due_filter == "due" && item.due_at_ms <= now)
+                    || (due_filter == "scheduled" && item.due_at_ms > now))
                 && (query.is_empty()
                     || item.name.to_lowercase().contains(&query)
                     || item.algorithm.to_lowercase().contains(&query)
@@ -3296,8 +3301,12 @@ pub fn App() -> impl IntoView {
                                                     <div class="practice-prompt">
                                                         <span>"このケースの手順を思い出してください"</span>
                                                         {move || if practice_algorithm_revealed.get() {
+                                                            let formula_to_copy = formula.clone();
                                                             view! {
-                                                                <code class="practice-algorithm">{formula.clone()}</code>
+                                                                <div class="practice-answer">
+                                                                    <code class="practice-algorithm">{formula.clone()}</code>
+                                                                    <button class="secondary-button copy-algorithm-button" on:click=move |_| copy_text(&formula_to_copy)>"手順をコピー"</button>
+                                                                </div>
                                                             }.into_any()
                                                         } else {
                                                             view! {
@@ -3365,6 +3374,16 @@ pub fn App() -> impl IntoView {
                                                 <option value="CLL">"CLL"</option>
                                                 <option value="Other">"その他"</option>
                                             </select>
+                                            <select
+                                                class="select-input algorithm-due-filter"
+                                                aria-label="復習状態で絞り込み"
+                                                prop:value=move || algorithm_due_filter.get()
+                                                on:change=move |event| set_algorithm_due_filter.set(event_target_value(&event))
+                                            >
+                                                <option value="all">"全状態"</option>
+                                                <option value="due">"復習待ち"</option>
+                                                <option value="scheduled">"予定あり"</option>
+                                            </select>
                                         </div>
                                     </div>
                                     {move || {
@@ -3385,6 +3404,9 @@ pub fn App() -> impl IntoView {
                                                 let formula = algorithm.algorithm.clone();
                                                 let notes = algorithm.notes.clone();
                                                 let interval = algorithm.interval_days;
+                                                let last_practiced = algorithm.last_practiced_at_ms
+                                                    .map(local_datetime_label)
+                                                    .unwrap_or_else(|| "未練習".to_string());
                                                 let due = algorithm.due_at_ms <= wall_clock_ms();
                                                 let due_text = if due {
                                                     "復習待ち".to_string()
@@ -3405,7 +3427,7 @@ pub fn App() -> impl IntoView {
                                                                 view! {}.into_any()
                                                             }}
                                                             {if notes.is_empty() { view! {}.into_any() } else { view! { <small>{notes}</small> }.into_any() }}
-                                                            <small>{format!("復習 {} 回 · 間隔 {} 日", algorithm.repetitions, interval)}</small>
+                                                            <small>{format!("復習 {} 回 · 間隔 {} 日 · 最終練習: {}", algorithm.repetitions, interval, last_practiced)}</small>
                                                         </div>
                                                         <div class="algorithm-library-item-actions">
                                                             <button class="secondary-button" on:click=move |_| {
