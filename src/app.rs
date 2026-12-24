@@ -299,6 +299,9 @@ pub fn App() -> impl IntoView {
     let (preview_drag, set_preview_drag) = signal(None::<(i32, i32, i32, f64, f64)>);
     let (new_session_name, set_new_session_name) = signal(String::new());
     let (rename_session_name, set_rename_session_name) = signal(String::new());
+    let (merge_source_session_id, set_merge_source_session_id) = signal(String::new());
+    let (split_session_name, set_split_session_name) = signal(String::new());
+    let (split_session_count, set_split_session_count) = signal("20".to_string());
     let (manual_time, set_manual_time) = signal(String::new());
     let (editing_solve_id, set_editing_solve_id) = signal(None::<u64>);
     let (solve_search, set_solve_search) = signal(String::new());
@@ -1292,6 +1295,152 @@ pub fn App() -> impl IntoView {
         set_status_message.set(format!("{}を作成しました", name));
     };
 
+    let merge_session = move |_| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中はセッションを統合できません".to_string());
+            return;
+        }
+
+        let source_id = merge_source_session_id.get_untracked();
+        let mut current = preferences.get_untracked();
+        let target_id = current.active_session_id.clone();
+        if source_id.is_empty() || source_id == target_id {
+            set_status_message.set("統合するセッションを選択してください".to_string());
+            return;
+        }
+
+        let Some(source_name) = current.sessions.iter()
+            .find(|session| session.id == source_id)
+            .map(|session| session.name.clone())
+        else {
+            set_status_message.set("統合元のセッションが見つかりません".to_string());
+            return;
+        };
+        let target_name = current.sessions.iter()
+            .find(|session| session.id == target_id)
+            .map(|session| session.name.clone())
+            .unwrap_or_else(|| "現在のセッション".to_string());
+        let existing_count = solves.get_untracked().iter()
+            .filter(|solve| solve.session_id == source_id)
+            .count();
+
+        let Some(window) = web_sys::window() else { return; };
+        let confirmation = format!(
+            "「{}」を「{}」に統合します。{}件の記録を移動し、統合元セッションを削除します。続行しますか？",
+            source_name, target_name, existing_count
+        );
+        if !window.confirm_with_message(&confirmation).unwrap_or(false) {
+            return;
+        }
+
+        let mut entries = solves.get_untracked();
+        let mut moved_count = 0_usize;
+        for solve in &mut entries {
+            if solve.session_id == source_id {
+                solve.session_id = target_id.clone();
+                moved_count += 1;
+            }
+        }
+        current.sessions.retain(|session| session.id != source_id);
+        set_solves.set(entries.clone());
+        save_snapshot(&entries);
+        set_preferences.set(current.clone());
+        persist_preferences(&current);
+        set_merge_source_session_id.set(String::new());
+        set_status_message.set(format!("{}件の記録を「{}」へ統合しました", moved_count, target_name));
+    };
+
+    let split_session = move |_| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中はセッションを分割できません".to_string());
+            return;
+        }
+
+        let mut current = preferences.get_untracked();
+        if current.sessions.len() >= 50 {
+            set_status_message.set("セッションは最大50個まで作成できます".to_string());
+            return;
+        }
+        let split_count = match split_session_count.get_untracked().trim().parse::<usize>() {
+            Ok(count) if (1..=2_000).contains(&count) => count,
+            _ => {
+                set_status_message.set("分割する件数は1〜2,000の範囲で入力してください".to_string());
+                return;
+            }
+        };
+
+        let source_id = current.active_session_id.clone();
+        let source_name = current.sessions.iter()
+            .find(|session| session.id == source_id)
+            .map(|session| session.name.clone())
+            .unwrap_or_else(|| "セッション".to_string());
+        let typed_name = split_session_name.get_untracked().trim().to_string();
+        let destination_name = if typed_name.is_empty() {
+            format!("{} (分割)", source_name)
+        } else {
+            typed_name.chars().take(32).collect()
+        };
+
+        let mut entries = solves.get_untracked();
+        let mut candidates = entries.iter()
+            .filter(|solve| solve.session_id == source_id)
+            .map(|solve| (solve.timestamp_ms, solve.id))
+            .collect::<Vec<_>>();
+        candidates.sort_by_key(|(timestamp, id)| (*timestamp, *id));
+        if candidates.len() < split_count {
+            set_status_message.set(format!(
+                "現在のセッションには{}件しか記録がありません",
+                candidates.len()
+            ));
+            return;
+        }
+
+        let selected_ids: std::collections::HashSet<u64> = candidates
+            .into_iter()
+            .rev()
+            .take(split_count)
+            .map(|(_, id)| id)
+            .collect();
+        let Some(window) = web_sys::window() else { return; };
+        let confirmation = format!(
+            "「{}」から新しいセッション「{}」へ、最新の{}件を移動します。続行しますか？",
+            source_name, destination_name, selected_ids.len()
+        );
+        if !window.confirm_with_message(&confirmation).unwrap_or(false) {
+            return;
+        }
+
+        let mut suffix = current.sessions.len();
+        let session_id = loop {
+            let candidate = format!("session-{}-{}", wall_clock_ms(), suffix);
+            if !current.sessions.iter().any(|session| session.id == candidate) {
+                break candidate;
+            }
+            suffix += 1;
+        };
+        let now = wall_clock_ms();
+        current.sessions.push(Session {
+            id: session_id.clone(),
+            name: destination_name.clone(),
+            created_at_ms: now,
+        });
+        let mut moved_count = 0_usize;
+        for solve in &mut entries {
+            if selected_ids.contains(&solve.id) && solve.session_id == source_id {
+                solve.session_id = session_id.clone();
+                moved_count += 1;
+            }
+        }
+        current.active_session_id = session_id;
+        set_solves.set(entries.clone());
+        save_snapshot(&entries);
+        set_preferences.set(current.clone());
+        persist_preferences(&current);
+        set_split_session_name.set(String::new());
+        set_split_session_count.set("20".to_string());
+        set_status_message.set(format!("最新の{}件を「{}」へ移動しました", moved_count, destination_name));
+    };
+
     let rename_session = move |_| {
         let new_name = rename_session_name.get_untracked().trim().to_string();
         if new_name.is_empty() {
@@ -2036,6 +2185,71 @@ pub fn App() -> impl IntoView {
                                             disabled=move || preferences.get().sessions.len() <= 1
                                             on:click=delete_session
                                         >"現在のセッションを削除"</button>
+                                    </section>
+                                </div>
+                                <div class="session-reorganization-grid">
+                                    <section class="panel session-manager-card">
+                                        <div class="settings-card-heading">
+                                            <div class="settings-symbol">"⇄"</div>
+                                            <div><h2>"セッションを統合"</h2><p>"別のセッションの記録を現在のセッションへまとめます。記録内容は保持され、統合元だけが一覧から削除されます。"</p></div>
+                                        </div>
+                                        <label class="session-form-label" for="merge-session-source">"統合するセッション"</label>
+                                        <select
+                                            id="merge-session-source"
+                                            class="select-input session-name-input"
+                                            prop:value=move || merge_source_session_id.get()
+                                            on:change=move |event| set_merge_source_session_id.set(event_target_value(&event))
+                                        >
+                                            <option value="">"統合元を選択"</option>
+                                            {move || {
+                                                let active_id = preferences.get().active_session_id;
+                                                preferences.get_untracked().sessions.into_iter()
+                                                    .filter(|session| session.id != active_id)
+                                                    .map(|session| {
+                                                        let session_id = session.id;
+                                                        let session_name = session.name;
+                                                        view! { <option value=session_id>{session_name}</option> }
+                                                    })
+                                                    .collect_view()
+                                            }}
+                                        </select>
+                                        <button
+                                            class="secondary-button danger-button"
+                                            disabled=move || merge_source_session_id.get().is_empty()
+                                            on:click=merge_session
+                                        >"選択したセッションを統合"</button>
+                                    </section>
+                                    <section class="panel session-manager-card">
+                                        <div class="settings-card-heading">
+                                            <div class="settings-symbol">"↗"</div>
+                                            <div><h2>"セッションを分割"</h2><p>"現在のセッションから新しい記録先へ、最新の試技を移動します。種目をまたいで記録されている場合も対象です。"</p></div>
+                                        </div>
+                                        <label class="session-form-label" for="split-session-name">"新しいセッション名（任意）"</label>
+                                        <input
+                                            id="split-session-name"
+                                            class="session-name-input"
+                                            type="text"
+                                            maxlength="32"
+                                            placeholder="例: 後半の練習"
+                                            prop:value=move || split_session_name.get()
+                                            on:input=move |event| set_split_session_name.set(event_target_value(&event))
+                                        />
+                                        <label class="session-form-label" for="split-session-count">"移動する最新の試技数"</label>
+                                        <input
+                                            id="split-session-count"
+                                            class="session-name-input"
+                                            type="number"
+                                            min="1"
+                                            max="2000"
+                                            prop:value=move || split_session_count.get()
+                                            on:input=move |event| set_split_session_count.set(event_target_value(&event))
+                                        />
+                                        <button
+                                            class="primary-button"
+                                            disabled=move || split_session_count.get().trim().is_empty()
+                                            on:click=split_session
+                                        >"新しいセッションへ分割"</button>
+                                        <small>"最大50セッション。分割後は作成したセッションが選択されます。"</small>
                                     </section>
                                 </div>
                             </section>
