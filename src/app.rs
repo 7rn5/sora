@@ -401,14 +401,14 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     }
     interval_callback.forget();
 
-    if let Some(window) = web_sys::window() {
+    {
         let initial_puzzle = selected_puzzle.get_untracked();
         let initial_scramble = set_scramble;
         let initial_history = set_scramble_history;
         let initial_history_index = set_scramble_history_index;
         let initial_status = set_status_message;
-        let callback = Closure::wrap(Box::new(move || {
-            match scramble::generate(initial_puzzle) {
+        wasm_bindgen_futures::spawn_local(async move {
+            match crate::scramble_worker::generate_one(initial_puzzle).await {
                 Ok(next) => {
                     initial_scramble.set(next.clone());
                     initial_history.set(vec![next]);
@@ -416,16 +416,11 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     initial_status.set("スクランブルを生成しました".to_string());
                 }
                 Err(error) => {
-                    web_sys::console::error_1(&error.into());
-                    initial_status.set("スクランブル生成エラー".to_string());
+                    web_sys::console::error_1(&error.clone().into());
+                    initial_status.set(format!("スクランブル生成エラー: {error}"));
                 }
             }
-        }) as Box<dyn FnMut()>);
-        let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(
-            callback.as_ref().unchecked_ref(),
-            100,
-        );
-        callback.forget();
+        });
     }
 
     let navigate = move |page: Page| {
@@ -807,34 +802,44 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
     };
 
-    let generate_next = move |_| {
+    let generate_next = move |_: web_sys::MouseEvent| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             set_status_message.set("計測中はスクランブルを変更できません".to_string());
             return;
         }
-        match scramble::generate(selected_puzzle.get_untracked()) {
-            Ok(next) => {
-                let mut history = scramble_history.get_untracked();
-                let current_index = scramble_history_index.get_untracked();
-                history.truncate(current_index.saturating_add(1));
-                history.push(next.clone());
-                if history.len() > 100 {
-                    history.remove(0);
+        let choice = selected_puzzle.get_untracked();
+        let history_signal = set_scramble_history;
+        let history_index_signal = scramble_history_index;
+        let scramble_signal = set_scramble;
+        let set_phase_signal = set_phase;
+        let set_elapsed_signal = set_elapsed_ms;
+        let set_inspection_signal = set_inspection_elapsed_ms;
+        let set_penalty_signal = set_pending_penalty;
+        let set_status = set_status_message;
+        set_status.set("スクランブルを生成中…".to_string());
+        wasm_bindgen_futures::spawn_local(async move {
+            match crate::scramble_worker::generate_one(choice).await {
+                Ok(next) => {
+                    let mut history = scramble_history.get_untracked();
+                    let current_index = history_index_signal.get_untracked();
+                    history.truncate(current_index.saturating_add(1));
+                    history.push(next.clone());
+                    if history.len() > 100 { history.remove(0); }
+                    history_index_signal.set(history.len().saturating_sub(1));
+                    history_signal.set(history);
+                    scramble_signal.set(next);
+                    set_phase_signal.set(TimerPhase::Idle);
+                    set_elapsed_signal.set(0.0);
+                    set_inspection_signal.set(0.0);
+                    set_penalty_signal.set(Penalty::None);
+                    set_status.set("新しいスクランブル".to_string());
                 }
-                set_scramble_history_index.set(history.len().saturating_sub(1));
-                set_scramble_history.set(history);
-                set_scramble.set(next);
-                set_phase.set(TimerPhase::Idle);
-                set_elapsed_ms.set(0.0);
-                set_inspection_elapsed_ms.set(0.0);
-                set_pending_penalty.set(Penalty::None);
-                set_status_message.set("新しいスクランブル".to_string());
+                Err(error) => {
+                    web_sys::console::error_1(&error.clone().into());
+                    set_status.set(format!("スクランブル生成エラー: {error}"));
+                }
             }
-            Err(error) => {
-                web_sys::console::error_1(&error.into());
-                set_status_message.set("スクランブル生成エラー".to_string());
-            }
-        }
+        });
     };
 
     let select_puzzle = move |choice: PuzzleChoice| {
@@ -846,22 +851,33 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         set_bulk_target_session_id.set(String::new());
         set_selected_puzzle.set(choice);
         update_preferences(preferences, set_preferences, set_storage_error, |current| current.active_puzzle_key = choice.key.to_string());
-        match scramble::generate(choice) {
-            Ok(next) => {
-                set_scramble_history.set(vec![next.clone()]);
-                set_scramble_history_index.set(0);
-                set_scramble.set(next);
-                set_phase.set(TimerPhase::Idle);
-                set_elapsed_ms.set(0.0);
-                set_inspection_elapsed_ms.set(0.0);
-                set_pending_penalty.set(Penalty::None);
-                set_status_message.set("種目を変更しました".to_string());
+        set_status_message.set("種目を変更しました。スクランブルを生成中…".to_string());
+        let set_scramble_signal = set_scramble;
+        let set_history_signal = set_scramble_history;
+        let set_history_index_signal = set_scramble_history_index;
+        let set_phase_signal = set_phase;
+        let set_elapsed_signal = set_elapsed_ms;
+        let set_inspection_signal = set_inspection_elapsed_ms;
+        let set_penalty_signal = set_pending_penalty;
+        let set_status = set_status_message;
+        wasm_bindgen_futures::spawn_local(async move {
+            match crate::scramble_worker::generate_one(choice).await {
+                Ok(next) => {
+                    set_history_signal.set(vec![next.clone()]);
+                    set_history_index_signal.set(0);
+                    set_scramble_signal.set(next);
+                    set_phase_signal.set(TimerPhase::Idle);
+                    set_elapsed_signal.set(0.0);
+                    set_inspection_signal.set(0.0);
+                    set_penalty_signal.set(Penalty::None);
+                    set_status.set("種目を変更しました".to_string());
+                }
+                Err(error) => {
+                    web_sys::console::error_1(&error.clone().into());
+                    set_status.set(format!("スクランブル生成エラー: {error}"));
+                }
             }
-            Err(error) => {
-                web_sys::console::error_1(&error.into());
-                set_status_message.set("スクランブル生成エラー".to_string());
-            }
-        }
+        });
     };
 
     let apply_custom_scramble = move |_| {
@@ -1247,25 +1263,30 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         let choice = selected_puzzle.get_untracked();
         let count = batch_count.get_untracked() as usize;
         let seed = batch_seed.get_untracked().trim().to_string();
-        let generated = if seed.is_empty() {
-            scramble::generate_many(choice, count)
-        } else {
-            scramble::generate_seeded_many(choice, &seed, count)
-        };
-        match generated {
-            Ok(results) => {
-                set_batch_results.set(results);
-                set_status_message.set(if seed.is_empty() {
-                    "ランダムスクランブルを生成しました".to_string()
-                } else {
-                    "シード付きスクランブルを生成しました".to_string()
-                });
+        let set_results = set_batch_results;
+        let set_status = set_status_message;
+        set_status.set("スクランブルを生成中…".to_string());
+        wasm_bindgen_futures::spawn_local(async move {
+            let generated = crate::scramble_worker::generate_many(
+                choice,
+                count,
+                if seed.is_empty() { None } else { Some(seed.as_str()) },
+            ).await;
+            match generated {
+                Ok(results) => {
+                    set_results.set(results);
+                    set_status.set(if seed.is_empty() {
+                        "ランダムスクランブルを生成しました".to_string()
+                    } else {
+                        "シード付きスクランブルを生成しました".to_string()
+                    });
+                }
+                Err(error) => {
+                    web_sys::console::error_1(&error.clone().into());
+                    set_status.set(error);
+                }
             }
-            Err(error) => {
-                web_sys::console::error_1(&error.clone().into());
-                set_status_message.set(error);
-            }
-        }
+        });
     };
 
     let copy_batch = move |_| {
@@ -1512,11 +1533,16 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             persist_preferences(&current_preferences, set_storage_error);
             if let Some(choice) = PUZZLES.iter().copied().find(|puzzle| puzzle.key == active_puzzle_key) {
                 set_selected_puzzle.set(choice);
-                if let Ok(next_scramble) = scramble::generate(choice) {
-                    set_scramble_history.set(vec![next_scramble.clone()]);
-                    set_scramble_history_index.set(0);
-                    set_scramble.set(next_scramble);
-                }
+                let set_scramble_signal = set_scramble;
+                let set_history_signal = set_scramble_history;
+                let set_history_index_signal = set_scramble_history_index;
+                wasm_bindgen_futures::spawn_local(async move {
+                    if let Ok(next_scramble) = crate::scramble_worker::generate_one(choice).await {
+                        set_history_signal.set(vec![next_scramble.clone()]);
+                        set_history_index_signal.set(0);
+                        set_scramble_signal.set(next_scramble);
+                    }
+                });
             }
             set_solves.set(imported_solves.clone());
             save_snapshot(&imported_solves, set_storage_error);
@@ -1644,23 +1670,27 @@ if current.sessions.len() >= 50 {
             current.active_session_id = session_id;
             current.active_puzzle_key = imported.puzzle_key.clone();
 
-            let next_scramble = match scramble::generate(choice) {
-                Ok(scramble) => scramble,
-                Err(error) => {
-                    web_sys::console::error_1(&error.into());
-                    set_status_message.set("CSVは読み込めましたが、次のスクランブルを生成できませんでした".to_string());
-                    return;
-                }
-            };
+            let next_scramble_placeholder = String::new();
 
             set_solves.set(entries.clone());
             save_snapshot(&entries, set_storage_error);
             set_preferences.set(current.clone());
             persist_preferences(&current, set_storage_error);
             set_selected_puzzle.set(choice);
-            set_scramble_history.set(vec![next_scramble.clone()]);
-            set_scramble_history_index.set(0);
-            set_scramble.set(next_scramble);
+            set_scramble.set(next_scramble_placeholder);
+            let set_scramble_signal = set_scramble;
+            let set_history_signal = set_scramble_history;
+            let set_history_index_signal = set_scramble_history_index;
+            wasm_bindgen_futures::spawn_local(async move {
+                match crate::scramble_worker::generate_one(choice).await {
+                    Ok(next_scramble) => {
+                        set_history_signal.set(vec![next_scramble.clone()]);
+                        set_history_index_signal.set(0);
+                        set_scramble_signal.set(next_scramble);
+                    }
+                    Err(error) => web_sys::console::error_1(&error.into()),
+                }
+            });
             set_status_message.set(format!(
                 "{}件の記録を「{}」として追加しました",
                 imported_count,
@@ -1846,14 +1876,7 @@ let Some(active_imported_session) = imported_sessions.last().cloned() else {
                 set_status_message.set("取り込み後の種目を選択できません".to_string());
                 return;
             };
-            let next_scramble = match scramble::generate(active_choice) {
-                Ok(scramble) => scramble,
-                Err(error) => {
-                    web_sys::console::error_1(&error.into());
-                    set_status_message.set("履歴を取り込めませんでした。スクランブルを生成できません".to_string());
-                    return;
-                }
-            };
+            let next_scramble_placeholder = String::new();
 
             entries.extend(imported_solves.iter().cloned());
             current.sessions.extend(imported_sessions.iter().cloned());
@@ -1864,9 +1887,20 @@ let Some(active_imported_session) = imported_sessions.last().cloned() else {
             set_preferences.set(current.clone());
             persist_preferences(&current, set_storage_error);
             set_selected_puzzle.set(active_choice);
-            set_scramble_history.set(vec![next_scramble.clone()]);
-            set_scramble_history_index.set(0);
-            set_scramble.set(next_scramble);
+            set_scramble.set(next_scramble_placeholder);
+            let set_scramble_signal = set_scramble;
+            let set_history_signal = set_scramble_history;
+            let set_history_index_signal = set_scramble_history_index;
+            wasm_bindgen_futures::spawn_local(async move {
+                match crate::scramble_worker::generate_one(active_choice).await {
+                    Ok(next_scramble) => {
+                        set_history_signal.set(vec![next_scramble.clone()]);
+                        set_history_index_signal.set(0);
+                        set_scramble_signal.set(next_scramble);
+                    }
+                    Err(error) => web_sys::console::error_1(&error.into()),
+                }
+            });
 
             let missing_timestamp_note = if imported.missing_timestamps > 0 {
                 format!(" / 日時不明{}件は読み込み日時を使用", imported.missing_timestamps)
