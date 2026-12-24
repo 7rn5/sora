@@ -320,6 +320,7 @@ pub fn App() -> impl IntoView {
     let (editing_solve_id, set_editing_solve_id) = signal(None::<u64>);
     let (solve_search, set_solve_search) = signal(String::new());
     let (solve_sort, set_solve_sort) = signal("newest".to_string());
+    let (solve_penalty_filter, set_solve_penalty_filter) = signal("all".to_string());
     let (selected_solve_ids, set_selected_solve_ids) =
         signal(std::collections::HashSet::<u64>::new());
     let (distribution_bucket_ms, set_distribution_bucket_ms) = signal(5_000_u64);
@@ -1623,12 +1624,19 @@ pub fn App() -> impl IntoView {
     };
     let filtered_solves = move || {
         let query = solve_search.get().trim().to_lowercase();
+        let penalty_filter = solve_penalty_filter.get();
         let mut entries = selected_solves();
         if !query.is_empty() {
             entries.retain(|solve| {
                 solve.scramble.to_lowercase().contains(&query)
                     || solve.comment.to_lowercase().contains(&query)
             });
+        }
+        match penalty_filter.as_str() {
+            "ok" => entries.retain(|solve| solve.penalty == Penalty::None),
+            "plus2" => entries.retain(|solve| solve.penalty == Penalty::PlusTwo),
+            "dnf" => entries.retain(|solve| solve.penalty == Penalty::Dnf),
+            _ => {}
         }
         match solve_sort.get().as_str() {
             "oldest" => entries.sort_by_key(|solve| solve.timestamp_ms),
@@ -2607,6 +2615,17 @@ pub fn App() -> impl IntoView {
                                         <option value="oldest">"古い順"</option>
                                         <option value="fastest">"速い順"</option>
                                         <option value="slowest">"遅い順"</option>
+                                    </select>
+                                    <select
+                                        class="select-input times-penalty-select"
+                                        aria-label="ペナルティで絞り込み"
+                                        prop:value=move || solve_penalty_filter.get()
+                                        on:change=move |event| set_solve_penalty_filter.set(event_target_value(&event))
+                                    >
+                                        <option value="all">"全ての記録"</option>
+                                        <option value="ok">"OKのみ"</option>
+                                        <option value="plus2">"+2のみ"</option>
+                                        <option value="dnf">"DNFのみ"</option>
                                     </select>
                                     <button class="secondary-button" disabled=move || solve_search.get().is_empty() on:click=move |_| set_solve_search.set(String::new())>"検索解除"</button>
                                 </div>
