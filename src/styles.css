@@ -646,3 +646,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 .solve-timestamp{display:block;margin-top:3px;color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums;letter-spacing:.01em}
 @media(max-width:560px){.solve-timestamp{font-size:9px}}
+
+
+/* Undo banner for the most recent solve deletion. */
+.undo-deletion-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:10px 0;padding:12px 15px;border:1px solid color-mix(in srgb,var(--warning) 52%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--warning) 9%,var(--surface));color:var(--text)}
+.undo-deletion-banner>span{font-size:12px;font-weight:600}
+.undo-deletion-banner .secondary-button{min-height:38px;flex:0 0 auto;border-color:var(--warning);color:var(--text)}
+.undo-deletion-banner .secondary-button:hover{background:var(--warning);border-color:var(--warning);color:#000}
+@media(max-width:560px){.undo-deletion-banner{gap:8px;padding:10px}.undo-deletion-banner>span{font-size:11px}.undo-deletion-banner .secondary-button{min-height:36px;font-size:10px}}
