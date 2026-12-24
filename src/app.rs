@@ -145,6 +145,9 @@ fn update_solve_time(
     solve_id: u64,
     duration_ms: u64,
 ) -> bool {
+    if duration_ms == 0 {
+        return false;
+    }
     let mut entries = solves.get_untracked();
     let Some(solve) = entries.iter_mut().find(|solve| solve.id == solve_id) else {
         return false;
@@ -168,6 +171,9 @@ fn append_solve(
     penalty: Penalty,
     split_times_ms: Vec<u64>,
 ) -> bool {
+    if duration_ms == 0 && penalty != Penalty::Dnf {
+        return false;
+    }
     let mut entries = solves.get_untracked();
     let previous_best = entries.iter()
         .filter(|solve| solve.puzzle_key == puzzle_key)
@@ -655,23 +661,29 @@ pub fn App() -> impl IntoView {
         match phase.get_untracked() {
             TimerPhase::Running => {
                 let duration = (browser_now() - started_at.get_untracked()).max(0.0) as u64;
-                let is_new_personal_best = append_solve(
-                    solves,
-                    set_solves,
-                    duration,
-                    scramble.get_untracked(),
-                    selected_puzzle.get_untracked().key.to_string(),
-                    preferences.get_untracked().active_session_id.clone(),
-                    pending_penalty.get_untracked(),
-                    phase_splits_ms.get_untracked(),
-                );
-                set_elapsed_ms.set(duration as f64);
-                set_phase.set(TimerPhase::Stopped);
-                set_status_message.set(if is_new_personal_best {
-                    "自己ベスト更新！".to_string()
+                if duration == 0 {
+                    set_elapsed_ms.set(0.0);
+                    set_phase.set(TimerPhase::Stopped);
+                    set_status_message.set("0秒の記録は保存できません".to_string());
                 } else {
-                    "タイムを記録しました".to_string()
-                });
+                    let is_new_personal_best = append_solve(
+                        solves,
+                        set_solves,
+                        duration,
+                        scramble.get_untracked(),
+                        selected_puzzle.get_untracked().key.to_string(),
+                        preferences.get_untracked().active_session_id.clone(),
+                        pending_penalty.get_untracked(),
+                        phase_splits_ms.get_untracked(),
+                    );
+                    set_elapsed_ms.set(duration as f64);
+                    set_phase.set(TimerPhase::Stopped);
+                    set_status_message.set(if is_new_personal_best {
+                        "自己ベスト更新！".to_string()
+                    } else {
+                        "タイムを記録しました".to_string()
+                    });
+                }
             }
             TimerPhase::Idle | TimerPhase::Stopped => {
                 set_armed_from_inspection.set(false);
@@ -2346,6 +2358,10 @@ pub fn App() -> impl IntoView {
         }
         match timer::parse_time_ms(&manual_time.get_untracked()) {
             Ok(duration_ms) => {
+                if duration_ms == 0 {
+                    set_status_message.set("0秒の記録は保存できません".to_string());
+                    return;
+                }
                 if let Some(solve_id) = editing_solve_id.get_untracked() {
                     if update_solve_time(solves, set_solves, solve_id, duration_ms) {
                         set_status_message.set("タイムを更新しました".to_string());
