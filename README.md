@@ -61,7 +61,7 @@ trunk build --release
 - In-memory scramble history, per-event PB indicators, and selectable 2s / 5s / 10s time distribution
 - Manual time entry and CSV export including per-phase split durations
 - Responsive white-and-black interface with customizable color tokens
-- Browser-facing Rust/WASM scramble API (`window.sora.generateScrambles` and `window.sora.generateSeededScrambles`, 1–50 results), `window.sora.validateScramble`, and `window.sora.drawScrambleSvg`
+- Browser-facing Rust/WASM scramble API (`window.sora.generateScrambles` and `window.sora.generateSeededScrambles`, 1–50 results), single and batch validation (`window.sora.validateScramble` / `window.sora.validateScrambles`), and SVG drawing (`window.sora.drawScrambleSvg`). Batch validation returns an ordered `{ valid, error }` result for each input.
 - Rust-generated puzzle SVGs (`window.sora.drawScrambleSvg`)
 
 The application keeps timing, scramble generation, statistics, data migration, and session management in Rust. The public browser interface is a Rust/WASM API exposed as `window.sora`; it is not an internet-facing HTTP REST server. The vendored TNoodle Rust port tracks the official WCA TNoodle-WCA 1.3.1 updates and includes Java differential fixtures for all 17 registry puzzles. The upstream port documents implementation-level differences where Java behavior is nondeterministic or not fully reproduced.
