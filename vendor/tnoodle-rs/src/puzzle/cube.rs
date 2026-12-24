@@ -994,6 +994,14 @@ impl PuzzleState for CubeState {
             .collect()
     }
 
+    fn scramble_successor_names_cow(&self) -> Vec<std::borrow::Cow<'static, str>> {
+        MOVE_SETS[self.size]
+            .scramble
+            .iter()
+            .map(|(name, _)| std::borrow::Cow::Borrowed(name.as_str()))
+            .collect()
+    }
+
     fn canonical_moves_by_state(&self) -> Vec<(Self, String)> {
         order_by_state_hash(
             self.scramble_successors()
