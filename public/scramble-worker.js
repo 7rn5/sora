@@ -30,8 +30,8 @@ export async function handleScrambleMessage(data) {
     try {
         const wasm = await loadSoraWasmModule(wasmModuleUrl);
         const json = typeof seed === "string" && seed.length > 0
-            ? wasm.sora_generate_seeded_scrambles(puzzleKey, seed, count)
-            : wasm.sora_generate_scrambles(puzzleKey, count);
+            ? wasm.sora_site_generate_seeded_scrambles(puzzleKey, seed, count)
+            : wasm.sora_site_generate_scrambles(puzzleKey, count);
         self.postMessage({ id, ok: true, json });
     } catch (error) {
         self.postMessage({
