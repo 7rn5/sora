@@ -30,6 +30,17 @@ extern "C" {
 let soraScrambleWorker;
 let soraScrambleRequestId = 0;
 const soraScrambleRequests = new Map();
+const SORA_SCRAMBLE_REQUEST_TIMEOUT_MS = 180_000;
+
+function resetSoraScrambleWorker(worker, error) {
+    for (const pending of soraScrambleRequests.values()) {
+        clearTimeout(pending.timeoutId);
+        pending.reject(error);
+    }
+    soraScrambleRequests.clear();
+    worker.terminate();
+    if (soraScrambleWorker === worker) soraScrambleWorker = undefined;
+}
 
 function getSoraWasmModuleUrl() {
     // Trunk injects a modulepreload link for the hashed wasm-bindgen loader.
@@ -81,6 +92,7 @@ function getSoraScrambleWorker() {
             return;
         }
         soraScrambleRequests.delete(message.id);
+        clearTimeout(pending.timeoutId);
         const elapsedMs = Number((performance.now() - pending.startedAt).toFixed(3));
         if (message.ok) {
             console.info("[sora Worker][INFO] 応答を受信しました:", {
@@ -111,18 +123,12 @@ function getSoraScrambleWorker() {
             pendingRequests: soraScrambleRequests.size
         });
         const error = new Error(`スクランブル生成Workerの起動に失敗しました: ${message} (${location})`);
-        for (const pending of soraScrambleRequests.values()) pending.reject(error);
-        soraScrambleRequests.clear();
-        worker.terminate();
-        if (soraScrambleWorker === worker) soraScrambleWorker = undefined;
+        resetSoraScrambleWorker(worker, error);
     });
     worker.addEventListener("messageerror", event => {
         console.error("[sora Worker][ERROR] Worker応答のデシリアライズに失敗しました:", event);
         const error = new Error("Workerからの応答を読み取れませんでした");
-        for (const pending of soraScrambleRequests.values()) pending.reject(error);
-        soraScrambleRequests.clear();
-        worker.terminate();
-        if (soraScrambleWorker === worker) soraScrambleWorker = undefined;
+        resetSoraScrambleWorker(worker, error);
     });
     soraScrambleWorker = worker;
     return worker;
@@ -142,7 +148,27 @@ function postSoraWorkerRequest(payload, count) {
             return;
         }
         const id = ++soraScrambleRequestId;
-        soraScrambleRequests.set(id, { resolve, reject, count, startedAt: performance.now() });
+        const timeoutId = setTimeout(() => {
+            if (!soraScrambleRequests.has(id)) return;
+            const error = new Error(
+                "SORA_SCRAMBLE_WORKER_TIMEOUT: Worker request " + id + " timed out"
+            );
+            console.error("[sora Worker][ERROR] リクエストがタイムアウトしました:", {
+                requestId: id,
+                timeoutMs: SORA_SCRAMBLE_REQUEST_TIMEOUT_MS,
+                pendingRequests: soraScrambleRequests.size
+            });
+            // A timed-out Worker may still be running synchronously. Terminate it and
+            // reject every request assigned to it so the next request can create a fresh one.
+            resetSoraScrambleWorker(worker, error);
+        }, SORA_SCRAMBLE_REQUEST_TIMEOUT_MS);
+        soraScrambleRequests.set(id, {
+            resolve,
+            reject,
+            count,
+            startedAt: performance.now(),
+            timeoutId
+        });
         console.debug("[sora Worker][DEBUG] リクエストを送信します:", {
             requestId: id,
             ...payload
@@ -151,6 +177,7 @@ function postSoraWorkerRequest(payload, count) {
             worker.postMessage({ id, ...payload, wasmModuleUrl, wasmUrl });
             console.debug("[sora Worker][DEBUG] postMessageが完了しました:", { requestId: id });
         } catch (error) {
+            clearTimeout(timeoutId);
             soraScrambleRequests.delete(id);
             console.error("[sora Worker][ERROR] リクエスト送信に失敗しました:", {
                 requestId: id,
@@ -381,6 +408,17 @@ pub async fn generate_many(
             Ok(scrambles)
         }
         Err(worker_error) => {
+            if worker_error.contains("SORA_SCRAMBLE_WORKER_TIMEOUT") {
+                web_sys::console::error_1(&JsValue::from_str(&format!(
+                    "[sora Scramble][ERROR] Workerがタイムアウトしたため、メインスレッドでは再試行しません: puzzle={}, count={}, error={worker_error}",
+                    choice.key, count
+                )));
+                return Err(
+                    "スクランブル生成Workerが180秒以内に応答しませんでした。ページを再読み込みして再試行してください。"
+                        .to_string(),
+                );
+            }
+
             web_sys::console::warn_1(&JsValue::from_str(&format!(
                 "[sora Scramble][WARN] Worker生成に失敗しました。メインスレッドで再試行します: puzzle={}, count={}, error={worker_error}",
                 choice.key, count
@@ -479,13 +517,12 @@ pub fn sora_handle_scramble_message(data: JsValue) {
     let response = Object::new();
     let _ = set_response_field(&response, "id", &id);
     match result.and_then(|scrambles| {
+        let result_count = scrambles.len();
         serde_json::to_string(&scrambles)
+            .map(|json| (json, result_count))
             .map_err(|error| format!("JSON変換に失敗しました: {error}"))
     }) {
-        Ok(json) => {
-            let result_count = serde_json::from_str::<Vec<String>>(&json)
-                .map(|scrambles| scrambles.len())
-                .unwrap_or_default();
+        Ok((json, result_count)) => {
             web_sys::console::info_1(&JsValue::from_str(&format!(
                 "[sora Worker][INFO] Rust生成が完了しました: request_id={}, generated={}, elapsed_ms={:.3}",
                 request_id,
@@ -519,21 +556,32 @@ pub fn sora_handle_scramble_message(data: JsValue) {
     }
 }
 
-/// Initializes the 3x3 search tables before the first scramble is requested.
+/// Initializes the selected puzzle's lookup tables before its first scramble request.
 #[wasm_bindgen]
 pub fn sora_initialize_scramble_worker(puzzle_key: &str) -> Result<(), JsValue> {
     let _scope = worker_scope()?;
+    let started_at = high_resolution_now();
 
-    if matches!(puzzle_key, "333" | "333oh" | "333ni" | "333fm") {
-        let started_at = high_resolution_now();
-        tnoodle::min2phase::Search::init();
-        let elapsed_ms = (high_resolution_now() - started_at).max(0.0);
-        web_sys::console::info_1(&JsValue::from_str(&format!(
-            "[sora Worker][INFO] 3x3探索テーブルの先行初期化が完了しました: elapsed_ms={:.3}",
-            elapsed_ms
-        )));
+    match puzzle_key {
+        "333" | "333oh" | "333ni" | "333fm" => tnoodle::min2phase::Search::init(),
+        "444" | "444ni" => tnoodle::threephase::Search::init(),
+        "222" => {
+            let _ = tnoodle::puzzle::two_by_two::move_tables();
+        }
+        "pyram" => {
+            let _ = tnoodle::puzzle::pyraminx_coords::move_tables();
+        }
+        "skewb" => tnoodle::puzzle::SkewbSolver::init(),
+        "sq1" => tnoodle::sq12phase::Search::init(),
+        "fto" => tnoodle::fto3phase::Search::init(),
+        _ => {}
     }
 
+    let elapsed_ms = (high_resolution_now() - started_at).max(0.0);
+    web_sys::console::info_1(&JsValue::from_str(&format!(
+        "[sora Worker][INFO] パズル探索テーブルの先行初期化が完了しました: puzzle={}, elapsed_ms={:.3}",
+        puzzle_key, elapsed_ms
+    )));
     web_sys::console::info_1(&JsValue::from_str(
         "[sora Worker][INFO] Rust Workerの初期化が完了しました"
     ));
