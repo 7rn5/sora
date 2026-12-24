@@ -35,6 +35,12 @@ fn wall_clock_ms() -> u64 {
     js_sys::Date::now().max(0.0) as u64
 }
 
+fn local_day_index(timestamp_ms: u64) -> i64 {
+    let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(timestamp_ms as f64));
+    let local_timestamp = timestamp_ms as f64 - date.get_timezone_offset() * 60_000.0;
+    (local_timestamp / 86_400_000.0).floor() as i64
+}
+
 fn solve_label(solve: &Solve) -> String {
     match solve.effective_time_ms() {
         Some(milliseconds) => format!(
@@ -1337,6 +1343,11 @@ pub fn App() -> impl IntoView {
             .unwrap_or_else(|| "—".to_string())
     };
     let distribution = move || stats::time_distribution(&selected_solves(), distribution_bucket_ms.get());
+    let practice_activity = move || {
+        stats::practice_activity(&selected_solves(), local_day_index(wall_clock_ms()), local_day_index)
+    };
+    let rolling_ao5 = move || stats::rolling_averages(&selected_solves(), 5, 20);
+    let rolling_ao12 = move || stats::rolling_averages(&selected_solves(), 12, 20);
 
     let mean_display = move || {
         stat()
@@ -1990,6 +2001,64 @@ pub fn App() -> impl IntoView {
                                         }}</small>
                                     </div>
                                 </div>
+                                <section class="panel activity-panel">
+                                    <div class="distribution-heading">
+                                        <div class="side-heading"><span>"練習アクティビティ"</span><span class="muted-count">"直近42日"</span></div>
+                                    </div>
+                                    {move || {
+                                        let activity = practice_activity();
+                                        let today_day = activity.today_day;
+                                        let padding = activity.daily_counts.first()
+                                            .map(|(day, _)| (day + 4).rem_euclid(7) as usize)
+                                            .unwrap_or(0);
+                                        let last_7 = activity.last_7_solves;
+                                        let last_30 = activity.last_30_solves;
+                                        let active_days = activity.active_days_30;
+                                        let current_streak = activity.current_streak_days;
+                                        let longest_streak = activity.longest_streak_days;
+                                        let cells = std::iter::repeat(None::<(i64, usize)>)
+                                            .take(padding)
+                                            .chain(activity.daily_counts.into_iter().map(Some))
+                                            .collect::<Vec<_>>();
+                                        let weekdays = ["日", "月", "火", "水", "木", "金", "土"]
+                                            .into_iter()
+                                            .map(|day| view! { <span class="activity-weekday">{day}</span> })
+                                            .collect_view();
+                                        let cell_views = cells.into_iter().map(|cell| {
+                                            match cell {
+                                                Some((day, count)) => {
+                                                    let level = if count == 0 { 0 } else if count == 1 { 1 } else if count <= 4 { 2 } else { 3 };
+                                                    let title = format!("{}日前 · {}件", today_day - day, count);
+                                                    view! {
+                                                        <span
+                                                            class=format!("activity-cell activity-level-{level}")
+                                                            title=title.clone()
+                                                            aria-label=title
+                                                        ></span>
+                                                    }.into_any()
+                                                }
+                                                None => view! { <span class="activity-cell activity-empty"></span> }.into_any(),
+                                            }
+                                        }).collect_view();
+                                        view! {
+                                            <div class="activity-metrics">
+                                                <div class="activity-metric"><small>"直近7日"</small><strong>{last_7}" 回"</strong></div>
+                                                <div class="activity-metric"><small>"直近30日"</small><strong>{last_30}" 回"</strong></div>
+                                                <div class="activity-metric"><small>"活動日数 / 30日"</small><strong>{active_days}" 日"</strong></div>
+                                                <div class="activity-metric"><small>"現在の連続日数"</small><strong>{current_streak}" 日"</strong></div>
+                                                <div class="activity-metric"><small>"最長連続日数"</small><strong>{longest_streak}" 日"</strong></div>
+                                            </div>
+                                            <div class="activity-calendar">
+                                                <div class="activity-weekdays">{weekdays}</div>
+                                                <div class="activity-heatmap">{cell_views}</div>
+                                            </div>
+                                            <div class="activity-legend">
+                                                <span>"少ない"</span><i class="activity-level-0"></i><i class="activity-level-1"></i><i class="activity-level-2"></i><i class="activity-level-3"></i><span>"多い"</span>
+                                                <small>"1マス = 1日 / 現在の種目・セッション"</small>
+                                            </div>
+                                        }.into_any()
+                                    }}
+                                </section>
                                 <div class="panel distribution-panel">
                                     <div class="distribution-heading">
                                         <div class="side-heading"><span>"タイム分布"</span><span class="muted-count">"DNF除外"</span></div>
@@ -2053,6 +2122,74 @@ pub fn App() -> impl IntoView {
                                         <div class="breakdown-row"><span>"AO12"</span><strong>"最速1件・最遅1件を除外"</strong></div>
                                         <div class="breakdown-row"><span>"+2"</span><strong>"2秒を加算"</strong></div>
                                         <div class="breakdown-row"><span>"DNF"</span><strong>"平均に残るとDNF"</strong></div>
+                                    </section>
+                                </div>
+                                <div class="analytics-grid rolling-analytics-grid">
+                                    <section class="panel analytics-panel">
+                                        <div class="side-heading"><span>"ローリングAO5"</span><span class="muted-count">"直近20ウィンドウ"</span></div>
+                                        <div class="bar-chart">
+                                            {move || {
+                                                let values = rolling_ao5();
+                                                if values.is_empty() {
+                                                    view! { <div class="empty-state"><span>"AO5の推移には5回以上の記録が必要です。"</span></div> }.into_any()
+                                                } else {
+                                                    let maximum = values.iter().flatten().copied().max().unwrap_or(1).max(1) as f64;
+                                                    values.into_iter().enumerate().map(|(index, value)| {
+                                                        match value {
+                                                            Some(milliseconds) => {
+                                                                let height = (milliseconds as f64 / maximum * 84.0).max(7.0);
+                                                                view! {
+                                                                    <div class="chart-column" title=format!("AO5 · {}回目 · {}", index + 1, timer::format_time_ms(milliseconds))>
+                                                                        <div class="chart-bar" style=format!("height:{height:.1}%")></div>
+                                                                        <span>{index + 1}</span>
+                                                                    </div>
+                                                                }.into_any()
+                                                            }
+                                                            None => view! {
+                                                                <div class="chart-column chart-column-dnf" title="DNFを含むため算出できません">
+                                                                    <div class="chart-bar chart-bar-dnf" style="height:7%"></div>
+                                                                    <span>{index + 1}</span>
+                                                                </div>
+                                                            }.into_any(),
+                                                        }
+                                                    }).collect_view().into_any()
+                                                }
+                                            }}
+                                        </div>
+                                        <div class="chart-caption"><span>"速い"</span><span>"古い → 新しい"</span><span>"遅い"</span></div>
+                                    </section>
+                                    <section class="panel analytics-panel">
+                                        <div class="side-heading"><span>"ローリングAO12"</span><span class="muted-count">"直近20ウィンドウ"</span></div>
+                                        <div class="bar-chart">
+                                            {move || {
+                                                let values = rolling_ao12();
+                                                if values.is_empty() {
+                                                    view! { <div class="empty-state"><span>"AO12の推移には12回以上の記録が必要です。"</span></div> }.into_any()
+                                                } else {
+                                                    let maximum = values.iter().flatten().copied().max().unwrap_or(1).max(1) as f64;
+                                                    values.into_iter().enumerate().map(|(index, value)| {
+                                                        match value {
+                                                            Some(milliseconds) => {
+                                                                let height = (milliseconds as f64 / maximum * 84.0).max(7.0);
+                                                                view! {
+                                                                    <div class="chart-column" title=format!("AO12 · {}回目 · {}", index + 1, timer::format_time_ms(milliseconds))>
+                                                                        <div class="chart-bar" style=format!("height:{height:.1}%")></div>
+                                                                        <span>{index + 1}</span>
+                                                                    </div>
+                                                                }.into_any()
+                                                            }
+                                                            None => view! {
+                                                                <div class="chart-column chart-column-dnf" title="DNFを含むため算出できません">
+                                                                    <div class="chart-bar chart-bar-dnf" style="height:7%"></div>
+                                                                    <span>{index + 1}</span>
+                                                                </div>
+                                                            }.into_any(),
+                                                        }
+                                                    }).collect_view().into_any()
+                                                }
+                                            }}
+                                        </div>
+                                        <div class="chart-caption"><span>"速い"</span><span>"古い → 新しい"</span><span>"遅い"</span></div>
                                     </section>
                                 </div>
                                 <button class="secondary-button" on:click=move |_| navigate(Page::Times)>"タイム詳細を開く"</button>
