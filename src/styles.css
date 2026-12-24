@@ -738,3 +738,79 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .times-date-range input{width:100%;min-width:0;min-height:42px;padding:7px 8px;font-size:11px}
 @media(max-width:820px){.times-date-range{grid-column:1/-1}}
 @media(max-width:560px){.times-date-range{grid-column:1/-1}.times-date-range input{font-size:10px}}
+
+
+/* Algorithm library and spaced-repetition trainer. */
+.algorithm-trainer-page{gap:18px}
+.algorithm-summary{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.algorithm-trainer-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:stretch}
+.algorithm-form-card,.algorithm-practice-card{display:flex;flex-direction:column;gap:13px;padding:20px;min-width:0}
+.algorithm-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.algorithm-field>span{font-size:12px;font-weight:600;color:var(--text)}
+.algorithm-field .select-input{width:100%}
+.algorithm-form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.algorithm-textarea,.algorithm-notes-input{width:100%;min-width:0;resize:vertical;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--app-bg);color:var(--text);font:13px/1.8 var(--mono)}
+.algorithm-textarea{min-height:86px}
+.algorithm-notes-input{min-height:64px;font:12px/1.7 var(--sans,inherit)}
+.algorithm-hint{font-size:10px;line-height:1.6;color:var(--muted)}
+.algorithm-practice-card{min-height:320px}
+.practice-card-heading{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:8px 0}
+.practice-card-heading strong{font-size:22px;letter-spacing:-.02em}
+.practice-card-heading>small{font-size:11px;color:var(--muted)}
+.practice-prompt{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:150px;padding:20px;border:1px solid var(--line);border-radius:10px;background:var(--app-bg);text-align:center}
+.practice-prompt>span{font-size:12px;color:var(--muted)}
+.practice-algorithm{display:block;max-width:100%;font:600 clamp(17px,2vw,23px)/1.8 var(--mono);overflow-wrap:anywhere;letter-spacing:.02em;color:var(--text)}
+.practice-notes{max-width:100%;margin:0;color:var(--muted);font-size:11px;line-height:1.7;overflow-wrap:anywhere}
+.reveal-algorithm-button{min-width:160px}
+.practice-review-footer{display:flex;flex-direction:column;gap:10px}
+.practice-review-footer>small{font-size:10px;color:var(--muted)}
+.practice-grade-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.practice-grade-button{min-height:42px;padding:8px 7px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);font-size:11px;font-weight:700}
+.practice-grade-button:disabled{opacity:.35;cursor:not-allowed}
+.grade-again{border-color:color-mix(in srgb,var(--danger) 55%,var(--line))}
+.grade-hard{border-color:color-mix(in srgb,var(--warning) 55%,var(--line))}
+.grade-good{border-color:color-mix(in srgb,var(--success) 55%,var(--line))}
+.grade-easy{border-color:var(--accent)}
+.practice-grade-button:not(:disabled):hover{background:var(--selection)}
+.algorithm-practice-empty{display:flex;flex:1;min-height:230px;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center}
+.practice-empty-icon{width:54px;height:54px;display:grid;place-items:center;border:1px solid var(--line);border-radius:14px;color:var(--muted);font-size:25px}
+.algorithm-practice-empty strong{font-size:15px}
+.algorithm-practice-empty p{max-width:350px;margin:0 0 7px;color:var(--muted);font-size:11px;line-height:1.7}
+.algorithm-library-panel{display:flex;flex-direction:column;gap:12px;padding:18px;min-width:0}
+.algorithm-library-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.algorithm-library-filters{display:flex;align-items:center;gap:8px;min-width:0}
+.algorithm-library-filters input{width:min(38vw,280px);min-width:150px;min-height:40px;font-size:11px}
+.algorithm-library-filters select{min-width:125px;min-height:40px}
+.algorithm-library-item{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:15px 2px;border-top:1px solid var(--line);min-width:0}
+.algorithm-library-item-main{display:flex;flex:1;flex-direction:column;gap:7px;min-width:0}
+.algorithm-library-item-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.algorithm-library-item-title strong{font-size:14px}
+.algorithm-due-label{color:var(--muted);font-size:10px}
+.algorithm-due-label.algorithm-due{color:var(--warning);font-weight:700}
+.algorithm-library-item-main>code{font:12px/1.7 var(--mono);color:var(--text);overflow-wrap:anywhere}
+.algorithm-library-item-main>small{color:var(--muted);font-size:10px;line-height:1.6;overflow-wrap:anywhere}
+.algorithm-library-item-actions{display:flex;flex:0 0 auto;gap:7px}
+.algorithm-library-item-actions button{min-height:38px;font-size:10px}
+@media(max-width:900px){.algorithm-trainer-grid{grid-template-columns:minmax(0,1fr)}.algorithm-practice-card{min-height:280px}}
+@media(max-width:560px){
+  .algorithm-trainer-page{gap:12px}
+  .algorithm-summary{width:100%}
+  .algorithm-trainer-grid{gap:10px}
+  .algorithm-form-card,.algorithm-practice-card{padding:14px;gap:11px}
+  .algorithm-form-row{grid-template-columns:minmax(0,1fr)}
+  .algorithm-field>span{font-size:11px}
+  .algorithm-textarea{font-size:12px}
+  .algorithm-grade-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .practice-grade-button{min-height:40px;font-size:10px}
+  .practice-card-heading strong{font-size:20px}
+  .practice-prompt{padding:14px;min-height:140px}
+  .practice-algorithm{font-size:16px}
+  .algorithm-library-panel{padding:13px}
+  .algorithm-library-heading{align-items:stretch;flex-direction:column;gap:9px}
+  .algorithm-library-filters{display:grid;grid-template-columns:minmax(0,1fr) 120px}
+  .algorithm-library-filters input{width:100%;min-width:0}
+  .algorithm-library-filters select{min-width:0;width:100%}
+  .algorithm-library-item{align-items:stretch;flex-direction:column;gap:10px;padding:13px 0}
+  .algorithm-library-item-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(75px,auto)}
+  .algorithm-library-item-actions button{min-height:39px}
+}
