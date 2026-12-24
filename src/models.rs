@@ -202,7 +202,8 @@ mod tests {
         let mut solves = (0..2_000)
             .map(|index| sample_solve(index as u64))
             .collect::<Vec<_>>();
-        solves[1_999].id = timestamp_ms * 1_000 + solves.len() as u64;
+        let expected_collision = timestamp_ms * 1_000 + solves.len() as u64;
+        solves[1_999].id = expected_collision;
 
         assert_eq!(next_solve_id(&solves, timestamp_ms), timestamp_ms * 1_000 + 2_001);
     }
