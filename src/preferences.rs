@@ -1,4 +1,4 @@
-use crate::models::{SavedScramble, Session};
+use crate::models::{SavedAlgorithm, SavedScramble, Session};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -29,6 +29,7 @@ pub struct Preferences {
     pub image_orientation: String,
     pub sessions: Vec<Session>,
     pub saved_scrambles: Vec<SavedScramble>,
+    pub saved_algorithms: Vec<SavedAlgorithm>,
     pub active_session_id: String,
     pub active_puzzle_key: String,
     pub target_single_ms: Option<u64>,
@@ -124,6 +125,7 @@ impl Default for Preferences {
             image_orientation: "landscape".to_string(),
             sessions: vec![Session { id: "default".to_string(), name: "メイン".to_string(), created_at_ms: 0 }],
             saved_scrambles: Vec::new(),
+            saved_algorithms: Vec::new(),
             active_session_id: "default".to_string(),
             active_puzzle_key: "333".to_string(),
             target_single_ms: None,
@@ -211,6 +213,7 @@ mod tests {
         assert_eq!(preferences.sessions.len(), 1);
         assert_eq!(preferences.sessions[0].name, "メイン");
         assert!(preferences.saved_scrambles.is_empty());
+        assert!(preferences.saved_algorithms.is_empty());
         assert_eq!(preferences.timer_color, "#ffffff");
         assert_eq!(preferences.target_single_ms, None);
         assert_eq!(preferences.target_ao5_ms, None);
