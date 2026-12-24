@@ -1287,3 +1287,8 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
     clip-path: inset(50%);
     white-space: nowrap;
 }
+
+/* Temporarily hide the brand and page-navigation expand control. */
+.topbar-left {
+    display: none;
+}
