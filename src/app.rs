@@ -2971,6 +2971,8 @@ pub fn App() -> impl IntoView {
                                                 let replay_is_available = !replay_scramble.trim().is_empty();
                                                 let time_text = solve_label(solve);
                                                 let timestamp_text = local_datetime_label(solve.timestamp_ms);
+                                                let tps_text = stats::turns_per_second_hundredths(solve)
+                                                    .map(|tps| format!("TPS {:.2}", tps as f64 / 100.0));
                                                 let phase_summary = stats::phase_durations_ms(solve).iter().enumerate()
                                                     .map(|(index, duration)| format!("{}: {}", index + 1, timer::format_time_ms(*duration)))
                                                     .collect::<Vec<_>>().join(" / ");
@@ -2990,6 +2992,11 @@ pub fn App() -> impl IntoView {
                                                         <div class="row-time-cell">
                                                             <strong class="row-time">{time_text}</strong>
                                                             <small class="solve-timestamp">{timestamp_text}</small>
+                                                            {if let Some(tps) = tps_text {
+                                                                view! { <small class="solve-tps">{tps}</small> }.into_any()
+                                                            } else {
+                                                                view! {}.into_any()
+                                                            }}
                                                             {if !phase_summary.is_empty() {
                                                                 view! { <small class="phase-split-summary">{format!("区間 {}", phase_summary)}</small> }.into_any()
                                                             } else {
@@ -3238,6 +3245,8 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"現在のAO100"</span><strong>{move || stat().ao100_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近100回の平均"</small></div>
                                     <div class="stat-tile panel"><span>"現在のAO1000"</span><strong>{move || stat().ao1000_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近1,000回の平均"</small></div>
                                     <div class="stat-tile panel"><span>"平均タイム"</span><strong>{mean_display}</strong><small>"DNFを除く平均"</small></div>
+                                    <div class="stat-tile panel"><span>"平均TPS"</span><strong>{move || stat().mean_tps_hundredths.map(|value| format!("{:.2}", value as f64 / 100.0)).unwrap_or_else(|| "—".to_string())}</strong><small>"スクランブルの手数 / 計測時間"</small></div>
+                                    <div class="stat-tile panel"><span>"ベストTPS"</span><strong>{move || stat().best_tps_hundredths.map(|value| format!("{:.2}", value as f64 / 100.0)).unwrap_or_else(|| "—".to_string())}</strong><small>"最も高い1試技のTPS"</small></div>
                                     <div class="stat-tile panel"><span>"総計計測時間"</span><strong>{move || timer::format_time_ms(stat().total_time_ms)}</strong><small>"+2を含めない実計測時間"</small></div>
                                     <div class="stat-tile panel"><span>"現在のMo3"</span><strong>{move || stat().mean3_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近3回・DNF時はDNF"</small></div>
                                     <div class="stat-tile panel"><span>"ベストMo3"</span><strong>{move || stat().best_mean3_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最良の平均3回"</small></div>
