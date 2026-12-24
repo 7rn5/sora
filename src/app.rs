@@ -321,6 +321,7 @@ pub fn App() -> impl IntoView {
     let (solve_search, set_solve_search) = signal(String::new());
     let (solve_sort, set_solve_sort) = signal("newest".to_string());
     let (solve_penalty_filter, set_solve_penalty_filter) = signal("all".to_string());
+    let (solve_date_filter, set_solve_date_filter) = signal("all".to_string());
     let (selected_solve_ids, set_selected_solve_ids) =
         signal(std::collections::HashSet::<u64>::new());
     let (distribution_bucket_ms, set_distribution_bucket_ms) = signal(5_000_u64);
@@ -1638,6 +1639,23 @@ pub fn App() -> impl IntoView {
             "dnf" => entries.retain(|solve| solve.penalty == Penalty::Dnf),
             _ => {}
         }
+        let today_day = local_day_index(wall_clock_ms());
+        match solve_date_filter.get().as_str() {
+            "today" => entries.retain(|solve| local_day_index(solve.timestamp_ms) == today_day),
+            "7d" => entries.retain(|solve| {
+                let day = local_day_index(solve.timestamp_ms);
+                (today_day - 6..=today_day).contains(&day)
+            }),
+            "30d" => entries.retain(|solve| {
+                let day = local_day_index(solve.timestamp_ms);
+                (today_day - 29..=today_day).contains(&day)
+            }),
+            "90d" => entries.retain(|solve| {
+                let day = local_day_index(solve.timestamp_ms);
+                (today_day - 89..=today_day).contains(&day)
+            }),
+            _ => {}
+        }
         match solve_sort.get().as_str() {
             "oldest" => entries.sort_by_key(|solve| solve.timestamp_ms),
             "fastest" => entries.sort_by_key(|solve| solve.effective_time_ms().unwrap_or(u64::MAX)),
@@ -2627,9 +2645,22 @@ pub fn App() -> impl IntoView {
                                         <option value="plus2">"+2のみ"</option>
                                         <option value="dnf">"DNFのみ"</option>
                                     </select>
+                                    <select
+                                        class="select-input times-date-select"
+                                        aria-label="期間で絞り込み"
+                                        prop:value=move || solve_date_filter.get()
+                                        on:change=move |event| set_solve_date_filter.set(event_target_value(&event))
+                                    >
+                                        <option value="all">"全期間"</option>
+                                        <option value="today">"今日"</option>
+                                        <option value="7d">"直近7日"</option>
+                                        <option value="30d">"直近30日"</option>
+                                        <option value="90d">"直近90日"</option>
+                                    </select>
                                     <button class="secondary-button" disabled=move || solve_search.get().is_empty() && solve_penalty_filter.get() == "all" on:click=move |_| {
                                         set_solve_search.set(String::new());
                                         set_solve_penalty_filter.set("all".to_string());
+                                        set_solve_date_filter.set("all".to_string());
                                     }>"フィルター解除"</button>
                                 </div>
                                 <div class="bulk-selection-toolbar">
