@@ -10,12 +10,8 @@ const soraScrambleRequests = new Map();
 function getSoraScrambleWorker() {
     if (soraScrambleWorker) return soraScrambleWorker;
 
-    // Use a classic bootstrap worker so dynamic-import and WASM initialization
-    // failures can be returned as normal message responses.
-    const worker = new Worker(
-        new URL("scramble-worker-bootstrap.js", document.baseURI),
-        { name: "sora-scramble-generator" }
-    );
+    const workerUrl = new URL("/scramble-worker-bootstrap.js", window.location.origin);
+    const worker = new Worker(workerUrl, { name: "sora-scramble-generator" });
     worker.addEventListener("message", event => {
         const message = event.data || {};
         const pending = soraScrambleRequests.get(message.id);
@@ -25,16 +21,12 @@ function getSoraScrambleWorker() {
         else pending.reject(new Error(message.error || "スクランブル生成に失敗しました"));
     });
     worker.addEventListener("error", event => {
-        const message = event.message || event.error?.message || "";
+        event.preventDefault();
+        const message = event.message || event.error?.message || "Workerスクリプトを読み込めませんでした";
         const location = event.filename
             ? `${event.filename}:${event.lineno || 0}:${event.colno || 0}`
-            : "";
-        const details = [message, location].filter(Boolean).join(" (");
-        const error = new Error(
-            details
-                ? `スクランブル生成Workerでエラーが発生しました: ${details}${location ? ")" : ""}`
-                : "スクランブル生成Workerでエラーが発生しました（詳細情報を取得できませんでした）"
-        );
+            : workerUrl.href;
+        const error = new Error(`スクランブル生成Workerの起動に失敗しました: ${message} (${location})`);
         for (const pending of soraScrambleRequests.values()) pending.reject(error);
         soraScrambleRequests.clear();
         worker.terminate();
@@ -80,16 +72,17 @@ extern "C" {
     ) -> Result<js_sys::Promise, JsValue>;
 }
 
-/// Generates a single scramble in a dedicated Web Worker.
+/// Generates a single scramble, preferring a dedicated Web Worker.
 pub async fn generate_one(choice: PuzzleChoice) -> Result<String, String> {
     let generated = generate_many(choice, 1, None).await?;
     generated
         .into_iter()
         .next()
-        .ok_or_else(|| "Workerからスクランブルが返されませんでした".to_string())
+        .ok_or_else(|| "スクランブル生成結果が空でした".to_string())
 }
 
-/// Generates a batch without blocking the page's main thread.
+/// Generates a batch in a Worker, falling back to the local WASM runtime if
+/// the browser cannot start or communicate with the Worker.
 pub async fn generate_many(
     choice: PuzzleChoice,
     count: usize,
@@ -105,16 +98,44 @@ pub async fn generate_many(
         return Err("シードは1〜128文字で指定してください。".to_string());
     }
 
-    let promise = generate_scrambles_in_worker(choice.key, count as u32, seed.unwrap_or(""))
-        .map_err(|error| format!("Workerを起動できません: {error:?}"))?;
-    let value = JsFuture::from(promise)
-        .await
-        .map_err(|error| format!("スクランブル生成に失敗しました: {error:?}"))?;
-    let json = value.as_string().ok_or_else(|| "Workerから不正な応答が返されました".to_string())?;
-    let scrambles: Vec<String> = serde_json::from_str(&json)
-        .map_err(|error| format!("Workerの結果を解析できません: {error}"))?;
-    if scrambles.len() != count {
-        return Err(format!("生成件数が一致しません（要求: {count} / 結果: {}）", scrambles.len()));
+    let worker_result = async {
+        let promise = generate_scrambles_in_worker(choice.key, count as u32, seed.unwrap_or(""))
+            .map_err(|error| format!("Workerを起動できません: {error:?}"))?;
+        let value = JsFuture::from(promise)
+            .await
+            .map_err(|error| format!("Worker実行エラー: {error:?}"))?;
+        let json = value
+            .as_string()
+            .ok_or_else(|| "Workerから不正な応答が返されました".to_string())?;
+        let scrambles: Vec<String> = serde_json::from_str(&json)
+            .map_err(|error| format!("Workerの結果を解析できません: {error}"))?;
+        if scrambles.len() != count {
+            return Err(format!(
+                "生成件数が一致しません（要求: {count} / 結果: {}）",
+                scrambles.len()
+            ));
+        }
+        Ok(scrambles)
     }
-    Ok(scrambles)
+    .await;
+
+    match worker_result {
+        Ok(scrambles) => Ok(scrambles),
+        Err(worker_error) => {
+            web_sys::console::warn_1(&JsValue::from_str(&format!(
+                "Worker生成に失敗したため、メインスレッドで再試行します: {worker_error}"
+            )));
+
+            let local_result = match seed {
+                Some(seed) => crate::scramble::generate_seeded_many(choice, seed, count),
+                None => crate::scramble::generate_many(choice, count),
+            };
+
+            local_result.map_err(|local_error| {
+                format!(
+                    "Worker生成エラー: {worker_error}。ローカル生成エラー: {local_error}"
+                )
+            })
+        }
+    }
 }
