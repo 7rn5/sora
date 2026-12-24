@@ -1362,18 +1362,6 @@ pub fn App() -> impl IntoView {
                 }
             };
 
-            let mut puzzle_by_session = std::collections::HashMap::<String, PuzzleChoice>::new();
-            for session in &imported.sessions {
-                let Some(choice) = PUZZLES.iter().copied()
-                    .find(|puzzle| imported.solves.iter().any(|solve| {
-                        solve.session_id == session.id && solve.puzzle_key == puzzle.key
-                    }))
-                else {
-                    continue;
-                };
-                puzzle_by_session.insert(session.id.clone(), choice);
-            }
-
             for (index, solve) in imported.solves.iter().enumerate() {
                 let Some(choice) = PUZZLES.iter().copied()
                     .find(|puzzle| puzzle.key == solve.puzzle_key)
