@@ -63,6 +63,7 @@ fn update_preferences(
 fn update_solve_penalty(
     solves: ReadSignal<Vec<Solve>>,
     set_solves: WriteSignal<Vec<Solve>>,
+    set_storage_error: WriteSignal<Option<String>>,
     solve_id: u64,
     penalty: Penalty,
 ) {
@@ -77,6 +78,7 @@ fn update_solve_penalty(
 fn delete_solve(
     solves: ReadSignal<Vec<Solve>>,
     set_solves: WriteSignal<Vec<Solve>>,
+    set_storage_error: WriteSignal<Option<String>>,
     solve_id: u64,
 ) -> Option<Solve> {
     let mut entries = solves.get_untracked();
@@ -90,6 +92,7 @@ fn delete_solve(
 fn update_solve_comment(
     solves: ReadSignal<Vec<Solve>>,
     set_solves: WriteSignal<Vec<Solve>>,
+    set_storage_error: WriteSignal<Option<String>>,
     solve_id: u64,
     comment: String,
 ) {
@@ -104,6 +107,7 @@ fn update_solve_comment(
 fn update_solve_time(
     solves: ReadSignal<Vec<Solve>>,
     set_solves: WriteSignal<Vec<Solve>>,
+    set_storage_error: WriteSignal<Option<String>>,
     solve_id: u64,
     duration_ms: u64,
 ) -> bool {
@@ -126,6 +130,7 @@ fn update_solve_time(
 fn append_solve(
     solves: ReadSignal<Vec<Solve>>,
     set_solves: WriteSignal<Vec<Solve>>,
+    set_storage_error: WriteSignal<Option<String>>,
     duration_ms: u64,
     scramble: String,
     puzzle_key: String,
@@ -369,9 +374,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 }
                 tick_inspection_elapsed.set(spent);
                 if spent >= 17_000.0 {
-                    append_solve(
-                        tick_solves,
-                        tick_set_solves,
+                    append_solve(tick_solves, tick_set_solves, set_storage_error,
                         0,
                         tick_scramble.get_untracked(),
                         tick_selected_puzzle.get_untracked().key.to_string(),
@@ -569,7 +572,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     .find(|solve| solve.session_id == active_session_id && solve.puzzle_key == active_puzzle_key)
                     .map(|solve| solve.id);
                 if let Some(solve_id) = latest_id {
-                    update_solve_penalty(solves, set_solves, solve_id, penalty);
+                    update_solve_penalty(solves, set_solves, set_storage_error, solve_id, penalty);
                     let penalty_label = match penalty {
                         Penalty::None => "OK",
                         Penalty::PlusTwo => "+2",
@@ -614,9 +617,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     set_phase.set(TimerPhase::Stopped);
                     set_status_message.set("0秒の記録は保存できません".to_string());
                 } else {
-                    let is_new_personal_best = append_solve(
-                        solves,
-                        set_solves,
+                    let is_new_personal_best = append_solve(solves, set_solves, set_storage_error,
                         duration,
                         scramble.get_untracked(),
                         selected_puzzle.get_untracked().key.to_string(),
@@ -657,9 +658,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             let spent = timer::elapsed_since(inspection_started_at.get_untracked(), browser_now());
             let penalty = timer::inspection_penalty(spent);
             if penalty == Penalty::Dnf {
-                append_solve(
-                    solves,
-                    set_solves,
+                append_solve(solves, set_solves, set_storage_error,
                     0,
                     scramble.get_untracked(),
                     selected_puzzle.get_untracked().key.to_string(),
@@ -712,9 +711,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     set_phase.set(TimerPhase::Stopped);
                     set_status_message.set("0秒の記録は保存できません".to_string());
                 } else {
-                    let is_new_personal_best = append_solve(
-                        solves,
-                        set_solves,
+                    let is_new_personal_best = append_solve(solves, set_solves, set_storage_error,
                         duration,
                         scramble.get_untracked(),
                         selected_puzzle.get_untracked().key.to_string(),
@@ -735,9 +732,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 let spent = timer::elapsed_since(inspection_started_at.get_untracked(), browser_now());
                 let penalty = timer::inspection_penalty(spent);
                 if penalty == Penalty::Dnf {
-                    append_solve(
-                        solves,
-                        set_solves,
+                    append_solve(solves, set_solves, set_storage_error,
                         0,
                         scramble.get_untracked(),
                         selected_puzzle.get_untracked().key.to_string(),
@@ -2203,7 +2198,7 @@ let Some(active_imported_session) = imported_sessions.last().cloned() else {
             set_status_message.set("計測中は記録を削除できません".to_string());
             return;
         }
-        if let Some(deleted) = delete_solve(solves, set_solves, solve_id) {
+        if let Some(deleted) = delete_solve(solves, set_solves, set_storage_error, solve_id) {
             set_last_deleted_solves.set(vec![deleted]);
             set_status_message.set("記録を削除しました。元に戻せます".to_string());
         } else {
@@ -2755,16 +2750,14 @@ let mut existing_ids = entries.iter()
                     return;
                 }
                 if let Some(solve_id) = editing_solve_id.get_untracked() {
-                    if update_solve_time(solves, set_solves, solve_id, duration_ms) {
+                    if update_solve_time(solves, set_solves, set_storage_error, solve_id, duration_ms) {
                         set_status_message.set("タイムを更新しました".to_string());
                     } else {
                         set_status_message.set("編集対象の記録が見つかりません".to_string());
                     }
                     set_editing_solve_id.set(None);
                 } else {
-                    let is_new_personal_best = append_solve(
-                        solves,
-                        set_solves,
+                    let is_new_personal_best = append_solve(solves, set_solves, set_storage_error,
                         duration_ms,
                         "手動入力".to_string(),
                         selected_puzzle.get_untracked().key.to_string(),
@@ -3178,17 +3171,17 @@ let mut existing_ids = entries.iter()
                                             <div class="penalty-actions">
                                                 <button on:click=move |_| {
                                                     if let Some(last) = selected_solves().last() {
-                                                        update_solve_penalty(solves, set_solves, last.id, Penalty::None);
+                                                        update_solve_penalty(solves, set_solves, set_storage_error, last.id, Penalty::None);
                                                     }
                                                 }>"OK"</button>
                                                 <button on:click=move |_| {
                                                     if let Some(last) = selected_solves().last() {
-                                                        update_solve_penalty(solves, set_solves, last.id, Penalty::PlusTwo);
+                                                        update_solve_penalty(solves, set_solves, set_storage_error, last.id, Penalty::PlusTwo);
                                                     }
                                                 }>"+2"</button>
                                                 <button on:click=move |_| {
                                                     if let Some(last) = selected_solves().last() {
-                                                        update_solve_penalty(solves, set_solves, last.id, Penalty::Dnf);
+                                                        update_solve_penalty(solves, set_solves, set_storage_error, last.id, Penalty::Dnf);
                                                     }
                                                 }>"DNF"</button>
                                             </div>
@@ -3918,7 +3911,7 @@ let mut existing_ids = entries.iter()
                                                                 placeholder="コメントを追加"
                                                                 prop:value=solve.comment.clone()
                                                                 aria-label="試技コメント"
-                                                                on:change=move |event| update_solve_comment(solves, set_solves, solve_id, event_target_value(&event))
+                                                                on:change=move |event| update_solve_comment(solves, set_solves, set_storage_error, solve_id, event_target_value(&event))
                                                             />
                                                         </div>
                                                         <div class="row-actions">
@@ -3962,9 +3955,9 @@ let mut existing_ids = entries.iter()
                                                                 }
                                                             >"↻"</button>
                                                             <button class="row-edit" title="タイムを編集" aria-label="タイムを編集" on:click=move |_| start_edit_solve(solve_id, solve_time_ms)>"✎"</button>
-                                                            <button class:chosen=penalty == Penalty::None title="OK" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::None)>"OK"</button>
-                                                            <button class:chosen=penalty == Penalty::PlusTwo title="+2" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::PlusTwo)>"+2"</button>
-                                                            <button class:chosen=penalty == Penalty::Dnf title="DNF" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::Dnf)>"DNF"</button>
+                                                            <button class:chosen=penalty == Penalty::None title="OK" on:click=move |_| update_solve_penalty(solves, set_solves, set_storage_error, solve_id, Penalty::None)>"OK"</button>
+                                                            <button class:chosen=penalty == Penalty::PlusTwo title="+2" on:click=move |_| update_solve_penalty(solves, set_solves, set_storage_error, solve_id, Penalty::PlusTwo)>"+2"</button>
+                                                            <button class:chosen=penalty == Penalty::Dnf title="DNF" on:click=move |_| update_solve_penalty(solves, set_solves, set_storage_error, solve_id, Penalty::Dnf)>"DNF"</button>
                                                             <button class="row-delete" title="記録を削除" on:click=move |_| delete_single_solve(solve_id)>"×"</button>
                                                         </div>
                                                     </div>
