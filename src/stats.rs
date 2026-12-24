@@ -223,6 +223,60 @@ pub fn phase_durations_ms(solve: &Solve) -> Vec<u64> {
     durations
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PhaseStatistics {
+    pub phase_number: usize,
+    pub samples: usize,
+    pub mean_ms: Option<u64>,
+    pub best_ms: Option<u64>,
+    pub worst_ms: Option<u64>,
+    pub median_ms: Option<u64>,
+    pub stddev_ms: Option<u64>,
+}
+
+pub fn phase_statistics(solves: &[Solve]) -> Vec<PhaseStatistics> {
+    let mut phases = Vec::<Vec<u64>>::new();
+
+    for solve in solves {
+        for (index, duration) in phase_durations_ms(solve).into_iter().enumerate() {
+            if phases.len() <= index {
+                phases.resize_with(index + 1, Vec::new);
+            }
+            phases[index].push(duration);
+        }
+    }
+
+    phases.into_iter().enumerate().map(|(index, mut values)| {
+        values.sort_unstable();
+        let samples = values.len();
+        let sum = values.iter().map(|value| u128::from(*value)).sum::<u128>();
+        let mean_ms = (samples > 0).then(|| (sum / samples as u128) as u64);
+        let median_ms = match samples {
+            0 => None,
+            length if length % 2 == 1 => Some(values[length / 2]),
+            length => Some(((u128::from(values[length / 2 - 1])
+                + u128::from(values[length / 2])) / 2) as u64),
+        };
+        let stddev_ms = mean_ms.map(|mean| {
+            let variance = values.iter().map(|value| {
+                let difference = *value as f64 - mean as f64;
+                difference * difference
+            }).sum::<f64>() / samples as f64;
+            variance.sqrt().round() as u64
+        });
+
+        PhaseStatistics {
+            phase_number: index + 1,
+            samples,
+            mean_ms,
+            best_ms: values.first().copied(),
+            worst_ms: values.last().copied(),
+            median_ms,
+            stddev_ms,
+        }
+    }).collect()
+}
+
 pub fn calculate(solves: &[Solve]) -> SessionStats {
     let valid: Vec<u64> = solves.iter().filter_map(Solve::effective_time_ms).collect();
     let mean_ms = if valid.is_empty() {
@@ -340,6 +394,27 @@ mod tests {
         let mut dnf_entry = solve(2, 12_340, Penalty::Dnf);
         dnf_entry.split_times_ms = vec![3_000, 8_000];
         assert_eq!(phase_durations_ms(&dnf_entry), vec![3_000, 5_000, 4_340]);
+    }
+
+    #[test]
+    fn phase_statistics_aggregates_matching_phase_positions() {
+        let mut first = solve(1, 12_000, Penalty::None);
+        first.split_times_ms = vec![3_000, 8_000];
+        let mut second = solve(2, 15_000, Penalty::None);
+        second.split_times_ms = vec![4_000, 9_000];
+        let mut dnf = solve(3, 11_000, Penalty::Dnf);
+        dnf.split_times_ms = vec![2_000];
+
+        let phases = phase_statistics(&[first, second, dnf]);
+        assert_eq!(phases.len(), 3);
+        assert_eq!(phases[0].samples, 3);
+        assert_eq!(phases[0].mean_ms, Some(3_000));
+        assert_eq!(phases[0].best_ms, Some(2_000));
+        assert_eq!(phases[0].worst_ms, Some(4_000));
+        assert_eq!(phases[1].samples, 2);
+        assert_eq!(phases[1].mean_ms, Some(5_000));
+        assert_eq!(phases[2].samples, 2);
+        assert_eq!(phases[2].mean_ms, Some(5_500));
     }
 
     #[test]
