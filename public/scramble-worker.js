@@ -5,8 +5,13 @@ import init, {
 
 const wasmReady = init();
 
-self.addEventListener("message", async event => {
-    const { id, puzzleKey, count, seed } = event.data || {};
+/**
+ * Handles one request after the module itself has been imported.
+ * Keeping this function exported lets the classic bootstrap worker report
+ * failures that happen while importing this module or initializing WASM.
+ */
+export async function handleScrambleMessage(data) {
+    const { id, puzzleKey, count, seed } = data || {};
     try {
         await wasmReady;
         const json = typeof seed === "string" && seed.length > 0
@@ -17,7 +22,9 @@ self.addEventListener("message", async event => {
         self.postMessage({
             id,
             ok: false,
-            error: error instanceof Error ? error.message : String(error),
+            error: error instanceof Error
+                ? (error.stack || error.message)
+                : String(error),
         });
     }
-});
+}

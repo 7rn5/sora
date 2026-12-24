@@ -10,9 +10,11 @@ const soraScrambleRequests = new Map();
 function getSoraScrambleWorker() {
     if (soraScrambleWorker) return soraScrambleWorker;
 
+    // Use a classic bootstrap worker so dynamic-import and WASM initialization
+    // failures can be returned as normal message responses.
     const worker = new Worker(
-        new URL("scramble-worker.js", document.baseURI),
-        { type: "module", name: "sora-scramble-generator" }
+        new URL("scramble-worker-bootstrap.js", document.baseURI),
+        { name: "sora-scramble-generator" }
     );
     worker.addEventListener("message", event => {
         const message = event.data || {};
