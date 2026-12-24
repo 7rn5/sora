@@ -2544,7 +2544,7 @@ pub fn App() -> impl IntoView {
                                     }}
                                 </section>
                                 <section class="panel comparison-panel">
-                                    <div class="side-heading>
+                                    <div class="side-heading">
                                         <span>"セッション比較"</span>
                                         <span class="muted-count">"同じ種目 · 全セッション"</span>
                                     </div>
