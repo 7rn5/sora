@@ -329,7 +329,7 @@ a{color:inherit;text-decoration:none}
 .comparison-panel{display:flex;flex-direction:column;gap:10px;padding:16px;min-width:0}
 .comparison-description{margin:-3px 0 2px;color:var(--muted);font-size:9px;line-height:1.7}
 .session-comparison-table{display:flex;flex-direction:column;gap:0;min-width:0}
-.comparison-header,.comparison-row{display:grid;grid-template-columns:minmax(125px,1.5fr) repeat(5,minmax(55px,.7fr));align-items:center;gap:8px;padding:10px 8px;border-bottom:1px solid var(--line);font-size:9px}
+.comparison-header,.comparison-row{display:grid;grid-template-columns:minmax(125px,1.5fr) repeat(6,minmax(55px,.7fr));align-items:center;gap:8px;padding:10px 8px;border-bottom:1px solid var(--line);font-size:9px}
 .comparison-header{color:var(--muted);font-size:8px;font-weight:700}
 .comparison-row{color:var(--text);font-family:var(--mono)}
 .comparison-row:last-child{border-bottom:0}
