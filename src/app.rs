@@ -393,6 +393,7 @@ pub fn App() -> impl IntoView {
     let tick_phase = phase;
     let tick_elapsed = set_elapsed_ms;
     let tick_inspection_elapsed = set_inspection_elapsed_ms;
+    let tick_previous_inspection_elapsed = inspection_elapsed_ms;
     let tick_inspection_started = inspection_started_at;
     let tick_scramble = scramble;
     let tick_selected_puzzle = selected_puzzle;
@@ -443,7 +444,7 @@ pub fn App() -> impl IntoView {
             TimerPhase::Inspection => {
                 last_metronome_beat = None;
                 tick_set_metronome_beat.set(0);
-                let previous_spent = tick_inspection_elapsed.get_untracked();
+                let previous_spent = tick_previous_inspection_elapsed.get_untracked();
                 let spent = (now - tick_inspection_started.get_untracked()).max(0.0);
                 if tick_preferences.get_untracked().inspection_vibration_enabled {
                     let vibration_duration = if previous_spent < 12_000.0 && spent >= 12_000.0 {
