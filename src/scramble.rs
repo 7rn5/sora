@@ -8,6 +8,15 @@ pub struct PuzzleChoice {
     pub family: &'static str,
 }
 
+/// Maximum number of scrambles accepted by batch operations.
+pub const MAX_SCRAMBLE_BATCH_SIZE: usize = 50;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScrambleValidation {
+    pub valid: bool,
+    pub error: Option<String>,
+}
+
 pub const PUZZLES: [PuzzleChoice; 17] = [
     PuzzleChoice { key: "222", label: "2×2", family: "Cube" },
     PuzzleChoice { key: "333", label: "3×3", family: "Cube" },
@@ -29,8 +38,8 @@ pub const PUZZLES: [PuzzleChoice; 17] = [
 ];
 
 fn generate_from_official_puzzle(choice: PuzzleChoice, count: usize) -> Result<Vec<String>, String> {
-    if !(1..=50).contains(&count) {
-        return Err("生成数は1〜50の範囲で指定してください。".to_string());
+    if !(1..=MAX_SCRAMBLE_BATCH_SIZE).contains(&count) {
+        return Err(format!("生成数は1〜{}の範囲で指定してください。", MAX_SCRAMBLE_BATCH_SIZE));
     }
 
     let results = match choice.key {
@@ -76,8 +85,8 @@ pub fn generate_seeded_many(
     seed: &str,
     count: usize,
 ) -> Result<Vec<String>, String> {
-    if !(1..=50).contains(&count) {
-        return Err("生成数は1〜50の範囲で指定してください。".to_string());
+    if !(1..=MAX_SCRAMBLE_BATCH_SIZE).contains(&count) {
+        return Err(format!("生成数は1〜{}の範囲で指定してください。", MAX_SCRAMBLE_BATCH_SIZE));
     }
     let seed = seed.trim();
     if seed.is_empty() {
@@ -124,6 +133,34 @@ pub fn validate_scramble(choice: PuzzleChoice, scramble: &str) -> Result<(), Str
         return Err("スクランブルは4,096文字以内で入力してください。".to_string());
     }
     draw_svg(choice, normalized).map(|_| ())
+}
+
+/// Validates a batch independently so one invalid scramble does not hide other results.
+pub fn validate_many(
+    choice: PuzzleChoice,
+    scrambles: &[String],
+) -> Result<Vec<ScrambleValidation>, String> {
+    if !(1..=MAX_SCRAMBLE_BATCH_SIZE).contains(&scrambles.len()) {
+        return Err(format!(
+            "検証数は1〜{}の範囲で指定してください。",
+            MAX_SCRAMBLE_BATCH_SIZE
+        ));
+    }
+
+    Ok(scrambles
+        .iter()
+        .enumerate()
+        .map(|(index, scramble)| match validate_scramble(choice, scramble) {
+            Ok(()) => ScrambleValidation {
+                valid: true,
+                error: None,
+            },
+            Err(error) => ScrambleValidation {
+                valid: false,
+                error: Some(format!("{}件目: {}", index + 1, error)),
+            },
+        })
+        .collect())
 }
 
 pub fn draw_svg(choice: PuzzleChoice, scramble: &str) -> Result<String, String> {
@@ -210,6 +247,36 @@ mod tests {
         assert!(validate_scramble(choice, "").is_err());
         assert!(validate_scramble(choice, "R X R").is_err());
         assert!(validate_scramble(choice, "R ".repeat(2_050).as_str()).is_err());
+    }
+
+    #[test]
+    fn validates_batches_independently_and_preserves_item_order() {
+        let choice = PUZZLES.iter().find(|puzzle| puzzle.key == "333").copied().unwrap();
+        let scrambles = vec![
+            "R U R'".to_string(),
+            "R X R".to_string(),
+            String::new(),
+            "F2 U2".to_string(),
+        ];
+
+        let results = validate_many(choice, &scrambles).expect("batch validation should succeed");
+        assert_eq!(results.len(), 4);
+        assert!(results[0].valid);
+        assert_eq!(results[0].error, None);
+        assert!(!results[1].valid);
+        assert!(results[1].error.as_deref().is_some_and(|error| error.starts_with("2件目:")));
+        assert!(!results[2].valid);
+        assert!(results[2].error.as_deref().is_some_and(|error| error.starts_with("3件目:")));
+        assert!(results[3].valid);
+    }
+
+    #[test]
+    fn batch_validation_rejects_empty_and_oversized_requests() {
+        let choice = PUZZLES.iter().find(|puzzle| puzzle.key == "333").copied().unwrap();
+        assert!(validate_many(choice, &[]).is_err());
+
+        let scrambles = vec!["R U".to_string(); MAX_SCRAMBLE_BATCH_SIZE + 1];
+        assert!(validate_many(choice, &scrambles).is_err());
     }
 
     #[test]
