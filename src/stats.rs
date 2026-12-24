@@ -395,10 +395,7 @@ pub fn rolling_averages(solves: &[Solve], count: usize, limit: usize) -> Vec<Opt
     let desired_windows = total_windows.min(limit);
     let first_solve = solves.len() - (desired_windows + count - 1);
 
-    solves[first_solve..]
-        .windows(count)
-        .map(|window| trimmed_average(window, count))
-        .collect()
+    rolling_trimmed_averages(&solves[first_solve..], count)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1083,6 +1080,42 @@ mod tests {
         assert!(rolling_averages(&solves, 12, 20).is_empty());
         assert!(rolling_averages(&solves, 5, 0).is_empty());
         assert!(rolling_averages(&solves, 2, 10).is_empty());
+    }
+
+    #[test]
+    fn rolling_averages_matches_reference_for_window_sizes_and_limits() {
+        let source = [
+            (10_000, Penalty::None),
+            (12_000, Penalty::None),
+            (11_000, Penalty::None),
+            (14_000, Penalty::None),
+            (13_000, Penalty::None),
+            (0, Penalty::Dnf),
+            (15_000, Penalty::None),
+            (9_000, Penalty::PlusTwo),
+            (17_000, Penalty::None),
+            (16_000, Penalty::None),
+            (0, Penalty::Dnf),
+            (18_000, Penalty::None),
+        ];
+        let solves = source.iter().enumerate()
+            .map(|(index, (time, penalty))| solve(index as u64 + 1, *time, *penalty))
+            .collect::<Vec<_>>();
+
+        for count in 3..=solves.len() {
+            let all_windows = solves.windows(count)
+                .map(|window| trimmed_average(window, count))
+                .collect::<Vec<_>>();
+
+            for limit in [1, 2, 5, 20, usize::MAX] {
+                let expected_start = all_windows.len().saturating_sub(limit);
+                assert_eq!(
+                    rolling_averages(&solves, count, limit),
+                    all_windows[expected_start..],
+                    "count={count}, limit={limit}"
+                );
+            }
+        }
     }
 
     #[test]
