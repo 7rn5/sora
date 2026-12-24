@@ -1382,7 +1382,7 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
                 });
             }
             set_solves.set(imported_solves.clone());
-            save_snapshot(&imported_solves, set_solve_storage_error);
+            save_snapshot(imported_solves, set_solve_storage_error);
             set_status_message.set(format!("{}件の記録とセッションを復元しました", imported_solves.len()));
         }) as Box<dyn FnMut(Event)>);
         reader.set_onload(Some(onload.as_ref().unchecked_ref()));
@@ -1508,7 +1508,7 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             current.active_puzzle_key = imported.puzzle_key.clone();
 
             set_solves.set(entries.clone());
-            save_snapshot(&entries, set_solve_storage_error);
+            save_snapshot(entries, set_solve_storage_error);
             set_preferences.set(current.clone());
             persist_preferences(&current, set_preferences_storage_error);
             set_selected_puzzle.set(choice);
@@ -1717,7 +1717,7 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             current.active_session_id = active_imported_session.id;
             current.active_puzzle_key = active_puzzle_key;
             set_solves.set(entries.clone());
-            save_snapshot(&entries, set_solve_storage_error);
+            save_snapshot(entries, set_solve_storage_error);
             set_preferences.set(current.clone());
             persist_preferences(&current, set_preferences_storage_error);
             set_selected_puzzle.set(active_choice);
@@ -2173,7 +2173,7 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             }
         }
         set_solves.set(entries.clone());
-        save_snapshot(&entries, set_solve_storage_error);
+        save_snapshot(entries, set_solve_storage_error);
         set_status_message.set(format!("選択した{}件を{}に変更しました", ids_to_update.len(), label));
     });
     let bulk_penalty_ok = {
@@ -2241,7 +2241,7 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
         }
         let moved_count = ids_to_move.len();
         set_solves.set(entries.clone());
-        save_snapshot(&entries, set_solve_storage_error);
+        save_snapshot(entries, set_solve_storage_error);
         set_selected_solve_ids.set(std::collections::HashSet::new());
         set_bulk_target_session_id.set(String::new());
         set_status_message.set(format!("{}件を「{}」へ移動しました", moved_count, target_name));
@@ -2286,7 +2286,7 @@ let mut existing_ids = entries.iter()
         }
         entries.sort_by_key(|solve| (solve.timestamp_ms, solve.id));
         set_solves.set(entries.clone());
-        save_snapshot(&entries, set_solve_storage_error);
+        save_snapshot(entries, set_solve_storage_error);
         set_last_deleted_solves.set(Vec::new());
         set_status_message.set(format!("{}件の記録を復元しました", restored_count));
     };
@@ -2331,7 +2331,7 @@ let mut existing_ids = entries.iter()
         entries.retain(|solve| !ids_to_delete.contains(&solve.id));
         let deleted_count = deleted_entries.len();
         set_solves.set(entries.clone());
-        save_snapshot(&entries, set_solve_storage_error);
+        save_snapshot(entries, set_solve_storage_error);
         set_selected_solve_ids.set(std::collections::HashSet::new());
         set_last_deleted_solves.set(deleted_entries);
         set_status_message.set(format!("{}件の記録を削除しました。元に戻せます", deleted_count));
@@ -2450,7 +2450,7 @@ let mut existing_ids = entries.iter()
         }
         current.sessions.retain(|session| session.id != source_id);
         set_solves.set(entries.clone());
-        save_snapshot(&entries, set_solve_storage_error);
+        save_snapshot(entries, set_solve_storage_error);
         set_preferences.set(current.clone());
         persist_preferences(&current, set_preferences_storage_error);
         set_merge_source_session_id.set(String::new());
@@ -2541,7 +2541,7 @@ let mut existing_ids = entries.iter()
         }
         current.active_session_id = session_id;
         set_solves.set(entries.clone());
-        save_snapshot(&entries, set_solve_storage_error);
+        save_snapshot(entries, set_solve_storage_error);
         set_preferences.set(current.clone());
         persist_preferences(&current, set_preferences_storage_error);
         set_split_session_name.set(String::new());
@@ -2588,7 +2588,7 @@ let mut existing_ids = entries.iter()
         let mut entries = solves.get_untracked();
         entries.retain(|solve| solve.session_id != deleted_id);
         set_solves.set(entries.clone());
-        save_snapshot(&entries, set_solve_storage_error);
+        save_snapshot(entries, set_solve_storage_error);
         set_preferences.set(current.clone());
         persist_preferences(&current, set_preferences_storage_error);
         set_status_message.set("セッションと記録を削除しました".to_string());

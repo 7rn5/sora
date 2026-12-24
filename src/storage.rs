@@ -605,10 +605,11 @@ pub async fn load_initial_data() -> (Vec<Solve>, Preferences) {
     futures_util::future::join(load_solves_async(), load_preferences_async()).await
 }
 
-pub async fn save_solves(solves: &[Solve]) -> Result<(), String> {
+pub async fn save_solves(solves: Vec<Solve>) -> Result<(), String> {
     let compact_solves = solves.iter()
         .map(CompactSolve::try_from)
         .collect::<Result<Vec<_>, _>>()?;
+    drop(solves);
     let value = CompactSolveHistory {
         version: STORAGE_FORMAT_VERSION,
         solves: compact_solves,

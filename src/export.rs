@@ -1043,6 +1043,31 @@ mod tests {
     }
 
     #[test]
+    fn version_two_backup_includes_rgb_settings_but_not_background_image() {
+        let mut preferences = Preferences::default();
+        preferences.background_color = "#1234ab".to_string();
+        preferences.timer_background = Some("data:image/png;base64,local-only".to_string());
+
+        let json = backup_json_with_preferences(
+            &[],
+            &[Session { id: "default".to_string(), name: "Main".to_string(), created_at_ms: 0 }],
+            "default",
+            "333",
+            &[],
+            &[],
+            &preferences,
+        ).expect("version two backup should serialize");
+
+        let value: serde_json::Value =
+            serde_json::from_str(&json).expect("backup should be valid JSON");
+        assert_eq!(value["version"], 2);
+        assert_eq!(value["preferences"]["palette"]["background"]["r"], 18);
+        assert_eq!(value["preferences"]["palette"]["background"]["g"], 52);
+        assert_eq!(value["preferences"]["palette"]["background"]["b"], 171);
+        assert!(value["preferences"].get("timer_background").is_none());
+    }
+
+    #[test]
     fn cstimer_import_defaults_missing_scramble_type_to_three_by_three() {
         let raw = r#"{
             "session1": [[[0, 10000], "R U R'", "", null]],

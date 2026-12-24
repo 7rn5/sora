@@ -5,10 +5,9 @@ use crate::{stats, storage};
 use crate::timer::{self, TimerPhase};
 use leptos::prelude::*;
 
-pub(super) fn save_snapshot(solves: &[Solve], set_solve_storage_error: WriteSignal<Option<String>>) {
-    let snapshot = solves.to_vec();
+pub(super) fn save_snapshot(solves: Vec<Solve>, set_solve_storage_error: WriteSignal<Option<String>>) {
     wasm_bindgen_futures::spawn_local(async move {
-        match storage::save_solves(&snapshot).await {
+        match storage::save_solves(solves).await {
             Ok(()) => set_solve_storage_error.set(None),
             Err(error) => {
                 web_sys::console::error_1(&format!("sora: {error}").into());
@@ -54,7 +53,7 @@ pub(super) fn update_solve_penalty(
     if let Some(solve) = entries.iter_mut().find(|solve| solve.id == solve_id) {
         solve.penalty = penalty;
         set_solves.set(entries.clone());
-        save_snapshot(&entries, set_solve_storage_error);
+        save_snapshot(entries, set_solve_storage_error);
     }
 }
 
@@ -68,7 +67,7 @@ pub(super) fn delete_solve(
     let index = entries.iter().position(|solve| solve.id == solve_id)?;
     let deleted = entries.remove(index);
     set_solves.set(entries.clone());
-    save_snapshot(&entries, set_solve_storage_error);
+    save_snapshot(entries, set_solve_storage_error);
     Some(deleted)
 }
 
@@ -83,7 +82,7 @@ pub(super) fn update_solve_comment(
     if let Some(solve) = entries.iter_mut().find(|solve| solve.id == solve_id) {
         solve.comment = comment.trim().chars().take(120).collect();
         set_solves.set(entries.clone());
-        save_snapshot(&entries, set_solve_storage_error);
+        save_snapshot(entries, set_solve_storage_error);
     }
 }
 
@@ -106,7 +105,7 @@ pub(super) fn update_solve_time(
         solve.split_times_ms.clear();
     }
     set_solves.set(entries.clone());
-    save_snapshot(&entries, set_solve_storage_error);
+    save_snapshot(entries, set_solve_storage_error);
     true
 }
 
@@ -146,7 +145,7 @@ pub(super) fn append_solve(
         .is_some_and(|time| previous_best.is_none_or(|best| time < best));
     entries.push(new_solve);
     set_solves.set(entries.clone());
-    save_snapshot(&entries, set_solve_storage_error);
+    save_snapshot(entries, set_solve_storage_error);
     is_new_personal_best
 }
 
