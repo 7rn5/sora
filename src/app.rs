@@ -3254,7 +3254,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 <div class="topbar-center">
                     <span class="live-dot"></span>
                     <span>{current_session_name}</span>
-                    <span class="topbar-divider"></span>
+                    <span class="topbar-divider" style:display=move || if active_page.get() == Page::Timer { "inline-block" } else { "none" }></span>
                     <select
                         class="topbar-puzzle-select"
                         aria-label="パズルを切り替え"
