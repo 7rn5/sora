@@ -329,6 +329,7 @@ pub fn App() -> impl IntoView {
     let (scramble_history, set_scramble_history) = signal(vec![scramble.get_untracked()]);
     let (scramble_history_index, set_scramble_history_index) = signal(0_usize);
     let (phase, set_phase) = signal(TimerPhase::Idle);
+    let (clock_timestamp_ms, set_clock_timestamp_ms) = signal(wall_clock_ms());
     let (metronome_beat, set_metronome_beat) = signal(0_u8);
     let (elapsed_ms, set_elapsed_ms) = signal(0.0_f64);
     let (phase_splits_ms, set_phase_splits_ms) = signal(Vec::<u64>::new());
@@ -402,9 +403,17 @@ pub fn App() -> impl IntoView {
     let tick_set_pending = set_pending_penalty;
     let tick_started_at = started_at;
     let tick_set_metronome_beat = set_metronome_beat;
+    let tick_set_clock_timestamp_ms = set_clock_timestamp_ms;
+    let mut last_clock_bucket = wall_clock_ms() / 5_000;
     let mut last_metronome_beat = None::<u64>;
     let interval_callback = Closure::wrap(Box::new(move || {
         let now = browser_now();
+        let wall_now = wall_clock_ms();
+        let clock_bucket = wall_now / 5_000;
+        if clock_bucket != last_clock_bucket {
+            tick_set_clock_timestamp_ms.set(wall_now);
+            last_clock_bucket = clock_bucket;
+        }
         match tick_phase.get_untracked() {
             TimerPhase::Running => {
                 let elapsed = (now - tick_started_at.get_untracked()).max(0.0);
@@ -1166,7 +1175,7 @@ pub fn App() -> impl IntoView {
         let query = algorithm_search.get().trim().to_lowercase();
         let category = algorithm_category_filter.get();
         let due_filter = algorithm_due_filter.get();
-        let now = wall_clock_ms();
+        let now = clock_timestamp_ms.get();
         let mut items = preferences.get().saved_algorithms;
         items.retain(|item| {
             (category == "all" || item.category == category)
@@ -1183,7 +1192,7 @@ pub fn App() -> impl IntoView {
     };
 
     let due_algorithm_count = move || {
-        let now = wall_clock_ms();
+        let now = clock_timestamp_ms.get();
         preferences.get().saved_algorithms.iter()
             .filter(|algorithm| algorithm.due_at_ms <= now)
             .count()
@@ -3605,7 +3614,7 @@ pub fn App() -> impl IntoView {
                                                 let last_practiced = algorithm.last_practiced_at_ms
                                                     .map(local_datetime_label)
                                                     .unwrap_or_else(|| "未練習".to_string());
-                                                let due = algorithm.due_at_ms <= wall_clock_ms();
+                                                let due = algorithm.due_at_ms <= clock_timestamp_ms.get();
                                                 let due_text = if due {
                                                     "復習待ち".to_string()
                                                 } else {
