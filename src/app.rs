@@ -41,6 +41,16 @@ fn local_day_index(timestamp_ms: u64) -> i64 {
     (local_timestamp / 86_400_000.0).floor() as i64
 }
 
+fn local_date_label(timestamp_ms: u64) -> String {
+    let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(timestamp_ms as f64));
+    format!(
+        "{:04}-{:02}-{:02}",
+        date.get_full_year(),
+        date.get_month() + 1,
+        date.get_date()
+    )
+}
+
 fn solve_label(solve: &Solve) -> String {
     match solve.effective_time_ms() {
         Some(milliseconds) => format!(
@@ -1964,6 +1974,7 @@ pub fn App() -> impl IntoView {
         stats::compare_sessions(&solves.get(), &current.sessions, selected_puzzle.get().key)
     };
     let phase_statistics = move || stats::phase_statistics(&selected_solves());
+    let personal_best_progress = move || stats::personal_best_progress(&selected_solves());
 
     let mean_display = move || {
         stat()
@@ -2897,6 +2908,48 @@ pub fn App() -> impl IntoView {
                                         <div class="chart-caption"><span>"速い"</span><span>"古い → 新しい"</span><span>"遅い"</span></div>
                                     </section>
                                 </div>
+                                <section class="panel pb-progress-panel">
+                                    <div class="side-heading">
+                                        <span>"単発PBの更新履歴"</span>
+                                        <span class="muted-count">{move || format!("{}回", personal_best_progress().len())}</span>
+                                    </div>
+                                    <p class="comparison-description">"記録日時順に、単発ベストが更新された試技を表示します。DNFはPB判定から除外します。"</p>
+                                    {move || {
+                                        let points = personal_best_progress();
+                                        if points.is_empty() {
+                                            view! { <div class="empty-state"><span>"PBを記録できる試技がありません。"</span></div> }.into_any()
+                                        } else {
+                                            let total = points.len();
+                                            let rows = points.into_iter().rev().take(10).map(|point| {
+                                                let date = local_date_label(point.timestamp_ms);
+                                                let time = timer::format_time_ms(point.time_ms);
+                                                let improvement = point.improvement_ms
+                                                    .map(|value| format!("-{}", timer::format_time_ms(value)))
+                                                    .unwrap_or_else(|| "初PB".to_string());
+                                                view! {
+                                                    <div class="pb-progress-row">
+                                                        <span><small>"試技"</small>{format!("#{}", point.attempt_number)}</span>
+                                                        <span><small>"日付"</small>{date}</span>
+                                                        <strong>{time}</strong>
+                                                        <span class="pb-improvement"><small>"更新幅"</small>{improvement}</span>
+                                                    </div>
+                                                }
+                                            }).collect_view();
+                                            view! {
+                                                <div class="pb-progress-summary">
+                                                    <strong>{total}" 回"</strong>
+                                                    <small>"単発PBを更新"</small>
+                                                </div>
+                                                <div class="pb-progress-list">
+                                                    <div class="pb-progress-header">
+                                                        <span>"試技"</span><span>"日付"</span><span>"PBタイム"</span><span>"更新幅"</span>
+                                                    </div>
+                                                    {rows}
+                                                </div>
+                                            }.into_any()
+                                        }
+                                    }}
+                                </section>
                                 <section class="panel phase-statistics-panel">
                                     <div class="side-heading">
                                         <span>"区間タイム分析"</span>
