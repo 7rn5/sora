@@ -1,0 +1,128 @@
+use crate::models::SavedAlgorithm;
+
+const DAY_MS: u64 = 86_400_000;
+const AGAIN_DELAY_MS: u64 = 300_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReviewGrade {
+    Again,
+    Hard,
+    Good,
+    Easy,
+}
+
+fn multiply_ceil(value: u32, numerator: u32, denominator: u32) -> u32 {
+    value
+        .saturating_mul(numerator)
+        .saturating_add(denominator.saturating_sub(1))
+        / denominator.max(1)
+}
+
+pub fn apply_review(algorithm: &mut SavedAlgorithm, grade: ReviewGrade, now_ms: u64) {
+    algorithm.last_practiced_at_ms = Some(now_ms);
+
+    if grade == ReviewGrade::Again {
+        algorithm.repetitions = 0;
+        algorithm.interval_days = 0;
+        algorithm.due_at_ms = now_ms.saturating_add(AGAIN_DELAY_MS);
+        return;
+    }
+
+    let next_interval = match grade {
+        ReviewGrade::Again => 0,
+        ReviewGrade::Hard => {
+            if algorithm.repetitions == 0 {
+                1
+            } else {
+                multiply_ceil(algorithm.interval_days.max(1), 6, 5).max(1)
+            }
+        }
+        ReviewGrade::Good => match algorithm.repetitions {
+            0 => 1,
+            1 => 3,
+            _ => multiply_ceil(algorithm.interval_days.max(1), 5, 2).max(1),
+        },
+        ReviewGrade::Easy => {
+            if algorithm.repetitions == 0 {
+                4
+            } else {
+                algorithm.interval_days.max(1).saturating_mul(3).max(1)
+            }
+        }
+    };
+
+    algorithm.repetitions = algorithm.repetitions.saturating_add(1);
+    algorithm.interval_days = next_interval;
+    algorithm.due_at_ms = now_ms.saturating_add(u64::from(next_interval).saturating_mul(DAY_MS));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn algorithm() -> SavedAlgorithm {
+        SavedAlgorithm {
+            id: "algorithm-1".to_string(),
+            name: "Sune".to_string(),
+            category: "OLL".to_string(),
+            puzzle_key: "333".to_string(),
+            algorithm: "R U R' U R U2 R'".to_string(),
+            notes: String::new(),
+            created_at_ms: 0,
+            last_practiced_at_ms: None,
+            due_at_ms: 0,
+            repetitions: 0,
+            interval_days: 0,
+        }
+    }
+
+    #[test]
+    fn good_reviews_increase_intervals_progressively() {
+        let mut card = algorithm();
+        apply_review(&mut card, ReviewGrade::Good, 1_000);
+        assert_eq!(card.repetitions, 1);
+        assert_eq!(card.interval_days, 1);
+        assert_eq!(card.due_at_ms, 1_000 + DAY_MS);
+
+        apply_review(&mut card, ReviewGrade::Good, 2_000);
+        assert_eq!(card.repetitions, 2);
+        assert_eq!(card.interval_days, 3);
+
+        apply_review(&mut card, ReviewGrade::Good, 3_000);
+        assert_eq!(card.repetitions, 3);
+        assert_eq!(card.interval_days, 8);
+    }
+
+    #[test]
+    fn again_resets_progress_and_schedules_a_short_retry() {
+        let mut card = algorithm();
+        card.repetitions = 5;
+        card.interval_days = 30;
+
+        apply_review(&mut card, ReviewGrade::Again, 10_000);
+
+        assert_eq!(card.repetitions, 0);
+        assert_eq!(card.interval_days, 0);
+        assert_eq!(card.last_practiced_at_ms, Some(10_000));
+        assert_eq!(card.due_at_ms, 10_000 + AGAIN_DELAY_MS);
+    }
+
+    #[test]
+    fn hard_and_easy_grades_use_distinct_intervals() {
+        let mut hard = algorithm();
+        apply_review(&mut hard, ReviewGrade::Hard, 0);
+        assert_eq!(hard.interval_days, 1);
+        hard.interval_days = 5;
+        hard.repetitions = 2;
+        apply_review(&mut hard, ReviewGrade::Hard, 1);
+        assert_eq!(hard.interval_days, 6);
+
+        let mut easy = algorithm();
+        apply_review(&mut easy, ReviewGrade::Easy, 0);
+        assert_eq!(easy.interval_days, 4);
+        easy.repetitions = 2;
+        easy.interval_days = 4;
+        apply_review(&mut easy, ReviewGrade::Easy, 1);
+        assert_eq!(easy.interval_days, 12);
+    }
+}
