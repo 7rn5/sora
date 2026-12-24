@@ -668,3 +668,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 /* Statistics scope selector. */
 .stats-scope-select{min-width:180px;min-height:42px;padding:8px 12px;font-size:12px}
 @media(max-width:560px){.stats-scope-select{width:100%;min-width:0}}
+
+
+.solve-tps{display:block;margin-top:2px;color:var(--muted);font:10px var(--mono);font-variant-numeric:tabular-nums}
+@media(max-width:560px){.solve-tps{font-size:9px}}
