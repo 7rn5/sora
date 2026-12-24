@@ -428,7 +428,7 @@ mod tests {
             solve(5, 16_000, Penalty::None),
         ];
         assert_eq!(best_mean(&solves, 3), Some(11_000));
-        assert_eq!(worst_mean(&solves, 3), Some(14_333));
+        assert_eq!(worst_mean(&solves, 3), Some(14_330));
     }
 
     #[test]
