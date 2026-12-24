@@ -1118,6 +1118,10 @@ mod tests {
             hard_count: 1,
             good_count: 1,
             easy_count: 1,
+            practice_attempts: 2,
+            practice_total_time_ms: 3_500,
+            practice_best_time_ms: Some(1_500),
+            practice_last_time_ms: Some(2_000),
         }];
         let json = backup_json(&[sample_solve("")], &sessions, "default", "333", &saved, &algorithms)
             .expect("backup should serialize");
