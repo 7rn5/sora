@@ -274,7 +274,8 @@ pub fn parse_csv_document(raw: &str) -> Result<CsvImportDocument, String> {
         let mut split_times_ms = Vec::new();
         if !fields[9].trim().is_empty() {
             let mut cumulative = 0_u64;
-            for segment in fields[9].split(" / ") {
+            let mut segments = fields[9].split(" / ").peekable();
+            while let Some(segment) = segments.next() {
                 let duration = timer::parse_time_ms(segment.trim())
                     .map_err(|_| format!("{}行目の区間タイムが正しくありません", line_number))?;
                 if duration == 0 {
@@ -283,10 +284,17 @@ pub fn parse_csv_document(raw: &str) -> Result<CsvImportDocument, String> {
                 cumulative = cumulative
                     .checked_add(duration)
                     .ok_or_else(|| format!("{}行目の区間タイムが大きすぎます", line_number))?;
-                if cumulative >= time_ms {
+
+                let is_last_segment = segments.peek().is_none();
+                if cumulative > time_ms || (!is_last_segment && cumulative >= time_ms) {
                     return Err(format!("{}行目の区間合計が試技タイム以上です", line_number));
                 }
-                split_times_ms.push(cumulative);
+                if !is_last_segment {
+                    split_times_ms.push(cumulative);
+                }
+            }
+            if cumulative != time_ms {
+                return Err(format!("{}行目の区間合計が試技タイムと一致しません", line_number));
             }
         }
 

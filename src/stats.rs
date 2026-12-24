@@ -165,10 +165,11 @@ pub fn next_ao5_target(solves: &[Solve]) -> Option<NextAo5Target> {
         trimmed_average(&window, 5)
     };
 
-    if score_for(0).is_none_or(|average| average >= personal_best) {
+    // A zero duration is treated as missing; 10ms is the smallest measurable time.
+    if score_for(10).is_none_or(|average| average >= personal_best) {
         return Some(NextAo5Target::Impossible);
     }
-    let mut lowest_success = 0_u64;
+    let mut lowest_success = 10_u64;
     let mut highest_success = u64::MAX;
     while lowest_success < highest_success {
         let midpoint = lowest_success + (highest_success - lowest_success) / 2 + 1;
