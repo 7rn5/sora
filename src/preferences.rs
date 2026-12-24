@@ -38,6 +38,92 @@ pub struct Preferences {
 }
 
 impl Preferences {
+    /// Checks persisted settings before they are accepted during startup or migration.
+    pub fn validate_for_storage(&self) -> Result<(), String> {
+        if self.sessions.is_empty() || self.sessions.len() > 50 {
+            return Err("セッション数が正しくありません".to_string());
+        }
+
+        let session_ids: std::collections::HashSet<&str> =
+            self.sessions.iter().map(|session| session.id.as_str()).collect();
+        if session_ids.len() != self.sessions.len()
+            || self.sessions.iter().any(|session| {
+                session.id.trim().is_empty() || session.name.trim().is_empty()
+            })
+        {
+            return Err("セッション情報が正しくありません".to_string());
+        }
+        if !session_ids.contains(self.active_session_id.as_str()) {
+            return Err("選択中セッションが見つかりません".to_string());
+        }
+        if !crate::scramble::PUZZLES.iter()
+            .any(|puzzle| puzzle.key == self.active_puzzle_key)
+        {
+            return Err("選択中の種目が見つかりません".to_string());
+        }
+
+        if self.saved_scrambles.len() > 100 {
+            return Err("保存スクランブルは100件まで保存できます".to_string());
+        }
+        let scramble_ids: std::collections::HashSet<&str> =
+            self.saved_scrambles.iter().map(|saved| saved.id.as_str()).collect();
+        if scramble_ids.len() != self.saved_scrambles.len() {
+            return Err("保存スクランブルのIDが重複しています".to_string());
+        }
+        for saved in &self.saved_scrambles {
+            if saved.id.trim().is_empty() || saved.name.trim().is_empty() {
+                return Err("保存スクランブルの情報が正しくありません".to_string());
+            }
+            let choice = crate::scramble::PUZZLES.iter()
+                .find(|puzzle| puzzle.key == saved.puzzle_key)
+                .copied()
+                .ok_or_else(|| "保存スクランブルに未対応の種目があります".to_string())?;
+            crate::scramble::validate_scramble(choice, &saved.algorithm)
+                .map_err(|_| "保存スクランブルの手順が正しくありません".to_string())?;
+        }
+
+        if self.saved_algorithms.len() > 500 {
+            return Err("アルゴリズムは500件まで保存できます".to_string());
+        }
+        let algorithm_ids: std::collections::HashSet<&str> =
+            self.saved_algorithms.iter().map(|algorithm| algorithm.id.as_str()).collect();
+        if algorithm_ids.len() != self.saved_algorithms.len() {
+            return Err("アルゴリズムIDが重複しています".to_string());
+        }
+        for algorithm in &self.saved_algorithms {
+            if algorithm.id.trim().is_empty()
+                || algorithm.name.trim().is_empty()
+                || algorithm.name.chars().count() > 48
+                || !matches!(
+                    algorithm.category.as_str(),
+                    "OLL" | "PLL" | "F2L" | "ZBLL" | "CLL" | "Other"
+                )
+                || algorithm.category.chars().count() > 16
+                || algorithm.repetitions > algorithm.review_count
+                || algorithm.notes.chars().count() > 500
+                || algorithm.algorithm.trim().is_empty()
+                || algorithm.algorithm.chars().count() > 256
+                || (algorithm.review_count != u32::MAX
+                    && u64::from(algorithm.again_count)
+                        + u64::from(algorithm.hard_count)
+                        + u64::from(algorithm.good_count)
+                        + u64::from(algorithm.easy_count)
+                        > u64::from(algorithm.review_count))
+            {
+                return Err("アルゴリズムライブラリのデータが正しくありません".to_string());
+            }
+
+            let choice = crate::scramble::PUZZLES.iter()
+                .find(|puzzle| puzzle.key == algorithm.puzzle_key)
+                .copied()
+                .ok_or_else(|| "アルゴリズムに未対応の種目があります".to_string())?;
+            crate::scramble::validate_scramble(choice, &algorithm.algorithm)
+                .map_err(|_| "アルゴリズムの手順が正しくありません".to_string())?;
+        }
+
+        Ok(())
+    }
+
     /// Migrates only the untouched original light palette to the current black-and-white default.
     /// User-selected palettes and custom colors are preserved.
     pub fn migrate_legacy_light_palette(&mut self) -> bool {
@@ -139,6 +225,67 @@ impl Default for Preferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_preferences_pass_storage_validation() {
+        assert!(Preferences::default().validate_for_storage().is_ok());
+    }
+
+    #[test]
+    fn storage_validation_rejects_invalid_session_references() {
+        let mut preferences = Preferences::default();
+        preferences.active_session_id = "missing".to_string();
+        assert!(preferences.validate_for_storage().is_err());
+
+        let mut preferences = Preferences::default();
+        preferences.sessions.push(Session {
+            id: "default".to_string(),
+            name: "Duplicate".to_string(),
+            created_at_ms: 1,
+        });
+        assert!(preferences.validate_for_storage().is_err());
+    }
+
+    #[test]
+    fn storage_validation_rejects_invalid_saved_scrambles() {
+        let mut preferences = Preferences::default();
+        preferences.saved_scrambles.push(SavedScramble {
+            id: "saved-1".to_string(),
+            name: "Invalid".to_string(),
+            puzzle_key: "unknown".to_string(),
+            algorithm: "R U".to_string(),
+            created_at_ms: 1,
+        });
+        assert!(preferences.validate_for_storage().is_err());
+    }
+
+    #[test]
+    fn storage_validation_rejects_invalid_saved_algorithms() {
+        let mut preferences = Preferences::default();
+        preferences.saved_algorithms.push(SavedAlgorithm {
+            id: "algorithm-1".to_string(),
+            name: "Invalid".to_string(),
+            category: "UNKNOWN".to_string(),
+            puzzle_key: "333".to_string(),
+            algorithm: "R U".to_string(),
+            notes: String::new(),
+            created_at_ms: 1,
+            last_practiced_at_ms: None,
+            due_at_ms: 1,
+            repetitions: 0,
+            interval_days: 0,
+            review_count: 0,
+            again_count: 0,
+            hard_count: 0,
+            good_count: 0,
+            easy_count: 0,
+            practice_attempts: 0,
+            practice_total_time_ms: 0,
+            practice_best_time_ms: None,
+            practice_last_time_ms: None,
+        });
+        assert!(preferences.validate_for_storage().is_err());
+    }
 
     #[test]
     fn default_palette_is_black_with_white_text() {

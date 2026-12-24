@@ -358,8 +358,6 @@ async fn migrate_old_postcard<T: for<'de> Deserialize<'de> + Serialize>(
     let value: T = postcard::from_bytes(&bytes)
         .map_err(|error| format!("旧Postcardデータを解析できません: {error}"))?;
     save_postcard(new_key, &value).await?;
-    storage.remove_item(old_key)
-        .map_err(|error| format!("旧Postcardデータを削除できません: {error:?}"))?;
     Ok(Some(value))
 }
 
@@ -424,7 +422,12 @@ async fn load_solves_async() -> Vec<Solve> {
 
 async fn load_preferences_async() -> Preferences {
     match load_postcard::<CompactPreferences>(PREFERENCES_POSTCARD_KEY).await {
-        Ok(Some(compact)) => match Preferences::try_from(compact) {
+        Ok(Some(compact)) => match Preferences::try_from(compact)
+            .and_then(|preferences| {
+                preferences.validate_for_storage()?;
+                Ok(preferences)
+            })
+        {
             Ok(preferences) => {
                 remove_legacy_keys(PREFERENCES_POSTCARD_KEY, PREFERENCES_KEY);
                 return preferences;
@@ -439,7 +442,12 @@ async fn load_preferences_async() -> Preferences {
         "sora.preferences.postcard.v1",
         PREFERENCES_POSTCARD_KEY,
     ).await {
-        Ok(Some(compact)) => match Preferences::try_from(compact) {
+        Ok(Some(compact)) => match Preferences::try_from(compact)
+            .and_then(|preferences| {
+                preferences.validate_for_storage()?;
+                Ok(preferences)
+            })
+        {
             Ok(preferences) => {
                 remove_legacy_keys("sora.preferences.postcard.v1", PREFERENCES_KEY);
                 return preferences;
@@ -458,6 +466,10 @@ async fn load_preferences_async() -> Preferences {
             return Preferences::default();
         }
     };
+    if let Err(error) = preferences.validate_for_storage() {
+        log_storage_error("旧JSON設定を復元できません", &error);
+        return Preferences::default();
+    }
 
     if preferences.migrate_legacy_light_palette() {
         web_sys::console::info_1(&"sora: legacy palette migrated".into());
