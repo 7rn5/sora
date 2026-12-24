@@ -73,7 +73,7 @@ pub fn csv_document(solves: &[Solve], session_name: &str) -> String {
     csv
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CsvImportDocument {
     pub session_name: String,
     pub puzzle_key: String,
@@ -485,7 +485,7 @@ pub fn parse_algorithm_csv_document(raw: &str, imported_at_ms: u64) -> Result<Ve
     Ok(algorithms)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TimerHistoryImportDocument {
     pub sessions: Vec<Session>,
     pub solves: Vec<Solve>,
