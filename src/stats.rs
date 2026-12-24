@@ -3,6 +3,8 @@ use crate::models::{Penalty, Session, Solve};
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SessionStats {
     pub solves: usize,
+    pub total_time_ms: u64,
+    pub dnf_rate_tenths_percent: Option<u16>,
     pub best_single_ms: Option<u64>,
     pub worst_single_ms: Option<u64>,
     pub mean_ms: Option<u64>,
@@ -460,6 +462,15 @@ pub fn phase_statistics(solves: &[Solve]) -> Vec<PhaseStatistics> {
 
 pub fn calculate(solves: &[Solve]) -> SessionStats {
     let valid: Vec<u64> = solves.iter().filter_map(measured_time_ms).collect();
+    let total_time_sum = solves.iter()
+        .map(|solve| u128::from(solve.time_ms))
+        .sum::<u128>();
+    let total_time_ms = total_time_sum.min(u128::from(u64::MAX)) as u64;
+    let dnf_count = solves.iter().filter(|solve| solve.penalty == Penalty::Dnf).count();
+    let dnf_rate_tenths_percent = (!solves.is_empty()).then(|| {
+        ((dnf_count as u128 * 1_000 + solves.len() as u128 / 2)
+            / solves.len() as u128) as u16
+    });
     let mean_sum: u128 = valid.iter().map(|value| u128::from(*value)).sum();
     let mean_ms = rounded_average_ms(mean_sum, valid.len());
     let stddev_ms = if valid.is_empty() {
@@ -485,6 +496,8 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
 
     SessionStats {
         solves: solves.len(),
+        total_time_ms,
+        dnf_rate_tenths_percent,
         best_single_ms: valid.iter().copied().min(),
         worst_single_ms: valid.iter().copied().max(),
         mean_ms,
@@ -508,7 +521,7 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
         best_mean3_ms: best_mean(solves, 3),
         worst_mean3_ms: worst_mean(solves, 3),
         median_ms,
-        dnf_count: solves.iter().filter(|solve| solve.penalty == Penalty::Dnf).count(),
+        dnf_count,
         plus_two_count: solves.iter().filter(|solve| solve.penalty == Penalty::PlusTwo).count(),
     }
 }
@@ -519,6 +532,26 @@ mod tests {
 
     fn solve(id: u64, time_ms: u64, penalty: Penalty) -> Solve {
         Solve { id, time_ms, scramble: String::new(), puzzle_key: "333".to_string(), session_id: "default".to_string(), comment: String::new(), penalty, timestamp_ms: id, split_times_ms: Vec::new() }
+    }
+
+    #[test]
+    fn total_time_uses_raw_solve_duration_and_dnf_rate_uses_all_attempts() {
+        let solves = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 11_000, Penalty::PlusTwo),
+            solve(3, 0, Penalty::Dnf),
+        ];
+        let result = calculate(&solves);
+        assert_eq!(result.total_time_ms, 21_000);
+        assert_eq!(result.dnf_count, 1);
+        assert_eq!(result.dnf_rate_tenths_percent, Some(333));
+    }
+
+    #[test]
+    fn total_time_and_dnf_rate_are_zero_for_empty_history() {
+        let result = calculate(&[]);
+        assert_eq!(result.total_time_ms, 0);
+        assert_eq!(result.dnf_rate_tenths_percent, None);
     }
 
     #[test]
