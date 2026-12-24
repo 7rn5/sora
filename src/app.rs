@@ -1224,9 +1224,11 @@ pub fn App() -> impl IntoView {
             };
 
             for (index, solve) in imported.solves.iter().enumerate() {
-                if let Err(error) = scramble::validate_scramble(choice, &solve.scramble) {
-                    set_status_message.set(format!("{}件目のスクランブルが正しくありません: {}", index + 1, error));
-                    return;
+                if !solve.scramble.trim().is_empty() {
+                    if let Err(error) = scramble::validate_scramble(choice, &solve.scramble) {
+                        set_status_message.set(format!("{}件目のスクランブルが正しくありません: {}", index + 1, error));
+                        return;
+                    }
                 }
                 if !solve.split_times_ms.is_empty()
                     && stats::phase_durations_ms(solve).len() != solve.split_times_ms.len() + 1
