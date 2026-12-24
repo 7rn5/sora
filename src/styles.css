@@ -389,3 +389,10 @@ a{color:inherit;text-decoration:none}
 .pb-progress-row>strong{font:600 12px var(--mono);color:var(--text)}
 .pb-improvement{color:var(--success)}
 @media(max-width:600px){.pb-progress-panel{padding:12px}.pb-progress-header{display:none}.pb-progress-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px 5px}.pb-progress-row>span small{display:block}.pb-progress-row>strong{font-size:11px}}
+
+
+/* Replay a solve's original scramble without changing its saved result. */
+.row-actions .row-replay{min-width:25px;padding:0 5px;font-size:12px;color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.row-actions .row-replay:hover:not(:disabled){color:var(--text);border-color:var(--text)}
+.row-actions .row-replay:disabled{opacity:.35;cursor:not-allowed}
+@media(max-width:560px){.row-actions .row-replay{min-width:22px;padding-inline:3px;font-size:11px}}
