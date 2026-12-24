@@ -89,7 +89,7 @@ fn csv_unescape_formula_prefix(value: &str) -> &str {
     }
 }
 
-fn parse_csv_rows(raw: &str) -> Result<Vec<Vec<String>>, String> {
+fn parse_delimited_rows(raw: &str, delimiter: char) -> Result<Vec<Vec<String>>, String> {
     let input = raw.strip_prefix('\u{FEFF}').unwrap_or(raw);
     let mut rows = Vec::<Vec<String>>::new();
     let mut row = Vec::<String>::new();
@@ -121,7 +121,7 @@ fn parse_csv_rows(raw: &str) -> Result<Vec<Vec<String>>, String> {
         match character {
             '"' if field.is_empty() && !quote_closed => inside_quotes = true,
             '"' => return Err("CSVの引用符の位置が正しくありません".to_string()),
-            ',' => {
+            character if character == delimiter => {
                 row.push(std::mem::take(&mut field));
                 quote_closed = false;
             }
@@ -152,6 +152,10 @@ fn parse_csv_rows(raw: &str) -> Result<Vec<Vec<String>>, String> {
     }
 
     Ok(rows)
+}
+
+fn parse_csv_rows(raw: &str) -> Result<Vec<Vec<String>>, String> {
+    parse_delimited_rows(raw, ',')
 }
 
 /// Parses a Sora CSV export. One file must contain a single session and puzzle.
@@ -266,7 +270,7 @@ pub fn parse_csv_document(raw: &str) -> Result<CsvImportDocument, String> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CsTimerImportDocument {
+pub struct TimerHistoryImportDocument {
     pub sessions: Vec<Session>,
     pub solves: Vec<Solve>,
     pub missing_timestamps: usize,
@@ -311,7 +315,7 @@ fn cstimer_session_name(value: Option<&serde_json::Value>, key: u64) -> String {
 
 /// Parses the full JSON backup exported by csTimer.
 /// Unsupported scramble types are rejected rather than being assigned to the wrong event.
-pub fn parse_cstimer_json(raw: &str, imported_at_ms: u64) -> Result<CsTimerImportDocument, String> {
+pub fn parse_cstimer_json(raw: &str, imported_at_ms: u64) -> Result<TimerHistoryImportDocument, String> {
     if raw.len() > 10 * 1024 * 1024 {
         return Err("csTimerのJSONファイルは10MB以下にしてください".to_string());
     }
@@ -458,7 +462,119 @@ pub fn parse_cstimer_json(raw: &str, imported_at_ms: u64) -> Result<CsTimerImpor
         return Err("Soraでは一度に2,000件まで記録を取り込めます".to_string());
     }
 
-    Ok(CsTimerImportDocument {
+    Ok(TimerHistoryImportDocument {
+        sessions,
+        solves,
+        missing_timestamps,
+    })
+}
+
+/// Parses the semicolon-delimited CSV format commonly exported by Twisty Timer.
+pub fn parse_twisty_timer_csv(
+    raw: &str,
+    imported_at_ms: u64,
+) -> Result<TimerHistoryImportDocument, String> {
+    if raw.len() > 5 * 1024 * 1024 {
+        return Err("Twisty TimerのCSVファイルは5MB以下にしてください".to_string());
+    }
+
+    let input = raw.strip_prefix('\u{FEFF}').unwrap_or(raw);
+    let (header, body) = input.split_once('\n')
+        .ok_or_else(|| "Twisty TimerのCSVにヘッダーまたは記録がありません".to_string())?;
+    let header = header.trim_end_matches('\r').trim();
+    let expected_comma = "Puzzle,Category,Time(millis),Date(millis),Scramble,Penalty,Comment";
+    let expected_semicolon = "Puzzle;Category;Time(millis);Date(millis);Scramble;Penalty;Comment";
+    if header != expected_comma && header != expected_semicolon {
+        return Err("Twisty TimerのCSVヘッダーではありません".to_string());
+    }
+
+    let delimiter = if header == expected_semicolon
+        || body.lines().find(|line| !line.trim().is_empty()).is_some_and(|line| line.contains(';'))
+    {
+        ';'
+    } else {
+        ','
+    };
+    let rows = parse_delimited_rows(body, delimiter)?;
+    if rows.is_empty() {
+        return Err("Twisty TimerのCSVに試技記録がありません".to_string());
+    }
+    if rows.len() > 2_000 {
+        return Err("一度に読み込める記録は2,000件までです".to_string());
+    }
+
+    let mut sessions = Vec::<Session>::new();
+    let mut session_indices = std::collections::HashMap::<(String, String), usize>::new();
+    let mut solves = Vec::with_capacity(rows.len());
+    let mut missing_timestamps = 0_usize;
+
+    for (row_index, fields) in rows.into_iter().enumerate() {
+        let row_number = row_index + 2;
+        if fields.len() != 7 {
+            return Err(format!("{}行目の列数が正しくありません", row_number));
+        }
+
+        let puzzle_key = fields[0].trim();
+        if !crate::scramble::PUZZLES.iter().any(|puzzle| puzzle.key == puzzle_key) {
+            return Err(format!("{}行目の種目「{}」には対応していません", row_number, puzzle_key));
+        }
+        let category = fields[1].trim();
+        let category = if category.is_empty() { "Default" } else { category };
+        let time_ms = fields[2].trim().parse::<u64>()
+            .map_err(|_| format!("{}行目のタイムが正しくありません", row_number))?;
+        let penalty = match fields[5].trim() {
+            "" | "0" | "OK" => Penalty::None,
+            "2000" | "+2" => Penalty::PlusTwo,
+            "-1" | "DNF" => Penalty::Dnf,
+            other => return Err(format!("{}行目に未対応のペナルティ「{}」があります", row_number, other)),
+        };
+        if time_ms == 0 && penalty != Penalty::Dnf {
+            return Err(format!("{}行目のタイムが0です", row_number));
+        }
+        let raw_timestamp = fields[3].trim().parse::<u64>()
+            .map_err(|_| format!("{}行目の日時が正しくありません", row_number))?;
+        let timestamp_ms = if raw_timestamp == 0 {
+            missing_timestamps += 1;
+            imported_at_ms
+        } else {
+            raw_timestamp
+        };
+
+        let group_key = (puzzle_key.to_string(), category.to_string());
+        let session_index = if let Some(index) = session_indices.get(&group_key) {
+            *index
+        } else {
+            if sessions.len() >= 50 {
+                return Err("Soraではセッションを最大50個まで取り込めます".to_string());
+            }
+            let index = sessions.len();
+            let session_name = format!("{} ({})", category, puzzle_key)
+                .chars().take(32).collect::<String>();
+            sessions.push(Session {
+                id: format!("twisty-{}", index + 1),
+                name: session_name,
+                created_at_ms: timestamp_ms,
+            });
+            session_indices.insert(group_key.clone(), index);
+            index
+        };
+
+        sessions[session_index].created_at_ms =
+            sessions[session_index].created_at_ms.min(timestamp_ms);
+        solves.push(Solve {
+            id: 0,
+            time_ms,
+            scramble: fields[4].clone(),
+            puzzle_key: puzzle_key.to_string(),
+            session_id: sessions[session_index].id.clone(),
+            comment: fields[6].clone(),
+            penalty,
+            timestamp_ms,
+            split_times_ms: Vec::new(),
+        });
+    }
+
+    Ok(TimerHistoryImportDocument {
         sessions,
         solves,
         missing_timestamps,
@@ -608,6 +724,42 @@ mod tests {
 
         let malformed = "No.,Session,Event\n1,Main,333\n";
         assert!(parse_csv_document(malformed).is_err());
+    }
+
+    #[test]
+    fn twisty_timer_import_reads_semicolon_rows_and_groups_categories() {
+        let raw = concat!(
+            "Puzzle,Category,Time(millis),Date(millis),Scramble,Penalty,Comment\n",
+            "\"333\";\"Normal\";\"122170\";\"1609701323544\";\"R U R'\";\"0\";\"first, solve\"\n",
+            "\"333\";\"Normal\";\"156540\";\"1609703651758\";\"F' U2 F'\";\"2000\";\"plus two\"\n",
+            "\"222\";\"One Hand\";\"4500\";\"1609704000000\";\"R U\";\"-1\";\"DNF\"\n"
+        );
+        let imported = parse_twisty_timer_csv(raw, 1_800_000_000_000)
+            .expect("Twisty Timer CSV should import");
+        assert_eq!(imported.sessions.len(), 2);
+        assert_eq!(imported.sessions[0].name, "Normal (333)");
+        assert_eq!(imported.sessions[1].name, "One Hand (222)");
+        assert_eq!(imported.solves.len(), 3);
+        assert_eq!(imported.solves[0].time_ms, 122_170);
+        assert_eq!(imported.solves[0].comment, "first, solve");
+        assert_eq!(imported.solves[1].penalty, Penalty::PlusTwo);
+        assert_eq!(imported.solves[2].penalty, Penalty::Dnf);
+        assert_eq!(imported.solves[2].puzzle_key, "222");
+    }
+
+    #[test]
+    fn twisty_timer_import_rejects_unknown_penalties_and_puzzles() {
+        let unknown_penalty = concat!(
+            "Puzzle,Category,Time(millis),Date(millis),Scramble,Penalty,Comment\n",
+            "\"333\";\"Normal\";\"10000\";\"1700000000000\";\"R U\";\"123\";\"\"\n"
+        );
+        assert!(parse_twisty_timer_csv(unknown_penalty, 1_800_000_000_000).is_err());
+
+        let unknown_puzzle = concat!(
+            "Puzzle,Category,Time(millis),Date(millis),Scramble,Penalty,Comment\n",
+            "\"pll\";\"Normal\";\"10000\";\"1700000000000\";\"R U\";\"0\";\"\"\n"
+        );
+        assert!(parse_twisty_timer_csv(unknown_puzzle, 1_800_000_000_000).is_err());
     }
 
     #[test]
