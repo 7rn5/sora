@@ -191,9 +191,7 @@ fn append_solve(
         .filter_map(stats::normalized_time_ms)
         .min();
     let now = wall_clock_ms();
-    let id = now
-        .saturating_mul(1_000)
-        .saturating_add(entries.len() as u64);
+    let id = crate::models::next_solve_id(&entries, now);
     let new_solve = Solve {
         id,
         time_ms: duration_ms,
@@ -242,7 +240,7 @@ fn record_phase_split(
         return Err("計測中ではありません");
     }
 
-    let elapsed = (browser_now() - started_at.get_untracked()).max(0.0) as u64;
+    let elapsed = timer::elapsed_since(started_at.get_untracked(), browser_now()) as u64;
     let mut recorded = splits.get_untracked();
     if recorded.len() >= MAX_TIMER_PHASES - 1 {
         return Err("区間は最大20個まで記録できます");
@@ -418,7 +416,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
         match tick_phase.get_untracked() {
             TimerPhase::Running => {
-                let elapsed = (now - tick_started_at.get_untracked()).max(0.0);
+                let elapsed = timer::elapsed_since(tick_started_at.get_untracked(), now);
                 tick_elapsed.set(elapsed);
                 let current_preferences = tick_preferences.get_untracked();
                 if current_preferences.metronome_vibration_enabled {
@@ -442,7 +440,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 last_metronome_beat = None;
                 tick_set_metronome_beat.set(0);
                 let previous_spent = tick_previous_inspection_elapsed.get_untracked();
-                let spent = (now - tick_inspection_started.get_untracked()).max(0.0);
+                let spent = timer::elapsed_since(tick_inspection_started.get_untracked(), now);
                 if tick_preferences.get_untracked().inspection_vibration_enabled {
                     let vibration_duration = if previous_spent < 12_000.0 && spent >= 12_000.0 {
                         Some(80)
@@ -696,7 +694,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         event.prevent_default();
         match phase.get_untracked() {
             TimerPhase::Running => {
-                let duration = (browser_now() - started_at.get_untracked()).max(0.0) as u64;
+                let duration = timer::elapsed_since(started_at.get_untracked(), browser_now()) as u64;
                 if duration == 0 {
                     set_elapsed_ms.set(0.0);
                     set_phase.set(TimerPhase::Stopped);
@@ -742,7 +740,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         event.prevent_default();
 
         if armed_from_inspection.get_untracked() {
-            let spent = (browser_now() - inspection_started_at.get_untracked()).max(0.0);
+            let spent = timer::elapsed_since(inspection_started_at.get_untracked(), browser_now());
             let penalty = timer::inspection_penalty(spent);
             if penalty == Penalty::Dnf {
                 append_solve(
@@ -794,27 +792,33 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let start_or_stop = move |_| {
         match phase.get_untracked() {
             TimerPhase::Running => {
-                let duration = (browser_now() - started_at.get_untracked()).max(0.0) as u64;
-                let is_new_personal_best = append_solve(
-                    solves,
-                    set_solves,
-                    duration,
-                    scramble.get_untracked(),
-                    selected_puzzle.get_untracked().key.to_string(),
-                    preferences.get_untracked().active_session_id.clone(),
-                    pending_penalty.get_untracked(),
-                    phase_splits_ms.get_untracked(),
-                );
-                set_elapsed_ms.set(duration as f64);
-                set_phase.set(TimerPhase::Stopped);
-                set_status_message.set(if is_new_personal_best {
-                    "自己ベスト更新！".to_string()
+                let duration = timer::elapsed_since(started_at.get_untracked(), browser_now()) as u64;
+                if duration == 0 {
+                    set_elapsed_ms.set(0.0);
+                    set_phase.set(TimerPhase::Stopped);
+                    set_status_message.set("0秒の記録は保存できません".to_string());
                 } else {
-                    "タイムを記録しました".to_string()
-                });
+                    let is_new_personal_best = append_solve(
+                        solves,
+                        set_solves,
+                        duration,
+                        scramble.get_untracked(),
+                        selected_puzzle.get_untracked().key.to_string(),
+                        preferences.get_untracked().active_session_id.clone(),
+                        pending_penalty.get_untracked(),
+                        phase_splits_ms.get_untracked(),
+                    );
+                    set_elapsed_ms.set(duration as f64);
+                    set_phase.set(TimerPhase::Stopped);
+                    set_status_message.set(if is_new_personal_best {
+                        "自己ベスト更新！".to_string()
+                    } else {
+                        "タイムを記録しました".to_string()
+                    });
+                }
             }
             TimerPhase::Inspection => {
-                let spent = (browser_now() - inspection_started_at.get_untracked()).max(0.0);
+                let spent = timer::elapsed_since(inspection_started_at.get_untracked(), browser_now());
                 let penalty = timer::inspection_penalty(spent);
                 if penalty == Penalty::Dnf {
                     append_solve(

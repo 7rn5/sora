@@ -115,6 +115,29 @@ pub struct BackupDocument {
 /// Maximum number of phases supported by the timer.
 pub const MAX_SOLVE_PHASES: usize = 20;
 
+/// Produces a solve identifier that does not collide with retained solve history.
+pub fn next_solve_id(solves: &[Solve], timestamp_ms: u64) -> u64 {
+    let existing_ids = solves
+        .iter()
+        .map(|solve| solve.id)
+        .collect::<std::collections::HashSet<_>>();
+    let candidate = timestamp_ms
+        .saturating_mul(1_000)
+        .saturating_add(solves.len() as u64);
+
+    if !existing_ids.contains(&candidate) {
+        return candidate;
+    }
+
+    let mut next_candidate = candidate;
+    loop {
+        next_candidate = next_candidate.checked_add(1).unwrap_or(0);
+        if !existing_ids.contains(&next_candidate) {
+            return next_candidate;
+        }
+    }
+}
+
 /// Returns whether every solve has a distinct identifier.
 pub fn has_unique_solve_ids(solves: &[Solve]) -> bool {
     let mut identifiers = std::collections::HashSet::with_capacity(solves.len());
@@ -171,6 +194,23 @@ mod tests {
             timestamp_ms: 1,
             split_times_ms: Vec::new(),
         }
+    }
+
+    #[test]
+    fn next_solve_id_avoids_collisions_in_retained_history() {
+        let timestamp_ms = 42;
+        let mut solves = (0..2_000)
+            .map(|index| sample_solve(index as u64))
+            .collect::<Vec<_>>();
+        solves[1_999].id = timestamp_ms * 1_000 + solves.len() as u64;
+
+        assert_eq!(next_solve_id(&solves, timestamp_ms), timestamp_ms * 1_000 + 2_001);
+    }
+
+    #[test]
+    fn next_solve_id_handles_identifier_overflow() {
+        let solves = vec![sample_solve(u64::MAX)];
+        assert_eq!(next_solve_id(&solves, u64::MAX), 0);
     }
 
     #[test]

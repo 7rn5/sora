@@ -10,6 +10,16 @@ pub enum TimerPhase {
     Stopped,
 }
 
+/// Returns a finite, non-negative elapsed duration from two monotonic timestamps.
+pub fn elapsed_since(started_at_ms: f64, now_ms: f64) -> f64 {
+    if !started_at_ms.is_finite() || !now_ms.is_finite() || now_ms <= started_at_ms {
+        return 0.0;
+    }
+
+    let elapsed = now_ms - started_at_ms;
+    if elapsed.is_finite() { elapsed } else { 0.0 }
+}
+
 pub fn format_time_ms(milliseconds: u64) -> String {
     let centiseconds = milliseconds / 10;
     let seconds = centiseconds / 100;
@@ -123,6 +133,16 @@ pub fn inspection_penalty(elapsed_ms: f64) -> Penalty {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn elapsed_time_is_finite_non_negative_and_monotonic() {
+        assert_eq!(elapsed_since(100.25, 850.75), 750.5);
+        assert_eq!(elapsed_since(10.0, 10.0), 0.0);
+        assert_eq!(elapsed_since(20.0, 10.0), 0.0);
+        assert_eq!(elapsed_since(f64::NAN, 20.0), 0.0);
+        assert_eq!(elapsed_since(10.0, f64::INFINITY), 0.0);
+        assert_eq!(elapsed_since(10.0, f64::NEG_INFINITY), 0.0);
+    }
 
     #[test]
     fn formats_seconds_and_minutes() {
