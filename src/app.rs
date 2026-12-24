@@ -1155,6 +1155,8 @@ pub fn App() -> impl IntoView {
     let cancel_algorithm_edit = move |_: web_sys::MouseEvent| {
         set_editing_algorithm_id.set(None);
         set_algorithm_name.set(String::new());
+        set_algorithm_category.set("OLL".to_string());
+        set_algorithm_puzzle_key.set("333".to_string());
         set_algorithm_text.set(String::new());
         set_algorithm_notes.set(String::new());
         set_status_message.set("アルゴリズムの編集をキャンセルしました".to_string());
@@ -1259,6 +1261,14 @@ pub fn App() -> impl IntoView {
         if practice_algorithm_id.get_untracked().as_deref() == Some(algorithm_id.as_str()) {
             set_practice_algorithm_id.set(None);
             set_practice_algorithm_revealed.set(false);
+        }
+        if editing_algorithm_id.get_untracked().as_deref() == Some(algorithm_id.as_str()) {
+            set_editing_algorithm_id.set(None);
+            set_algorithm_name.set(String::new());
+            set_algorithm_category.set("OLL".to_string());
+            set_algorithm_puzzle_key.set("333".to_string());
+            set_algorithm_text.set(String::new());
+            set_algorithm_notes.set(String::new());
         }
         set_status_message.set(format!("「{}」を削除しました", name));
     };
