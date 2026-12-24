@@ -687,3 +687,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 /* Haptic metronome tempo selector. */
 .metronome-bpm-select{min-width:125px;max-width:180px;min-height:42px;flex:0 0 auto}
 @media(max-width:560px){.metronome-bpm-select{min-width:112px;max-width:145px;font-size:11px}}
+
+
+/* Four-beat metronome indicator in the timer stage. */
+.metronome-indicator{display:flex;align-items:center;justify-content:center;gap:9px;min-height:24px;margin-top:8px;color:var(--muted)}
+.metronome-beats{display:flex;align-items:center;gap:6px}
+.metronome-beats span{display:block;width:8px;height:8px;border:1px solid var(--muted);border-radius:50%;background:transparent;transition:background .08s,border-color .08s,transform .08s}
+.metronome-beats span.active{background:var(--accent);border-color:var(--accent);transform:scale(1.25)}
+.metronome-indicator small{font:10px var(--mono);font-variant-numeric:tabular-nums}
+@media(max-width:560px){.metronome-indicator{min-height:22px}.metronome-beats{gap:5px}.metronome-beats span{width:7px;height:7px}.metronome-indicator small{font-size:9px}}
