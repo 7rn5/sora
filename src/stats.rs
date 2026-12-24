@@ -110,7 +110,6 @@ pub fn worst_mean(solves: &[Solve], count: usize) -> Option<u64> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NextAo5Target {
     Impossible,
-    Any,
     Time(u64),
 }
 
@@ -135,10 +134,6 @@ pub fn next_ao5_target(solves: &[Solve]) -> Option<NextAo5Target> {
     if score_for(0).is_none_or(|average| average >= personal_best) {
         return Some(NextAo5Target::Impossible);
     }
-    if score_for(u64::MAX).is_some_and(|average| average < personal_best) {
-        return Some(NextAo5Target::Any);
-    }
-
     let mut lowest_success = 0_u64;
     let mut highest_success = u64::MAX;
     while lowest_success < highest_success {
@@ -687,8 +682,8 @@ mod tests {
     }
 
     #[test]
-    fn next_ao5_target_handles_impossible_and_any_result_cases() {
-        let mut impossible = vec![
+    fn next_ao5_target_handles_impossible_results_and_insufficient_history() {
+        let impossible = vec![
             solve(1, 10_000, Penalty::None),
             solve(2, 11_000, Penalty::None),
             solve(3, 12_000, Penalty::None),
@@ -696,14 +691,6 @@ mod tests {
             solve(5, 20_000, Penalty::None),
         ];
         assert_eq!(next_ao5_target(&impossible), Some(NextAo5Target::Impossible));
-
-        impossible.extend([
-            solve(6, 10_000, Penalty::None),
-            solve(7, 40_000, Penalty::None),
-            solve(8, 50_000, Penalty::None),
-            solve(9, 60_000, Penalty::None),
-        ]);
-        assert_eq!(next_ao5_target(&impossible), Some(NextAo5Target::Any));
         assert_eq!(next_ao5_target(&impossible[..3]), None);
     }
 
