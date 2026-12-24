@@ -684,25 +684,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             }
         }
     };
-    let next_scramble = move |_: web_sys::MouseEvent| {
-        if matches!(
-            phase.get_untracked(),
-            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
-        ) {
-            return;
-        }
-        let history = scramble_history.get_untracked();
-        let index = scramble_history_index.get_untracked();
-        if index + 1 < history.len() {
-            let next_index = index + 1;
-            if let Some(next) = history.get(next_index) {
-                set_scramble_history_index.set(next_index);
-                set_scramble.set(next.clone());
-                set_status_message.set("次のスクランブル".to_string());
-            }
-        }
-    };
-
     let generate_next = move |_: web_sys::MouseEvent| {
         if matches!(
             phase.get_untracked(),
@@ -3294,7 +3275,21 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             <div class="scramble-tools">
                                                 <span class="scramble-index">"履歴"</span>
                                                 <button class="icon-button" aria-label="前のスクランブル" title="前のスクランブル" disabled=move || scramble_history_index.get() == 0 on:click=previous_scramble>"‹"</button>
-                                                <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || scramble_history_index.get() + 1 >= scramble_history.get().len() on:click=move |event: web_sys::MouseEvent| next_scramble(event)>"›"</button>
+                                                <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || scramble_history_index.get() + 1 >= scramble_history.get().len() on:click=move |_: web_sys::MouseEvent| {
+                                                    if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+                                                        return;
+                                                    }
+                                                    let history = scramble_history.get_untracked();
+                                                    let index = scramble_history_index.get_untracked();
+                                                    if index + 1 < history.len() {
+                                                        let next_index = index + 1;
+                                                        if let Some(next) = history.get(next_index) {
+                                                            set_scramble_history_index.set(next_index);
+                                                            set_scramble.set(next.clone());
+                                                            set_status_message.set("次のスクランブル".to_string());
+                                                        }
+                                                    }
+                                                }>"›"</button>
                                                 <button class="icon-button" aria-label="スクランブル図の表示切り替え" title="スクランブル図" class:icon-active=move || scramble_diagram_visible.get() on:click=move |_| {
                                                     let visible = !scramble_diagram_visible.get_untracked();
                                                     set_scramble_diagram_visible.set(visible);
