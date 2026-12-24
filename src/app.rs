@@ -1207,23 +1207,6 @@ pub fn App() -> impl IntoView {
         };
         set_status_message.set(format!("「{}」を記録しました。次回の復習: {}", name, due_text));
     });
-    let review_again = {
-        let review = review_algorithm.clone();
-        move |_: web_sys::MouseEvent| review(ReviewGrade::Again)
-    };
-    let review_hard = {
-        let review = review_algorithm.clone();
-        move |_: web_sys::MouseEvent| review(ReviewGrade::Hard)
-    };
-    let review_good = {
-        let review = review_algorithm.clone();
-        move |_: web_sys::MouseEvent| review(ReviewGrade::Good)
-    };
-    let review_easy = {
-        let review = review_algorithm.clone();
-        move |_: web_sys::MouseEvent| review(ReviewGrade::Easy)
-    };
-
     let generate_batch = move |_| {
         let choice = selected_puzzle.get_untracked();
         let count = batch_count.get_untracked() as usize;
@@ -3228,6 +3211,22 @@ pub fn App() -> impl IntoView {
                                                 let formula = algorithm.algorithm.clone();
                                                 let repetitions = algorithm.repetitions;
                                                 let interval_days = algorithm.interval_days;
+                                                let review_again_handler = {
+                                                    let review = review_algorithm.clone();
+                                                    move |_: web_sys::MouseEvent| review(ReviewGrade::Again)
+                                                };
+                                                let review_hard_handler = {
+                                                    let review = review_algorithm.clone();
+                                                    move |_: web_sys::MouseEvent| review(ReviewGrade::Hard)
+                                                };
+                                                let review_good_handler = {
+                                                    let review = review_algorithm.clone();
+                                                    move |_: web_sys::MouseEvent| review(ReviewGrade::Good)
+                                                };
+                                                let review_easy_handler = {
+                                                    let review = review_algorithm.clone();
+                                                    move |_: web_sys::MouseEvent| review(ReviewGrade::Easy)
+                                                };
                                                 view! {
                                                     <div class="practice-card-heading">
                                                         <span class="session-pill">{category}</span>
@@ -3254,10 +3253,10 @@ pub fn App() -> impl IntoView {
                                                     <div class="practice-review-footer">
                                                         <small>{format!("現在の復習間隔: {}日", interval_days)}</small>
                                                         <div class="practice-grade-actions">
-                                                            <button class="practice-grade-button grade-again" disabled=move || !practice_algorithm_revealed.get() on:click=review_again>"もう一度"</button>
-                                                            <button class="practice-grade-button grade-hard" disabled=move || !practice_algorithm_revealed.get() on:click=review_hard>"難しい"</button>
-                                                            <button class="practice-grade-button grade-good" disabled=move || !practice_algorithm_revealed.get() on:click=review_good>"できた"</button>
-                                                            <button class="practice-grade-button grade-easy" disabled=move || !practice_algorithm_revealed.get() on:click=review_easy>"簡単"</button>
+                                                            <button class="practice-grade-button grade-again" disabled=move || !practice_algorithm_revealed.get() on:click=review_again_handler>"もう一度"</button>
+                                                            <button class="practice-grade-button grade-hard" disabled=move || !practice_algorithm_revealed.get() on:click=review_hard_handler>"難しい"</button>
+                                                            <button class="practice-grade-button grade-good" disabled=move || !practice_algorithm_revealed.get() on:click=review_good_handler>"できた"</button>
+                                                            <button class="practice-grade-button grade-easy" disabled=move || !practice_algorithm_revealed.get() on:click=review_easy_handler>"簡単"</button>
                                                         </div>
                                                     </div>
                                                 }.into_any()
