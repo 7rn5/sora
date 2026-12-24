@@ -675,3 +675,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 
 .sb-tag{display:inline-flex;align-items:center;justify-content:center;min-height:17px;padding:1px 5px;border:1px solid var(--muted);border-radius:4px;color:var(--muted);font:700 7px var(--mono);letter-spacing:.04em}
+
+
+/* Distinguish PB/SB labels and keep supporting solve metadata readable. */
+.pb-tag,.sb-tag{min-height:21px;padding:2px 7px;font-size:9px;letter-spacing:.03em}
+.solve-timestamp{font-size:11px}
+.solve-tps{font-size:11px}
+@media(max-width:560px){.solve-timestamp,.solve-tps{font-size:10px}}
