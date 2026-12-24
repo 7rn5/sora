@@ -156,7 +156,7 @@ pub async fn generate_many(
 }
 
 fn worker_scope() -> Result<DedicatedWorkerGlobalScope, JsValue> {
-    js_sys::global().dyn_into::<DedicatedWorkerGlobalScope>()
+    Ok(js_sys::global().dyn_into::<DedicatedWorkerGlobalScope>()?)
 }
 
 fn set_response_field(
