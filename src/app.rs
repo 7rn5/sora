@@ -404,15 +404,19 @@ pub fn App() -> impl IntoView {
     let tick_started_at = started_at;
     let tick_set_metronome_beat = set_metronome_beat;
     let tick_set_clock_timestamp_ms = set_clock_timestamp_ms;
+    let mut last_clock_check = browser_now();
     let mut last_clock_bucket = wall_clock_ms() / 5_000;
     let mut last_metronome_beat = None::<u64>;
     let interval_callback = Closure::wrap(Box::new(move || {
         let now = browser_now();
-        let wall_now = wall_clock_ms();
-        let clock_bucket = wall_now / 5_000;
-        if clock_bucket != last_clock_bucket {
-            tick_set_clock_timestamp_ms.set(wall_now);
-            last_clock_bucket = clock_bucket;
+        if now - last_clock_check >= 5_000.0 {
+            let wall_now = wall_clock_ms();
+            let clock_bucket = wall_now / 5_000;
+            if clock_bucket != last_clock_bucket {
+                tick_set_clock_timestamp_ms.set(wall_now);
+                last_clock_bucket = clock_bucket;
+            }
+            last_clock_check = now;
         }
         match tick_phase.get_untracked() {
             TimerPhase::Running => {
