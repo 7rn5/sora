@@ -380,8 +380,9 @@ pub async fn generate_one(choice: PuzzleChoice) -> Result<String, String> {
         .ok_or_else(|| "スクランブル生成結果が空でした".to_string())
 }
 
-/// Generates a batch in a Worker, falling back to the local WASM runtime if
-/// the browser cannot start or communicate with the Worker.
+/// Generates a batch in a Worker, falling back to the local WASM runtime for ordinary
+/// Worker startup/runtime errors. Timeouts do not fall back because synchronous generation
+/// on the page thread could freeze timer interaction.
 pub async fn generate_many(
     choice: PuzzleChoice,
     count: usize,
