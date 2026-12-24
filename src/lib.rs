@@ -1,4 +1,5 @@
 pub mod models;
+pub mod compact_scramble;
 pub mod preferences;
 pub mod scramble;
 pub mod stats;
