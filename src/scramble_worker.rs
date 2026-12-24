@@ -44,24 +44,48 @@ function getSoraScrambleWorker() {
     worker.addEventListener("message", event => {
         const message = event.data || {};
         const pending = soraScrambleRequests.get(message.id);
-        if (!pending) return;
+        if (!pending) {
+            console.warn("[sora Worker][WARN] 未登録のリクエストIDを持つ応答を受信しました:", message.id);
+            return;
+        }
         soraScrambleRequests.delete(message.id);
-        if (message.ok) pending.resolve(message.json);
-        else pending.reject(new Error(message.error || "スクランブル生成に失敗しました"));
+        const elapsedMs = Math.round(performance.now() - pending.startedAt);
+        if (message.ok) {
+            console.info("[sora Worker][INFO] 応答を受信しました:", {
+                requestId: message.id,
+                elapsedMs,
+                resultCount: pending.count
+            });
+            pending.resolve(message.json);
+        } else {
+            console.error("[sora Worker][ERROR] 生成エラー応答を受信しました:", {
+                requestId: message.id,
+                elapsedMs,
+                error: message.error || "スクランブル生成に失敗しました"
+            });
+            pending.reject(new Error(message.error || "スクランブル生成に失敗しました"));
+        }
     });
+    console.info("[sora Worker][INFO] Workerインスタンスを作成しました");
     worker.addEventListener("error", event => {
         event.preventDefault();
         const message = event.message || event.error?.message || "Workerスクリプトを読み込めませんでした";
         const location = event.filename
             ? `${event.filename}:${event.lineno || 0}:${event.colno || 0}`
             : new URL(workerUrl, window.location.href).href;
+        console.error("[sora Worker][ERROR] Worker実行環境でエラーが発生しました:", {
+            message,
+            location,
+            pendingRequests: soraScrambleRequests.size
+        });
         const error = new Error(`スクランブル生成Workerの起動に失敗しました: ${message} (${location})`);
         for (const pending of soraScrambleRequests.values()) pending.reject(error);
         soraScrambleRequests.clear();
         worker.terminate();
         if (soraScrambleWorker === worker) soraScrambleWorker = undefined;
     });
-    worker.addEventListener("messageerror", () => {
+    worker.addEventListener("messageerror", event => {
+        console.error("[sora Worker][ERROR] Worker応答のデシリアライズに失敗しました:", event);
         const error = new Error("Workerからの応答を読み取れませんでした");
         for (const pending of soraScrambleRequests.values()) pending.reject(error);
         soraScrambleRequests.clear();
@@ -84,11 +108,22 @@ export function soraGenerateScramblesInWorker(puzzleKey, count, seed) {
             return;
         }
         const id = ++soraScrambleRequestId;
-        soraScrambleRequests.set(id, { resolve, reject });
+        soraScrambleRequests.set(id, { resolve, reject, count, startedAt: performance.now() });
+        console.debug("[sora Worker][DEBUG] 生成リクエストを送信します:", {
+            requestId: id,
+            puzzleKey,
+            count,
+            seeded: seed.length > 0
+        });
         try {
             worker.postMessage({ id, puzzleKey, count, seed, wasmModuleUrl });
+            console.debug("[sora Worker][DEBUG] postMessageが完了しました:", { requestId: id });
         } catch (error) {
             soraScrambleRequests.delete(id);
+            console.error("[sora Worker][ERROR] リクエスト送信に失敗しました:", {
+                requestId: id,
+                error
+            });
             reject(error);
         }
     });
@@ -151,10 +186,19 @@ pub async fn generate_many(
     .await;
 
     match worker_result {
-        Ok(scrambles) => Ok(scrambles),
+        Ok(scrambles) => {
+            web_sys::console::info_1(&JsValue::from_str(&format!(
+                "[sora Scramble][INFO] Worker生成が完了しました: puzzle={}, requested={}, generated={}",
+                choice.key,
+                count,
+                scrambles.len()
+            )));
+            Ok(scrambles)
+        }
         Err(worker_error) => {
             web_sys::console::warn_1(&JsValue::from_str(&format!(
-                "Worker生成に失敗したため、メインスレッドで再試行します: {worker_error}"
+                "[sora Scramble][WARN] Worker生成に失敗しました。メインスレッドで再試行します: puzzle={}, count={}, error={worker_error}",
+                choice.key, count
             )));
 
             let local_result = match seed {
@@ -162,11 +206,24 @@ pub async fn generate_many(
                 None => crate::scramble::generate_many(choice, count),
             };
 
-            local_result.map_err(|local_error| {
-                format!(
-                    "Worker生成エラー: {worker_error}。ローカル生成エラー: {local_error}"
-                )
-            })
+            match local_result {
+                Ok(scrambles) => {
+                    web_sys::console::info_1(&JsValue::from_str(&format!(
+                        "[sora Scramble][INFO] メインスレッドでの再生成が完了しました: puzzle={}, generated={}",
+                        choice.key,
+                        scrambles.len()
+                    )));
+                    Ok(scrambles)
+                }
+                Err(local_error) => {
+                    web_sys::console::error_1(&JsValue::from_str(&format!(
+                        "[sora Scramble][ERROR] Worker生成とメインスレッド生成の両方に失敗しました: worker={worker_error}; local={local_error}"
+                    )));
+                    Err(format!(
+                        "Worker生成エラー: {worker_error}。ローカル生成エラー: {local_error}"
+                    ))
+                }
+            }
         }
     }
 }
@@ -199,6 +256,15 @@ pub fn sora_handle_scramble_message(data: JsValue) {
         .ok()
         .and_then(|value| value.as_string())
         .unwrap_or_default();
+    let started_at = js_sys::Date::now();
+
+    web_sys::console::info_1(&JsValue::from_str(&format!(
+        "[sora Worker][INFO] Rust処理を開始しました: request_id={}, puzzle={}, count={}, seeded={}",
+        id.as_string().unwrap_or_else(|| "unknown".to_string()),
+        puzzle_key,
+        count,
+        !seed.is_empty()
+    )));
 
     let result = crate::scramble::PUZZLES
         .iter()
@@ -220,10 +286,27 @@ pub fn sora_handle_scramble_message(data: JsValue) {
             .map_err(|error| format!("JSON変換に失敗しました: {error}"))
     }) {
         Ok(json) => {
+            let result_count = serde_json::from_str::<Vec<String>>(&json)
+                .map(|scrambles| scrambles.len())
+                .unwrap_or_default();
+            web_sys::console::info_1(&JsValue::from_str(&format!(
+                "[sora Worker][INFO] Rust生成が完了しました: request_id={}, generated={}, elapsed_ms={:.0}",
+                id.as_string().unwrap_or_else(|| "unknown".to_string()),
+                result_count,
+                js_sys::Date::now() - started_at
+            )));
             let _ = set_response_field(&response, "ok", &JsValue::TRUE);
             let _ = set_response_field(&response, "json", &JsValue::from_str(&json));
         }
         Err(error) => {
+            web_sys::console::error_1(&JsValue::from_str(&format!(
+                "[sora Worker][ERROR] Rust生成に失敗しました: request_id={}, puzzle={}, count={}, elapsed_ms={:.0}, error={}",
+                id.as_string().unwrap_or_else(|| "unknown".to_string()),
+                puzzle_key,
+                count,
+                js_sys::Date::now() - started_at,
+                error
+            )));
             let _ = set_response_field(&response, "ok", &JsValue::FALSE);
             let _ = set_response_field(&response, "error", &JsValue::from_str(&error));
         }
@@ -243,7 +326,13 @@ pub fn sora_handle_scramble_message(data: JsValue) {
 #[wasm_bindgen]
 pub fn sora_initialize_scramble_worker() -> Result<(), JsValue> {
     let scope = worker_scope()?;
+    web_sys::console::info_1(&JsValue::from_str(
+        "[sora Worker][INFO] Rust Workerメッセージリスナーを登録します"
+    ));
     let handler = Closure::wrap(Box::new(move |event: MessageEvent| {
+        web_sys::console::debug_1(&JsValue::from_str(
+            "[sora Worker][DEBUG] RustがWorkerメッセージを受信しました"
+        ));
         sora_handle_scramble_message(event.data());
     }) as Box<dyn FnMut(MessageEvent)>);
 
@@ -251,5 +340,8 @@ pub fn sora_initialize_scramble_worker() -> Result<(), JsValue> {
     WORKER_MESSAGE_HANDLER.with(|stored| {
         *stored.borrow_mut() = Some(handler);
     });
+    web_sys::console::info_1(&JsValue::from_str(
+        "[sora Worker][INFO] Rust Workerメッセージリスナーの登録が完了しました"
+    ));
     Ok(())
 }
