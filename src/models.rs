@@ -40,6 +40,8 @@ pub struct Solve {
     pub comment: String,
     pub penalty: Penalty,
     pub timestamp_ms: u64,
+    #[serde(default)]
+    pub split_times_ms: Vec<u64>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -97,6 +99,7 @@ mod tests {
         let solve: Solve = serde_json::from_str(json).expect("legacy solve should deserialize");
         assert_eq!(solve.puzzle_key, "333");
         assert_eq!(solve.session_id, "default");
+        assert!(solve.split_times_ms.is_empty());
     }
 
     #[test]
@@ -125,6 +128,7 @@ mod tests {
                 comment: "初回テスト".to_string(),
                 penalty: Penalty::None,
                 timestamp_ms: 100,
+                split_times_ms: vec![4_000, 8_000],
             }],
             sessions: vec![Session {
                 id: "practice".to_string(),

@@ -9,6 +9,8 @@ use leptos::prelude::*;
 use wasm_bindgen::{closure::Closure, JsCast};
 use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, PointerEvent};
 
+const MAX_TIMER_PHASES: usize = 20;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     Timer,
@@ -117,6 +119,9 @@ fn update_solve_time(
         return false;
     };
     solve.time_ms = duration_ms;
+    if solve.split_times_ms.last().is_some_and(|split| *split >= duration_ms) {
+        solve.split_times_ms.clear();
+    }
     set_solves.set(entries.clone());
     save_snapshot(&entries);
     true
@@ -130,6 +135,7 @@ fn append_solve(
     puzzle_key: String,
     session_id: String,
     penalty: Penalty,
+    split_times_ms: Vec<u64>,
 ) {
     let mut entries = solves.get_untracked();
     let now = wall_clock_ms();
@@ -145,6 +151,7 @@ fn append_solve(
         comment: String::new(),
         penalty,
         timestamp_ms: now,
+        split_times_ms,
     });
     if entries.len() > 2_000 {
         let excess = entries.len() - 2_000;
@@ -160,11 +167,38 @@ fn start_timer(
     set_elapsed: WriteSignal<f64>,
     set_pending_penalty: WriteSignal<Penalty>,
     penalty: Penalty,
+    set_phase_splits: WriteSignal<Vec<u64>>,
 ) {
     set_started_at.set(browser_now());
     set_elapsed.set(0.0);
+    set_phase_splits.set(Vec::new());
     set_pending_penalty.set(penalty);
     set_phase.set(TimerPhase::Running);
+}
+
+fn record_phase_split(
+    phase: ReadSignal<TimerPhase>,
+    started_at: ReadSignal<f64>,
+    splits: ReadSignal<Vec<u64>>,
+    set_splits: WriteSignal<Vec<u64>>,
+) -> Result<usize, &'static str> {
+    if phase.get_untracked() != TimerPhase::Running {
+        return Err("計測中ではありません");
+    }
+
+    let elapsed = (browser_now() - started_at.get_untracked()).max(0.0) as u64;
+    let mut recorded = splits.get_untracked();
+    if recorded.len() >= MAX_TIMER_PHASES - 1 {
+        return Err("区間は最大20個まで記録できます");
+    }
+    if recorded.last().is_some_and(|previous| elapsed <= *previous) || elapsed == 0 {
+        return Err("前の区間より後に記録してください");
+    }
+
+    recorded.push(elapsed);
+    let count = recorded.len();
+    set_splits.set(recorded);
+    Ok(count)
 }
 
 fn copy_text(text: &str) {
@@ -235,6 +269,7 @@ pub fn App() -> impl IntoView {
     let (scramble_history_index, set_scramble_history_index) = signal(0_usize);
     let (phase, set_phase) = signal(TimerPhase::Idle);
     let (elapsed_ms, set_elapsed_ms) = signal(0.0_f64);
+    let (phase_splits_ms, set_phase_splits_ms) = signal(Vec::<u64>::new());
     let (started_at, set_started_at) = signal(0.0_f64);
     let (inspection_started_at, set_inspection_started_at) = signal(0.0_f64);
     let (inspection_elapsed_ms, set_inspection_elapsed_ms) = signal(0.0_f64);
@@ -292,6 +327,7 @@ pub fn App() -> impl IntoView {
                         tick_selected_puzzle.get_untracked().key.to_string(),
                         tick_preferences.get_untracked().active_session_id.clone(),
                         Penalty::Dnf,
+                    Vec::new(),
                     );
                     tick_set_pending.set(Penalty::Dnf);
                     tick_set_phase.set(TimerPhase::Stopped);
@@ -423,6 +459,25 @@ pub fn App() -> impl IntoView {
             event.prevent_default();
             return;
         }
+        if event.code() == "Enter" && !event.repeat()
+            && phase.get_untracked() == TimerPhase::Running
+        {
+            let is_editable_target = event.target()
+                .and_then(|target| target.dyn_into::<Element>().ok())
+                .is_some_and(|target| {
+                    matches!(target.tag_name().as_str(), "INPUT" | "TEXTAREA" | "SELECT")
+                        || target.get_attribute("contenteditable").is_some_and(|value| value != "false")
+                });
+            if !is_editable_target {
+                event.prevent_default();
+                match record_phase_split(phase, started_at, phase_splits_ms, set_phase_splits_ms) {
+                    Ok(count) => set_status_message.set(format!("第{}区間を記録しました", count)),
+                    Err(message) => set_status_message.set(message.to_string()),
+                }
+                return;
+            }
+        }
+
         if event.code() != "Space" || event.repeat() {
             return;
         }
@@ -438,6 +493,7 @@ pub fn App() -> impl IntoView {
                     selected_puzzle.get_untracked().key.to_string(),
                     preferences.get_untracked().active_session_id.clone(),
                     pending_penalty.get_untracked(),
+                phase_splits_ms.get_untracked(),
                 );
                 set_elapsed_ms.set(duration as f64);
                 set_phase.set(TimerPhase::Stopped);
@@ -475,6 +531,7 @@ pub fn App() -> impl IntoView {
                     selected_puzzle.get_untracked().key.to_string(),
                     preferences.get_untracked().active_session_id.clone(),
                     Penalty::Dnf,
+                Vec::new(),
                 );
                 set_phase.set(TimerPhase::Stopped);
                 set_pending_penalty.set(Penalty::Dnf);
@@ -486,6 +543,7 @@ pub fn App() -> impl IntoView {
                     set_elapsed_ms,
                     set_pending_penalty,
                     penalty,
+                set_phase_splits_ms,
                 );
                 set_status_message.set(if penalty == Penalty::PlusTwo {
                     "計測中 · +2".to_string()
@@ -505,6 +563,7 @@ pub fn App() -> impl IntoView {
                 set_elapsed_ms,
                 set_pending_penalty,
                 Penalty::None,
+            set_phase_splits_ms,
             );
             set_status_message.set("計測中".to_string());
         }
@@ -522,6 +581,7 @@ pub fn App() -> impl IntoView {
                     selected_puzzle.get_untracked().key.to_string(),
                     preferences.get_untracked().active_session_id.clone(),
                     pending_penalty.get_untracked(),
+                phase_splits_ms.get_untracked(),
                 );
                 set_elapsed_ms.set(duration as f64);
                 set_phase.set(TimerPhase::Stopped);
@@ -539,6 +599,7 @@ pub fn App() -> impl IntoView {
                         selected_puzzle.get_untracked().key.to_string(),
                     preferences.get_untracked().active_session_id.clone(),
                         Penalty::Dnf,
+                    Vec::new(),
                     );
                     set_phase.set(TimerPhase::Stopped);
                     set_pending_penalty.set(Penalty::Dnf);
@@ -550,6 +611,7 @@ pub fn App() -> impl IntoView {
                         set_elapsed_ms,
                         set_pending_penalty,
                         penalty,
+                    set_phase_splits_ms,
                     );
                     set_status_message.set("計測中".to_string());
                 }
@@ -567,6 +629,7 @@ pub fn App() -> impl IntoView {
                         set_elapsed_ms,
                         set_pending_penalty,
                         Penalty::None,
+                    set_phase_splits_ms,
                     );
                     set_status_message.set("計測中".to_string());
                 }
@@ -973,6 +1036,13 @@ pub fn App() -> impl IntoView {
                 set_status_message.set("未対応の種目を含むバックアップです".to_string());
                 return;
             }
+            if imported_solves.iter().any(|solve| {
+                !solve.split_times_ms.is_empty()
+                    && stats::phase_durations_ms(solve).len() != solve.split_times_ms.len() + 1
+            }) {
+                set_status_message.set("区間タイムのデータが正しくありません".to_string());
+                return;
+            }
 
             let mut current_preferences = preferences.get_untracked();
             current_preferences.sessions = imported_sessions;
@@ -1219,6 +1289,7 @@ pub fn App() -> impl IntoView {
                         selected_puzzle.get_untracked().key.to_string(),
                         preferences.get_untracked().active_session_id.clone(),
                         Penalty::None,
+                    Vec::new(),
                     );
                     set_status_message.set("手動タイムを追加しました".to_string());
                 }
@@ -1464,7 +1535,36 @@ pub fn App() -> impl IntoView {
                                                 {timer_display}
                                             </div>
                                             <div class="timer-unit">"分 : 秒 . 1/100秒"</div>
+                                            {move || {
+                                                let mut previous = 0_u64;
+                                                let labels = phase_splits_ms.get().iter().enumerate().map(|(index, split)| {
+                                                    let duration = split.saturating_sub(previous);
+                                                    previous = *split;
+                                                    format!("{}: {}", index + 1, timer::format_time_ms(duration))
+                                                }).collect::<Vec<_>>();
+                                                if labels.is_empty() {
+                                                    view! {}.into_any()
+                                                } else {
+                                                    view! { <div class="phase-split-readout">{labels.join(" / ")}</div> }.into_any()
+                                                }
+                                            }}
                                             <div class="timer-controls">
+                                                {move || if phase.get() == TimerPhase::Running {
+                                                    view! {
+                                                        <button
+                                                            class="secondary-button phase-split-button"
+                                                            aria-label="区間を記録"
+                                                            on:click=move |_: web_sys::MouseEvent| {
+                                                                match record_phase_split(phase, started_at, phase_splits_ms, set_phase_splits_ms) {
+                                                                    Ok(count) => set_status_message.set(format!("第{}区間を記録しました", count)),
+                                                                    Err(message) => set_status_message.set(message.to_string()),
+                                                                }
+                                                            }
+                                                        >"区間を記録 (Enter)"</button>
+                                                    }.into_any()
+                                                } else {
+                                                    view! {}.into_any()
+                                                }}
                                                 <button class="start-button" on:click=start_or_stop>
                                                     <span class="start-icon">{move || if phase.get() == TimerPhase::Running { "■" } else { "▶" }}</span>
                                                     <span>{move || if phase.get() == TimerPhase::Running { "ストップ" } else if phase.get() == TimerPhase::Inspection { "計測開始" } else { "スタート" }}</span>
@@ -1719,12 +1819,20 @@ pub fn App() -> impl IntoView {
                                                 let penalty = solve.penalty;
                                                 let scramble_text = solve.scramble.clone();
                                                 let time_text = solve_label(solve);
+                                                let phase_summary = stats::phase_durations_ms(solve).iter().enumerate()
+                                                    .map(|(index, duration)| format!("{}: {}", index + 1, timer::format_time_ms(*duration)))
+                                                    .collect::<Vec<_>>().join(" / ");
                                                 let is_personal_best = solve.effective_time_ms().is_some_and(|time| Some(time) == personal_best_ms);
                                                 view! {
                                                     <div class="times-row">
                                                         <span class="row-number">{format!("{:03}", solve_number)}</span>
                                                         <div class="row-time-cell">
                                                             <strong class="row-time">{time_text}</strong>
+                                                            {if !phase_summary.is_empty() {
+                                                                view! { <small class="phase-split-summary">{format!("区間 {}", phase_summary)}</small> }.into_any()
+                                                            } else {
+                                                                view! {}.into_any()
+                                                            }}
                                                             {if is_personal_best {
                                                                 view! { <span class="pb-tag">"PB"</span> }.into_any()
                                                             } else {

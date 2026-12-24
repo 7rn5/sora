@@ -60,6 +60,24 @@ pub fn time_distribution(solves: &[Solve], bucket_size_ms: u64) -> Vec<(u64, usi
     buckets.into_iter().collect()
 }
 
+pub fn phase_durations_ms(solve: &Solve) -> Vec<u64> {
+    if solve.penalty == Penalty::Dnf || solve.time_ms == 0 || solve.split_times_ms.is_empty() {
+        return Vec::new();
+    }
+
+    let mut previous = 0_u64;
+    let mut durations = Vec::with_capacity(solve.split_times_ms.len() + 1);
+    for &split in &solve.split_times_ms {
+        if split <= previous || split >= solve.time_ms {
+            return Vec::new();
+        }
+        durations.push(split - previous);
+        previous = split;
+    }
+    durations.push(solve.time_ms - previous);
+    durations
+}
+
 pub fn calculate(solves: &[Solve]) -> SessionStats {
     let valid: Vec<u64> = solves.iter().filter_map(Solve::effective_time_ms).collect();
     let mean_ms = if valid.is_empty() {
@@ -108,7 +126,7 @@ mod tests {
     use super::*;
 
     fn solve(id: u64, time_ms: u64, penalty: Penalty) -> Solve {
-        Solve { id, time_ms, scramble: String::new(), puzzle_key: "333".to_string(), session_id: "default".to_string(), comment: String::new(), penalty, timestamp_ms: id }
+        Solve { id, time_ms, scramble: String::new(), puzzle_key: "333".to_string(), session_id: "default".to_string(), comment: String::new(), penalty, timestamp_ms: id, split_times_ms: Vec::new() }
     }
 
     #[test]
@@ -158,6 +176,19 @@ mod tests {
         ];
         assert_eq!(time_distribution(&solves, 5_000), vec![(10_000, 3), (15_000, 1)]);
         assert!(time_distribution(&solves, 0).is_empty());
+    }
+
+    #[test]
+    fn phase_splits_are_converted_to_segment_durations() {
+        let mut entry = solve(1, 12_340, Penalty::None);
+        entry.split_times_ms = vec![3_000, 8_000];
+        assert_eq!(phase_durations_ms(&entry), vec![3_000, 5_000, 4_340]);
+
+        entry.split_times_ms = vec![8_000, 3_000];
+        assert!(phase_durations_ms(&entry).is_empty());
+
+        entry.split_times_ms = vec![12_340];
+        assert!(phase_durations_ms(&entry).is_empty());
     }
 
     #[test]

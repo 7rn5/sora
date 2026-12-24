@@ -51,7 +51,7 @@ trunk build --release
 
 - 2×2 through 7×7 and selected WCA puzzles
 - TNoodle-based WCA-style random-state scrambles
-- Space-key timer with press-to-arm / release-to-start behavior
+- Space-key timer with press-to-arm / release-to-start behavior and multi-phase split capture by Enter or touch control
 - Optional inspection mode
 - +2 and DNF penalties
 - Event- and session-separated solve history
@@ -59,7 +59,7 @@ trunk build --release
 - Named saved-scramble library with validation, apply, delete, and backup support
 - TNoodle-validated custom scramble input
 - In-memory scramble history, per-event PB indicators, and selectable 2s / 5s / 10s time distribution
-- Manual time entry and CSV export
+- Manual time entry and CSV export including per-phase split durations
 - Responsive white-and-black interface with customizable color tokens
 - Browser-facing Rust/WASM scramble API (`window.sora.generateScrambles` and `window.sora.generateSeededScrambles`, 1–50 results), `window.sora.validateScramble`, and `window.sora.drawScrambleSvg`
 - Rust-generated puzzle SVGs (`window.sora.drawScrambleSvg`)

@@ -33,10 +33,15 @@ fn csv_escape(value: &str) -> String {
 /// Builds a UTF-8 CSV export for the currently selected event and session.
 pub fn csv_document(solves: &[Solve], session_name: &str) -> String {
     let mut csv = String::from(
-        "\u{FEFF}No.,Session,Event,Time (ms),Formatted Time,Penalty,Scramble,Comment,Timestamp (ms)\r\n",
+        "\u{FEFF}No.,Session,Event,Time (ms),Formatted Time,Penalty,Scramble,Comment,Timestamp (ms),Phase Splits\r\n",
     );
 
     for (index, solve) in solves.iter().enumerate() {
+        let phase_splits = crate::stats::phase_durations_ms(solve)
+            .iter()
+            .map(|duration| timer::format_time_ms(*duration))
+            .collect::<Vec<_>>()
+            .join(" / ");
         let fields = [
             (index + 1).to_string(),
             session_name.to_string(),
@@ -51,6 +56,7 @@ pub fn csv_document(solves: &[Solve], session_name: &str) -> String {
             solve.scramble.clone(),
             solve.comment.clone(),
             solve.timestamp_ms.to_string(),
+            phase_splits,
         ];
         csv.push_str(
             &fields
@@ -120,6 +126,7 @@ mod tests {
             comment: comment.to_string(),
             penalty: Penalty::None,
             timestamp_ms: 1_700_000_000_000,
+            split_times_ms: Vec::new(),
         }
     }
 
@@ -130,6 +137,14 @@ mod tests {
         assert!(csv.contains("初回"));
         assert!(csv.contains("メイン"));
         assert!(csv.starts_with('\u{FEFF}'));
+    }
+
+    #[test]
+    fn csv_includes_phase_split_durations() {
+        let mut entry = sample_solve("");
+        entry.split_times_ms = vec![3_000, 8_000];
+        let csv = csv_document(&[entry], "メイン");
+        assert!(csv.contains("3.00 / 5.00 / 4.34"));
     }
 
     #[test]
