@@ -3353,7 +3353,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             >
                                                 {timer_display}
                                             </div>
-                                            <div class="timer-unit">"分 : 秒 . 1/100秒"</div>
                                             {move || {
                                                 if !preferences.get().metronome_vibration_enabled {
                                                     view! {}.into_any()
@@ -3403,7 +3402,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 }}
                                                 <button class="start-button" on:click=start_or_stop>
                                                     <span class="start-icon">{move || if phase.get() == TimerPhase::Running { "■" } else { "▶" }}</span>
-                                                    <span>{move || if phase.get() == TimerPhase::Running { "ストップ" } else if phase.get() == TimerPhase::Inspection { "計測開始" } else { "スタート" }}</span>
                                                 </button>
                                             </div>
                                         </div>
