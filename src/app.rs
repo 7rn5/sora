@@ -2078,7 +2078,8 @@ pub fn App() -> impl IntoView {
 
     let stats_cache = Memo::new(move |_| stats::calculate(&analysis_solves()));
     let stat = move || stats_cache.get();
-    let history_count = move || analysis_solves().len();
+    let history_count = move || selected_solves().len();
+    let analysis_history_count = move || analysis_solves().len();
 
     let current_session_name = move || {
         let current = preferences.get();
@@ -3309,7 +3310,7 @@ pub fn App() -> impl IntoView {
                                     </select>
                                 </div>
                                 <div class="stats-overview">
-                                    <div class="stat-tile panel"><span>"記録数"</span><strong>{history_count}</strong><small>"すべての試技"</small></div>
+                                    <div class="stat-tile panel"><span>"記録数"</span><strong>{analysis_history_count}</strong><small>"選択した集計範囲の試技"</small></div>
                                     <div class="stat-tile panel"><span>"ベストシングル"</span><strong>{best_display}</strong><small>"最速の有効タイム"</small></div>
                                     <div class="stat-tile panel"><span>"現在のAO5"</span><strong>{ao5_display}</strong><small>"直近5回の平均"</small></div>
                                     <div class="stat-tile panel"><span>"現在のAO12"</span><strong>{ao12_display}</strong><small>"直近12回の平均"</small></div>
