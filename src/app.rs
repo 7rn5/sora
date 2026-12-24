@@ -2455,7 +2455,10 @@ pub fn App() -> impl IntoView {
                                                 let solve_number = selected_solves().iter().position(|entry| entry.id == solve_id).map(|position| position + 1).unwrap_or(index + 1);
                                                 let solve_time_ms = solve.time_ms;
                                                 let penalty = solve.penalty;
+                                                let puzzle_key = solve.puzzle_key.clone();
                                                 let scramble_text = solve.scramble.clone();
+                                                let replay_scramble = scramble_text.clone();
+                                                let replay_puzzle_key = puzzle_key.clone();
                                                 let time_text = solve_label(solve);
                                                 let phase_summary = stats::phase_durations_ms(solve).iter().enumerate()
                                                     .map(|(index, duration)| format!("{}: {}", index + 1, timer::format_time_ms(*duration)))
@@ -2490,6 +2493,45 @@ pub fn App() -> impl IntoView {
                                                             />
                                                         </div>
                                                         <div class="row-actions">
+                                                            <button
+                                                                class="row-replay"
+                                                                title="このスクランブルをタイマーで再現"
+                                                                aria-label="このスクランブルをタイマーで再現"
+                                                                disabled=move || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) || replay_scramble.trim().is_empty()
+                                                                on:click=move |_| {
+                                                                    if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+                                                                        set_status_message.set("計測中はスクランブルを切り替えられません".to_string());
+                                                                        return;
+                                                                    }
+                                                                    let Some(choice) = PUZZLES.iter().copied()
+                                                                        .find(|puzzle| puzzle.key == replay_puzzle_key)
+                                                                    else {
+                                                                        set_status_message.set("この種目は現在利用できません".to_string());
+                                                                        return;
+                                                                    };
+                                                                    if let Err(error) = scramble::validate_scramble(choice, &replay_scramble) {
+                                                                        set_status_message.set(format!("スクランブルを再現できません: {error}"));
+                                                                        return;
+                                                                    }
+
+                                                                    set_selected_puzzle.set(choice);
+                                                                    update_preferences(preferences, set_preferences, |current| {
+                                                                        current.active_puzzle_key = replay_puzzle_key.clone();
+                                                                    });
+                                                                    let mut history = scramble_history.get_untracked();
+                                                                    if history.last() != Some(&replay_scramble) {
+                                                                        history.push(replay_scramble.clone());
+                                                                        if history.len() > 100 {
+                                                                            history.remove(0);
+                                                                        }
+                                                                    }
+                                                                    set_scramble_history_index.set(history.len().saturating_sub(1));
+                                                                    set_scramble_history.set(history);
+                                                                    set_scramble.set(replay_scramble.clone());
+                                                                    set_active_page.set(Page::Timer);
+                                                                    set_status_message.set("過去のスクランブルを再現しました。次の試技は現在のセッションに追加されます".to_string());
+                                                                }
+                                                            >"↻"</button>
                                                             <button class="row-edit" title="タイムを編集" aria-label="タイムを編集" on:click=move |_| start_edit_solve(solve_id, solve_time_ms)>"✎"</button>
                                                             <button class:chosen=penalty == Penalty::None title="OK" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::None)>"OK"</button>
                                                             <button class:chosen=penalty == Penalty::PlusTwo title="+2" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::PlusTwo)>"+2"</button>
