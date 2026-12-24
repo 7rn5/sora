@@ -324,6 +324,7 @@ pub fn App() -> impl IntoView {
     let (solve_date_filter, set_solve_date_filter) = signal("all".to_string());
     let (selected_solve_ids, set_selected_solve_ids) =
         signal(std::collections::HashSet::<u64>::new());
+    let (bulk_target_session_id, set_bulk_target_session_id) = signal(String::new());
     let (distribution_bucket_ms, set_distribution_bucket_ms) = signal(5_000_u64);
     let (scramble_diagram_visible, set_scramble_diagram_visible) = signal(preferences.get_untracked().show_scramble_diagram);
     let (target_single_input, set_target_single_input) = signal(initial_single_goal);
@@ -1784,6 +1785,64 @@ pub fn App() -> impl IntoView {
         move |_: web_sys::MouseEvent| apply(Penalty::Dnf)
     };
 
+    let move_selected_solves = move |_: web_sys::MouseEvent| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中は記録を別セッションへ移動できません".to_string());
+            return;
+        }
+
+        let selected = selected_solve_ids.get_untracked();
+        let current = preferences.get_untracked();
+        let puzzle_key = selected_puzzle.get_untracked().key;
+        let target_id = bulk_target_session_id.get_untracked();
+        if target_id.is_empty() || target_id == current.active_session_id {
+            set_status_message.set("移動先のセッションを選択してください".to_string());
+            return;
+        }
+        let Some(target_name) = current.sessions.iter()
+            .find(|session| session.id == target_id)
+            .map(|session| session.name.clone())
+        else {
+            set_status_message.set("移動先のセッションが見つかりません".to_string());
+            return;
+        };
+
+        let mut entries = solves.get_untracked();
+        let ids_to_move = entries.iter()
+            .filter(|solve| {
+                solve.session_id == current.active_session_id
+                    && solve.puzzle_key == puzzle_key
+                    && selected.contains(&solve.id)
+            })
+            .map(|solve| solve.id)
+            .collect::<std::collections::HashSet<_>>();
+        if ids_to_move.is_empty() {
+            set_status_message.set("移動する記録が選択されていません".to_string());
+            return;
+        }
+
+        let Some(window) = web_sys::window() else { return; };
+        let confirmation = format!(
+            "選択した{}件を「{}」へ移動します。タイム・スクランブル・ペナルティ・コメントは保持されます。続行しますか？",
+            ids_to_move.len(), target_name
+        );
+        if !window.confirm_with_message(&confirmation).unwrap_or(false) {
+            return;
+        }
+
+        for solve in &mut entries {
+            if ids_to_move.contains(&solve.id) {
+                solve.session_id = target_id.clone();
+            }
+        }
+        let moved_count = ids_to_move.len();
+        set_solves.set(entries.clone());
+        save_snapshot(&entries);
+        set_selected_solve_ids.set(std::collections::HashSet::new());
+        set_bulk_target_session_id.set(String::new());
+        set_status_message.set(format!("{}件を「{}」へ移動しました", moved_count, target_name));
+    };
+
     let delete_selected_solves = move |_: web_sys::MouseEvent| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             set_status_message.set("計測中は記録を一括削除できません".to_string());
@@ -2668,6 +2727,30 @@ pub fn App() -> impl IntoView {
                                     <button class="secondary-button" disabled=move || visible_history_count() == 0 on:click=select_visible_solves>"表示中をすべて選択"</button>
                                     <button class="secondary-button" disabled=move || selected_solve_count() == 0 on:click=clear_solve_selection>"選択解除"</button>
                                     <button class="secondary-button" disabled=move || selected_solve_count() == 0 on:click=download_selected_csv>"選択した記録をCSV保存"</button>
+                                    <select
+                                        class="select-input bulk-target-session-select"
+                                        aria-label="選択した記録の移動先"
+                                        prop:value=move || bulk_target_session_id.get()
+                                        on:change=move |event| set_bulk_target_session_id.set(event_target_value(&event))
+                                    >
+                                        <option value="">"移動先セッション"</option>
+                                        {move || {
+                                            let active_id = preferences.get().active_session_id;
+                                            preferences.get_untracked().sessions.into_iter()
+                                                .filter(|session| session.id != active_id)
+                                                .map(|session| {
+                                                    let session_id = session.id;
+                                                    let session_name = session.name;
+                                                    view! { <option value=session_id>{session_name}</option> }
+                                                })
+                                                .collect_view()
+                                        }}
+                                    </select>
+                                    <button
+                                        class="secondary-button"
+                                        disabled=move || selected_solve_count() == 0 || bulk_target_session_id.get().is_empty() || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection)
+                                        on:click=move_selected_solves
+                                    >"選択した記録を移動"</button>
                                     <button class="secondary-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=bulk_penalty_ok>"OK"</button>
                                     <button class="secondary-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=bulk_penalty_plus_two>"+2"</button>
                                     <button class="secondary-button bulk-dnf-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=bulk_penalty_dnf>"DNF"</button>
