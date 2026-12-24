@@ -14,6 +14,9 @@ pub struct SessionStats {
     pub best_ao12_ms: Option<u64>,
     pub worst_ao5_ms: Option<u64>,
     pub worst_ao12_ms: Option<u64>,
+    pub mean3_ms: Option<u64>,
+    pub best_mean3_ms: Option<u64>,
+    pub worst_mean3_ms: Option<u64>,
     pub median_ms: Option<u64>,
     pub dnf_count: usize,
     pub plus_two_count: usize,
@@ -71,6 +74,37 @@ pub fn trimmed_average(solves: &[Solve], count: usize) -> Option<u64> {
 
     let sum: u128 = values.iter().flatten().map(|value| u128::from(*value)).sum();
     rounded_average_ms(sum, values.len())
+}
+
+pub fn mean_of(solves: &[Solve], count: usize) -> Option<u64> {
+    if count == 0 || solves.len() < count {
+        return None;
+    }
+
+    let values: Vec<u64> = solves[solves.len() - count..]
+        .iter()
+        .map(measured_time_ms)
+        .collect::<Option<Vec<_>>>()?;
+    let sum = values.iter().map(|value| u128::from(*value)).sum();
+    rounded_average_ms(sum, values.len())
+}
+
+pub fn best_mean(solves: &[Solve], count: usize) -> Option<u64> {
+    if count == 0 || solves.len() < count {
+        return None;
+    }
+    solves.windows(count)
+        .filter_map(|window| mean_of(window, count))
+        .min()
+}
+
+pub fn worst_mean(solves: &[Solve], count: usize) -> Option<u64> {
+    if count == 0 || solves.len() < count {
+        return None;
+    }
+    solves.windows(count)
+        .filter_map(|window| mean_of(window, count))
+        .max()
 }
 
 pub fn best_average(solves: &[Solve], count: usize) -> Option<u64> {
@@ -192,6 +226,7 @@ pub struct SessionComparison {
     pub best_single_ms: Option<u64>,
     pub mean_ms: Option<u64>,
     pub ao5_ms: Option<u64>,
+    pub mean3_ms: Option<u64>,
     pub dnf_count: usize,
 }
 
@@ -218,6 +253,7 @@ pub fn compare_sessions(
                 best_single_ms: session_stats.best_single_ms,
                 mean_ms: session_stats.mean_ms,
                 ao5_ms: session_stats.ao5_ms,
+                mean3_ms: session_stats.mean3_ms,
                 dnf_count: session_stats.dnf_count,
             }
         })
@@ -347,6 +383,9 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
         best_ao12_ms: best_average(solves, 12),
         worst_ao5_ms: worst_average(solves, 5),
         worst_ao12_ms: worst_average(solves, 12),
+        mean3_ms: mean_of(solves, 3),
+        best_mean3_ms: best_mean(solves, 3),
+        worst_mean3_ms: worst_mean(solves, 3),
         median_ms,
         dnf_count: solves.iter().filter(|solve| solve.penalty == Penalty::Dnf).count(),
         plus_two_count: solves.iter().filter(|solve| solve.penalty == Penalty::PlusTwo).count(),
@@ -359,6 +398,37 @@ mod tests {
 
     fn solve(id: u64, time_ms: u64, penalty: Penalty) -> Solve {
         Solve { id, time_ms, scramble: String::new(), puzzle_key: "333".to_string(), session_id: "default".to_string(), comment: String::new(), penalty, timestamp_ms: id, split_times_ms: Vec::new() }
+    }
+
+    #[test]
+    fn mean_of_three_uses_all_attempts_and_requires_three_valid_solves() {
+        let solves = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 11_000, Penalty::None),
+            solve(3, 12_000, Penalty::None),
+        ];
+        assert_eq!(mean_of(&solves, 3), Some(11_000));
+        assert_eq!(best_mean(&solves, 3), Some(11_000));
+        assert_eq!(worst_mean(&solves, 3), Some(11_000));
+
+        let mut with_dnf = solves.clone();
+        with_dnf[1].penalty = Penalty::Dnf;
+        assert_eq!(mean_of(&with_dnf, 3), None);
+        assert_eq!(mean_of(&solves[..2], 3), None);
+        assert_eq!(mean_of(&solves, 0), None);
+    }
+
+    #[test]
+    fn best_and_worst_mean_of_three_scan_all_windows() {
+        let solves = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 11_000, Penalty::None),
+            solve(3, 12_000, Penalty::None),
+            solve(4, 15_000, Penalty::None),
+            solve(5, 16_000, Penalty::None),
+        ];
+        assert_eq!(best_mean(&solves, 3), Some(11_000));
+        assert_eq!(worst_mean(&solves, 3), Some(14_333));
     }
 
     #[test]
