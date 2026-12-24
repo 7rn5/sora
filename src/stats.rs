@@ -107,6 +107,59 @@ pub fn worst_mean(solves: &[Solve], count: usize) -> Option<u64> {
         .max()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NextAo5Target {
+    Impossible,
+    Any,
+    Time(u64),
+}
+
+/// Returns the slowest raw time that can still produce a new session-best AO5.
+pub fn next_ao5_target(solves: &[Solve]) -> Option<NextAo5Target> {
+    if solves.len() < 4 {
+        return None;
+    }
+    let personal_best = best_average(solves, 5)?;
+    let previous_four = &solves[solves.len() - 4..];
+
+    let score_for = |time_ms: u64| -> Option<u64> {
+        let mut window = previous_four.to_vec();
+        let mut candidate = window.last()?.clone();
+        candidate.id = u64::MAX;
+        candidate.time_ms = time_ms;
+        candidate.penalty = Penalty::None;
+        window.push(candidate);
+        trimmed_average(&window, 5)
+    };
+
+    if score_for(0).is_none_or(|average| average >= personal_best) {
+        return Some(NextAo5Target::Impossible);
+    }
+    if score_for(u64::MAX).is_some_and(|average| average < personal_best) {
+        return Some(NextAo5Target::Any);
+    }
+
+    let mut lowest_success = 0_u64;
+    let mut highest_success = u64::MAX;
+    while lowest_success < highest_success {
+        let midpoint = lowest_success + (highest_success - lowest_success) / 2 + 1;
+        if score_for(midpoint).is_some_and(|average| average < personal_best) {
+            lowest_success = midpoint;
+        } else {
+            highest_success = midpoint - 1;
+        }
+    }
+
+    Some(NextAo5Target::Time(lowest_success))
+}
+
+pub fn next_single_pb_target(solves: &[Solve]) -> Option<u64> {
+    solves.iter()
+        .filter_map(measured_time_ms)
+        .min()?
+        .checked_sub(1)
+}
+
 pub fn best_average(solves: &[Solve], count: usize) -> Option<u64> {
     if solves.len() < count || count < 3 {
         return None;
@@ -588,6 +641,70 @@ mod tests {
         let mut dnf_entry = solve(2, 12_340, Penalty::Dnf);
         dnf_entry.split_times_ms = vec![3_000, 8_000];
         assert_eq!(phase_durations_ms(&dnf_entry), vec![3_000, 5_000, 4_340]);
+    }
+
+    #[test]
+    fn next_single_pb_target_is_one_millisecond_faster_than_current_best() {
+        let solves = vec![
+            solve(1, 12_340, Penalty::None),
+            solve(2, 10_000, Penalty::PlusTwo),
+            solve(3, 8_000, Penalty::Dnf),
+        ];
+        assert_eq!(next_single_pb_target(&solves), Some(11_999));
+        assert_eq!(next_single_pb_target(&[]), None);
+    }
+
+    #[test]
+    fn next_ao5_target_returns_a_boundary_for_a_new_personal_best() {
+        let solves = vec![
+            solve(1, 60_000, Penalty::None),
+            solve(2, 70_000, Penalty::None),
+            solve(3, 80_000, Penalty::None),
+            solve(4, 90_000, Penalty::None),
+            solve(5, 100_000, Penalty::None),
+            solve(6, 10_000, Penalty::None),
+            solve(7, 100_000, Penalty::None),
+            solve(8, 110_000, Penalty::None),
+            solve(9, 120_000, Penalty::None),
+        ];
+        let target = next_ao5_target(&solves);
+        let Some(NextAo5Target::Time(target_ms)) = target else {
+            panic!("a finite AO5 target should exist");
+        };
+
+        let mut window = solves[solves.len() - 4..].to_vec();
+        let mut candidate = window.last().unwrap().clone();
+        candidate.time_ms = target_ms;
+        candidate.penalty = Penalty::None;
+        window.push(candidate.clone());
+        assert!(trimmed_average(&window, 5).unwrap() < best_average(&solves, 5).unwrap());
+
+        candidate.time_ms = target_ms.saturating_add(1);
+        let mut slower_window = solves[solves.len() - 4..].to_vec();
+        slower_window.push(candidate);
+        assert!(trimmed_average(&slower_window, 5).unwrap()
+            >= best_average(&solves, 5).unwrap());
+    }
+
+    #[test]
+    fn next_ao5_target_handles_impossible_and_any_result_cases() {
+        let mut impossible = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 11_000, Penalty::None),
+            solve(3, 12_000, Penalty::None),
+            solve(4, 13_000, Penalty::None),
+            solve(5, 20_000, Penalty::None),
+        ];
+        assert_eq!(next_ao5_target(&impossible), Some(NextAo5Target::Impossible));
+
+        impossible.extend([
+            solve(6, 10_000, Penalty::None),
+            solve(7, 100_000, Penalty::None),
+            solve(8, 110_000, Penalty::None),
+            solve(9, 120_000, Penalty::None),
+        ]);
+        assert_eq!(next_ao5_target(&impossible), Some(NextAo5Target::Any));
+        assert_eq!(next_ao5_target(&impossible[..3]), None);
     }
 
     #[test]
