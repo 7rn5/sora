@@ -1203,3 +1203,13 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
     padding-inline: 0;
   }
 }
+
+
+/* Compact persistence feedback beneath the timer scramble. */
+.storage-save-error {
+    display: block;
+    margin-top: 5px;
+    color: var(--danger, #ff7777);
+    font-size: 0.72rem;
+    line-height: 1.35;
+}

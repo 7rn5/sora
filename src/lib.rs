@@ -14,4 +14,7 @@ pub mod export;
 pub mod app;
 
 #[cfg(target_arch = "wasm32")]
+pub mod scramble_worker;
+
+#[cfg(target_arch = "wasm32")]
 pub mod storage;

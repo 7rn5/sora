@@ -1,3 +1,6 @@
+mod helpers;
+use helpers::*;
+
 use crate::models::{BackupDocument, Penalty, SavedAlgorithm, SavedScramble, Session, Solve};
 use crate::export;
 use crate::preferences::Preferences;
@@ -10,103 +13,51 @@ use leptos::prelude::*;
 use wasm_bindgen::{closure::Closure, JsCast};
 use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, PointerEvent};
 
-const MAX_TIMER_PHASES: usize = crate::models::MAX_SOLVE_PHASES;
-const HISTORY_PAGE_SIZE: usize = 50;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page {
-    Timer,
-    ScrambleInput,
-    ScrambleLibrary,
-    AlgorithmTrainer,
-    Times,
-    Sessions,
-    Statistics,
-    ScrambleApi,
-    Tools,
-    Settings,
+
+
+
+
+
+
+
+
+fn save_snapshot(solves: &[Solve], set_storage_error: WriteSignal<Option<String>>) {
+    let snapshot = solves.to_vec();
+    wasm_bindgen_futures::spawn_local(async move {
+        match storage::save_solves(&snapshot).await {
+            Ok(()) => set_storage_error.set(None),
+            Err(error) => {
+                web_sys::console::error_1(&format!("sora: {error}").into());
+                set_storage_error.set(Some(format!("保存に失敗しました: {error}")));
+            }
+        }
+    });
 }
 
-fn browser_now() -> f64 {
-    web_sys::window()
-        .and_then(|window| window.performance())
-        .map(|performance| performance.now())
-        .unwrap_or(0.0)
-}
-
-fn wall_clock_ms() -> u64 {
-    js_sys::Date::now().max(0.0) as u64
-}
-
-fn local_day_index(timestamp_ms: u64) -> i64 {
-    let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(timestamp_ms as f64));
-    let local_timestamp = timestamp_ms as f64 - date.get_timezone_offset() * 60_000.0;
-    (local_timestamp / 86_400_000.0).floor() as i64
-}
-
-fn local_day_index_from_input(value: &str) -> Option<i64> {
-    if value.is_empty() {
-        return None;
-    }
-    let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_str(&format!("{value}T00:00:00")));
-    let timestamp = date.get_time();
-    timestamp.is_finite().then(|| local_day_index(timestamp.max(0.0) as u64))
-}
-
-fn local_date_label(timestamp_ms: u64) -> String {
-    let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(timestamp_ms as f64));
-    format!(
-        "{:04}-{:02}-{:02}",
-        date.get_full_year(),
-        date.get_month() + 1,
-        date.get_date()
-    )
-}
-
-fn local_datetime_label(timestamp_ms: u64) -> String {
-    let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(timestamp_ms as f64));
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}",
-        date.get_full_year(),
-        date.get_month() + 1,
-        date.get_date(),
-        date.get_hours(),
-        date.get_minutes()
-    )
-}
-
-fn solve_label(solve: &Solve) -> String {
-    match solve.effective_time_ms() {
-        Some(milliseconds) => format!(
-            "{}{}",
-            timer::format_time_ms(milliseconds),
-            solve.penalty.label()
-        ),
-        None => "DNF".to_string(),
-    }
-}
-
-fn save_snapshot(solves: &[Solve]) {
-    if let Err(error) = storage::save_solves(solves) {
-        web_sys::console::error_1(&format!("sora: {error}").into());
-    }
-}
-
-fn persist_preferences(preferences: &Preferences) {
-    if let Err(error) = storage::save_preferences(preferences) {
-        web_sys::console::error_1(&format!("sora: {error}").into());
-    }
+fn persist_preferences(preferences: &Preferences, set_storage_error: WriteSignal<Option<String>>) {
+    let snapshot = preferences.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        match storage::save_preferences(&snapshot).await {
+            Ok(()) => set_storage_error.set(None),
+            Err(error) => {
+                web_sys::console::error_1(&format!("sora: {error}").into());
+                set_storage_error.set(Some(format!("設定の保存に失敗しました: {error}")));
+            }
+        }
+    });
 }
 
 fn update_preferences(
     current: ReadSignal<Preferences>,
     set_current: WriteSignal<Preferences>,
+    set_storage_error: WriteSignal<Option<String>>,
     update: impl FnOnce(&mut Preferences),
 ) {
     let mut preferences = current.get_untracked();
     update(&mut preferences);
     set_current.set(preferences.clone());
-    persist_preferences(&preferences);
+    persist_preferences(&preferences, set_storage_error);
 }
 
 fn update_solve_penalty(
@@ -119,7 +70,7 @@ fn update_solve_penalty(
     if let Some(solve) = entries.iter_mut().find(|solve| solve.id == solve_id) {
         solve.penalty = penalty;
         set_solves.set(entries.clone());
-        save_snapshot(&entries);
+        save_snapshot(&entries, set_storage_error);
     }
 }
 
@@ -132,7 +83,7 @@ fn delete_solve(
     let index = entries.iter().position(|solve| solve.id == solve_id)?;
     let deleted = entries.remove(index);
     set_solves.set(entries.clone());
-    save_snapshot(&entries);
+    save_snapshot(&entries, set_storage_error);
     Some(deleted)
 }
 
@@ -146,7 +97,7 @@ fn update_solve_comment(
     if let Some(solve) = entries.iter_mut().find(|solve| solve.id == solve_id) {
         solve.comment = comment.trim().chars().take(120).collect();
         set_solves.set(entries.clone());
-        save_snapshot(&entries);
+        save_snapshot(&entries, set_storage_error);
     }
 }
 
@@ -168,7 +119,7 @@ fn update_solve_time(
         solve.split_times_ms.clear();
     }
     set_solves.set(entries.clone());
-    save_snapshot(&entries);
+    save_snapshot(&entries, set_storage_error);
     true
 }
 
@@ -206,12 +157,8 @@ fn append_solve(
     let is_new_personal_best = stats::normalized_time_ms(&new_solve)
         .is_some_and(|time| previous_best.is_none_or(|best| time < best));
     entries.push(new_solve);
-    if entries.len() > 2_000 {
-        let excess = entries.len() - 2_000;
-        entries.drain(0..excess);
-    }
-    set_solves.set(entries.clone());
-    save_snapshot(&entries);
+set_solves.set(entries.clone());
+    save_snapshot(&entries, set_storage_error);
     is_new_personal_best
 }
 
@@ -255,52 +202,7 @@ fn record_phase_split(
     Ok(count)
 }
 
-fn copy_text(text: &str) {
-    if let Some(window) = web_sys::window() {
-        let _ = window.navigator().clipboard().write_text(text);
-    }
-}
 
-fn apply_palette(current: &mut Preferences, preset: &str) {
-    let colors: [&str; 15] = match preset {
-        "dark" => [
-            "#101010", "#1b1b1b", "#f5f5f5", "#a0a0a0", "#f5f5f5",
-            "#353535", "#ffffff", "#f5f5f5", "#181818", "#ffffff",
-            "#111111", "#2c2c2c", "#77c99b", "#f1c76e", "#ff7777",
-        ],
-        "ocean" => [
-            "#eef6fa", "#ffffff", "#15364a", "#5e7788", "#176b91",
-            "#cadde7", "#15364a", "#23495e", "#e5f2f7", "#176b91",
-            "#ffffff", "#d6ebf4", "#2f7d55", "#9a6700", "#c23a3a",
-        ],
-        "violet" => [
-            "#f5f1fa", "#ffffff", "#2b203d", "#776b89", "#7452a5",
-            "#ddd2ec", "#2b203d", "#4a3668", "#ede6f6", "#7452a5",
-            "#ffffff", "#e8ddf5", "#2f7d55", "#9a6700", "#c23a3a",
-        ],
-        _ => [
-            "#000000", "#111111", "#ffffff", "#aaaaaa", "#ffffff",
-            "#333333", "#ffffff", "#ffffff", "#111111", "#ffffff",
-            "#000000", "#292929", "#77c99b", "#f1c76e", "#ff7777",
-        ],
-    };
-
-    current.background_color = colors[0].to_string();
-    current.surface_color = colors[1].to_string();
-    current.text_color = colors[2].to_string();
-    current.muted_color = colors[3].to_string();
-    current.accent_color = colors[4].to_string();
-    current.border_color = colors[5].to_string();
-    current.timer_color = colors[6].to_string();
-    current.scramble_color = colors[7].to_string();
-    current.timer_surface_color = colors[8].to_string();
-    current.button_color = colors[9].to_string();
-    current.button_text_color = colors[10].to_string();
-    current.selection_color = colors[11].to_string();
-    current.success_color = colors[12].to_string();
-    current.warning_color = colors[13].to_string();
-    current.danger_color = colors[14].to_string();
-}
 
 #[component]
 pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl IntoView {
@@ -339,6 +241,18 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let sidebar_expanded_by_default = false;
     let (sidebar_expanded, set_sidebar_expanded) = signal(sidebar_expanded_by_default);
     let (status_message, set_status_message) = signal("準備完了".to_string());
+    let (storage_error, set_storage_error) = signal(None::<String>);
+    let (storage_usage, set_storage_usage) = signal(None::<(u64, u64)>);
+    {
+        let set_usage = set_storage_usage;
+        let set_error = set_storage_error;
+        wasm_bindgen_futures::spawn_local(async move {
+            match storage::estimate_storage().await {
+                Ok(usage) => set_usage.set(usage),
+                Err(error) => set_error.set(Some(format!("保存容量を取得できません: {error}"))),
+            }
+        });
+    }
     let (batch_count, set_batch_count) = signal(10_u32);
     let (batch_seed, set_batch_seed) = signal(String::new());
     let (custom_scramble_input, set_custom_scramble_input) = signal(String::new());
@@ -538,7 +452,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         };
         match parsed {
             Ok(target) => {
-                update_preferences(preferences, set_preferences, |current| current.target_single_ms = target);
+                update_preferences(preferences, set_preferences, set_storage_error, |current| current.target_single_ms = target);
                 set_status_message.set(if target.is_some() { "目標シングルを保存しました".to_string() } else { "目標シングルを解除しました".to_string() });
             }
             Err(error) => set_status_message.set(error),
@@ -554,7 +468,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         };
         match parsed {
             Ok(target) => {
-                update_preferences(preferences, set_preferences, |current| current.target_ao5_ms = target);
+                update_preferences(preferences, set_preferences, set_storage_error, |current| current.target_ao5_ms = target);
                 set_status_message.set(if target.is_some() { "目標AO5を保存しました".to_string() } else { "目標AO5を解除しました".to_string() });
             }
             Err(error) => set_status_message.set(error),
@@ -578,7 +492,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         };
         match parsed {
             Ok(goal) => {
-                update_preferences(preferences, set_preferences, |current| current.daily_solve_goal = goal);
+                update_preferences(preferences, set_preferences, set_storage_error, |current| current.daily_solve_goal = goal);
                 set_status_message.set(if goal == 0 {
                     "1日の目標試技数を解除しました".to_string()
                 } else {
@@ -936,7 +850,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         set_selected_solve_ids.set(std::collections::HashSet::new());
         set_bulk_target_session_id.set(String::new());
         set_selected_puzzle.set(choice);
-        update_preferences(preferences, set_preferences, |current| current.active_puzzle_key = choice.key.to_string());
+        update_preferences(preferences, set_preferences, set_storage_error, |current| current.active_puzzle_key = choice.key.to_string());
         match scramble::generate(choice) {
             Ok(next) => {
                 set_scramble_history.set(vec![next.clone()]);
@@ -1010,7 +924,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     created_at_ms,
                 });
                 let saved_items = current.saved_scrambles.clone();
-                update_preferences(preferences, set_preferences, |stored| {
+                update_preferences(preferences, set_preferences, set_storage_error, |stored| {
                     stored.saved_scrambles = saved_items;
                 });
                 set_saved_scramble_name.set(String::new());
@@ -1032,7 +946,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         match scramble::validate_scramble(choice, &saved.algorithm) {
             Ok(()) => {
                 set_selected_puzzle.set(choice);
-                update_preferences(preferences, set_preferences, |current| current.active_puzzle_key = choice.key.to_string());
+                update_preferences(preferences, set_preferences, set_storage_error, |current| current.active_puzzle_key = choice.key.to_string());
                 let mut history = scramble_history.get_untracked();
                 let current_index = scramble_history_index.get_untracked();
                 history.truncate(current_index.saturating_add(1));
@@ -1055,7 +969,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     };
 
     let delete_saved_scramble = move |saved_id: String| {
-        update_preferences(preferences, set_preferences, |current| {
+        update_preferences(preferences, set_preferences, set_storage_error, |current| {
             current.saved_scrambles.retain(|saved| saved.id != saved_id);
         });
         set_status_message.set("保存スクランブルを削除しました".to_string());
@@ -1100,7 +1014,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             existing.algorithm = algorithm;
             existing.notes = notes;
             let saved_algorithms = current.saved_algorithms.clone();
-            update_preferences(preferences, set_preferences, |stored| {
+            update_preferences(preferences, set_preferences, set_storage_error, |stored| {
                 stored.saved_algorithms = saved_algorithms;
             });
             set_editing_algorithm_id.set(None);
@@ -1146,7 +1060,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             practice_last_time_ms: None,
         });
         let saved_algorithms = current.saved_algorithms.clone();
-        update_preferences(preferences, set_preferences, |stored| {
+        update_preferences(preferences, set_preferences, set_storage_error, |stored| {
             stored.saved_algorithms = saved_algorithms;
         });
         set_editing_algorithm_id.set(None);
@@ -1274,7 +1188,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         if !window.confirm_with_message(&format!("「{}」をアルゴリズムライブラリから削除しますか？", name)).unwrap_or(false) {
             return;
         }
-        update_preferences(preferences, set_preferences, |current| {
+        update_preferences(preferences, set_preferences, set_storage_error, |current| {
             current.saved_algorithms.retain(|algorithm| algorithm.id != algorithm_id);
         });
         if practice_algorithm_id.get_untracked().as_deref() == Some(algorithm_id.as_str()) {
@@ -1315,7 +1229,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         training::apply_review(card, grade, now);
         let interval_days = card.interval_days;
         let saved_algorithms = current.saved_algorithms.clone();
-        update_preferences(preferences, set_preferences, |stored| {
+        update_preferences(preferences, set_preferences, set_storage_error, |stored| {
             stored.saved_algorithms = saved_algorithms;
         });
 
@@ -1380,13 +1294,14 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
     let copy_backup = move |_| {
         let current = preferences.get_untracked();
-        match export::backup_json(
+        match export::backup_json_with_preferences(
             &solves.get_untracked(),
             &current.sessions,
             &current.active_session_id,
             &current.active_puzzle_key,
             &current.saved_scrambles,
             &current.saved_algorithms,
+            &current,
         ) {
             Ok(json) => {
                 copy_text(&json);
@@ -1401,13 +1316,14 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
     let download_backup = move |_| {
         let current = preferences.get_untracked();
-        match export::backup_json(
+        match export::backup_json_with_preferences(
             &solves.get_untracked(),
             &current.sessions,
             &current.active_session_id,
             &current.active_puzzle_key,
             &current.saved_scrambles,
             &current.saved_algorithms,
+            &current,
         ) {
             Ok(json) => match export::download_text(
                 "sora-backup.json",
@@ -1439,10 +1355,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 return;
             };
 
-            let (imported_solves, imported_sessions, active_session_id, active_puzzle_key, imported_saved_scrambles, imported_saved_algorithms) =
+            let (imported_solves, imported_sessions, active_session_id, active_puzzle_key, imported_saved_scrambles, imported_saved_algorithms, imported_preferences) =
                 match serde_json::from_str::<BackupDocument>(&raw) {
                     Ok(backup) => {
-                        if backup.version != 1 {
+                        if !matches!(backup.version, 1 | 2) {
                             set_status_message.set("未対応のバックアップバージョンです".to_string());
                             return;
                         }
@@ -1462,7 +1378,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                             set_status_message.set("選択中セッションが見つかりません".to_string());
                             return;
                         }
-                        (backup.solves, backup.sessions, backup.active_session_id, backup.active_puzzle_key, backup.saved_scrambles, backup.saved_algorithms)
+                        (backup.solves, backup.sessions, backup.active_session_id, backup.active_puzzle_key, backup.saved_scrambles, backup.saved_algorithms, backup.preferences)
                     }
                     Err(_) => {
                         match serde_json::from_str::<Vec<Solve>>(&raw) {
@@ -1485,7 +1401,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                 for solve in &mut legacy_solves {
                                     solve.session_id = legacy_session_id.clone();
                                 }
-                                (legacy_solves, current.sessions, legacy_session_id, current.active_puzzle_key, current.saved_scrambles, current.saved_algorithms)
+                                (legacy_solves, current.sessions, legacy_session_id, current.active_puzzle_key, current.saved_scrambles, current.saved_algorithms, None)
                             }
                             Err(error) => {
                                 web_sys::console::error_1(&error.to_string().into());
@@ -1552,11 +1468,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 return;
             }
 
-            if imported_solves.len() > 2_000 {
-                set_status_message.set("記録は2,000件まで読み込めます".to_string());
-                return;
-            }
-            if imported_sessions.is_empty() || imported_sessions.len() > 50
+if imported_sessions.is_empty() || imported_sessions.len() > 50
                 || !imported_sessions.iter().any(|session| session.id == active_session_id)
             {
                 set_status_message.set("セッション情報が正しくありません".to_string());
@@ -1598,8 +1510,11 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             current_preferences.active_puzzle_key = active_puzzle_key.clone();
             current_preferences.saved_scrambles = imported_saved_scrambles;
             current_preferences.saved_algorithms = imported_saved_algorithms;
+            if let Some(backup_preferences) = imported_preferences {
+                current_preferences.apply_backup_preferences(backup_preferences);
+            }
             set_preferences.set(current_preferences.clone());
-            persist_preferences(&current_preferences);
+            persist_preferences(&current_preferences, set_storage_error);
             if let Some(choice) = PUZZLES.iter().copied().find(|puzzle| puzzle.key == active_puzzle_key) {
                 set_selected_puzzle.set(choice);
                 if let Ok(next_scramble) = scramble::generate(choice) {
@@ -1609,7 +1524,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 }
             }
             set_solves.set(imported_solves.clone());
-            save_snapshot(&imported_solves);
+            save_snapshot(&imported_solves, set_storage_error);
             set_status_message.set(format!("{}件の記録とセッションを復元しました", imported_solves.len()));
         }) as Box<dyn FnMut(Event)>);
         reader.set_onload(Some(onload.as_ref().unchecked_ref()));
@@ -1690,14 +1605,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             let imported_count = imported.solves.len();
             let mut current = preferences.get_untracked();
             let mut entries = solves.get_untracked();
-            if entries.len().saturating_add(imported_count) > 2_000 {
-                set_status_message.set(format!(
-                    "現在{}件の記録があります。CSVを追加すると2,000件を超えるため読み込めません",
-                    entries.len()
-                ));
-                return;
-            }
-            if current.sessions.len() >= 50 {
+if current.sessions.len() >= 50 {
                 set_status_message.set("セッションは最大50個です。不要なセッションを整理してから読み込んでください".to_string());
                 return;
             }
@@ -1751,9 +1659,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             };
 
             set_solves.set(entries.clone());
-            save_snapshot(&entries);
+            save_snapshot(&entries, set_storage_error);
             set_preferences.set(current.clone());
-            persist_preferences(&current);
+            persist_preferences(&current, set_storage_error);
             set_selected_puzzle.set(choice);
             set_scramble_history.set(vec![next_scramble.clone()]);
             set_scramble_history_index.set(0);
@@ -1928,12 +1836,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 set_status_message.set("セッション数が50個を超えるため読み込めません。先にセッションを整理してください".to_string());
                 return;
             }
-            if entries.len().saturating_add(imported_solves.len()) > 2_000 {
-                set_status_message.set("記録数が2,000件を超えるため読み込めません".to_string());
-                return;
-            }
-
-            let Some(active_imported_session) = imported_sessions.last().cloned() else {
+let Some(active_imported_session) = imported_sessions.last().cloned() else {
                 set_status_message.set("取り込めるセッションがありません".to_string());
                 return;
             };
@@ -1962,9 +1865,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             current.active_session_id = active_imported_session.id;
             current.active_puzzle_key = active_puzzle_key;
             set_solves.set(entries.clone());
-            save_snapshot(&entries);
+            save_snapshot(&entries, set_storage_error);
             set_preferences.set(current.clone());
-            persist_preferences(&current);
+            persist_preferences(&current, set_storage_error);
             set_selected_puzzle.set(active_choice);
             set_scramble_history.set(vec![next_scramble.clone()]);
             set_scramble_history_index.set(0);
@@ -2095,7 +1998,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
             let total = current.saved_algorithms.len();
             set_preferences.set(current.clone());
-            persist_preferences(&current);
+            persist_preferences(&current, set_storage_error);
             set_status_message.set(format!(
                 "{}件を追加しました（重複{}件を除外 / 合計{}件）",
                 imported_count, duplicate_count, total
@@ -2132,7 +2035,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         let onload = Closure::wrap(Box::new(move |_event: Event| {
             if let Ok(result) = callback_reader.result() {
                 if let Some(data_url) = result.as_string() {
-                    update_preferences(preferences, set_preferences, |current| {
+                    update_preferences(preferences, set_preferences, set_storage_error, |current| {
                         current.timer_background = Some(data_url);
                     });
                     set_status_message.set("背景画像を保存しました".to_string());
@@ -2407,7 +2310,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             }
         }
         set_solves.set(entries.clone());
-        save_snapshot(&entries);
+        save_snapshot(&entries, set_storage_error);
         set_status_message.set(format!("選択した{}件を{}に変更しました", ids_to_update.len(), label));
     });
     let bulk_penalty_ok = {
@@ -2475,7 +2378,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
         let moved_count = ids_to_move.len();
         set_solves.set(entries.clone());
-        save_snapshot(&entries);
+        save_snapshot(&entries, set_storage_error);
         set_selected_solve_ids.set(std::collections::HashSet::new());
         set_bulk_target_session_id.set(String::new());
         set_status_message.set(format!("{}件を「{}」へ移動しました", moved_count, target_name));
@@ -2501,12 +2404,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
 
         let mut entries = solves.get_untracked();
-        if entries.len().saturating_add(deleted.len()) > 2_000 {
-            set_status_message.set("記録数が2,000件を超えるため復元できません".to_string());
-            return;
-        }
-
-        let mut existing_ids = entries.iter()
+let mut existing_ids = entries.iter()
             .map(|solve| solve.id)
             .collect::<std::collections::HashSet<_>>();
         let mut next_id = wall_clock_ms().saturating_mul(1_000);
@@ -2525,7 +2423,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
         entries.sort_by_key(|solve| (solve.timestamp_ms, solve.id));
         set_solves.set(entries.clone());
-        save_snapshot(&entries);
+        save_snapshot(&entries, set_storage_error);
         set_last_deleted_solves.set(Vec::new());
         set_status_message.set(format!("{}件の記録を復元しました", restored_count));
     };
@@ -2570,7 +2468,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         entries.retain(|solve| !ids_to_delete.contains(&solve.id));
         let deleted_count = deleted_entries.len();
         set_solves.set(entries.clone());
-        save_snapshot(&entries);
+        save_snapshot(&entries, set_storage_error);
         set_selected_solve_ids.set(std::collections::HashSet::new());
         set_last_deleted_solves.set(deleted_entries);
         set_status_message.set(format!("{}件の記録を削除しました。元に戻せます", deleted_count));
@@ -2607,7 +2505,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
         set_selected_solve_ids.set(std::collections::HashSet::new());
         set_bulk_target_session_id.set(String::new());
-        update_preferences(preferences, set_preferences, |current| current.active_session_id = session_id);
+        update_preferences(preferences, set_preferences, set_storage_error, |current| current.active_session_id = session_id);
         set_status_message.set("セッションを切り替えました".to_string());
         set_active_page.set(Page::Timer);
     };
@@ -2636,7 +2534,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         });
         current.active_session_id = session_id;
         set_preferences.set(current.clone());
-        persist_preferences(&current);
+        persist_preferences(&current, set_storage_error);
         set_new_session_name.set(String::new());
         set_status_message.set(format!("{}を作成しました", name));
     };
@@ -2689,9 +2587,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
         current.sessions.retain(|session| session.id != source_id);
         set_solves.set(entries.clone());
-        save_snapshot(&entries);
+        save_snapshot(&entries, set_storage_error);
         set_preferences.set(current.clone());
-        persist_preferences(&current);
+        persist_preferences(&current, set_storage_error);
         set_merge_source_session_id.set(String::new());
         set_status_message.set(format!("{}件の記録を「{}」へ統合しました", moved_count, target_name));
     };
@@ -2780,9 +2678,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
         current.active_session_id = session_id;
         set_solves.set(entries.clone());
-        save_snapshot(&entries);
+        save_snapshot(&entries, set_storage_error);
         set_preferences.set(current.clone());
-        persist_preferences(&current);
+        persist_preferences(&current, set_storage_error);
         set_split_session_name.set(String::new());
         set_split_session_count.set("20".to_string());
         set_status_message.set(format!("最新の{}件を「{}」へ移動しました", moved_count, destination_name));
@@ -2798,7 +2696,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         if let Some(session) = current.sessions.iter_mut().find(|session| session.id == current.active_session_id) {
             session.name = new_name.clone();
             set_preferences.set(current.clone());
-            persist_preferences(&current);
+            persist_preferences(&current, set_storage_error);
             set_rename_session_name.set(String::new());
             set_status_message.set(format!("セッション名を{}に変更しました", new_name));
         } else {
@@ -2827,9 +2725,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         let mut entries = solves.get_untracked();
         entries.retain(|solve| solve.session_id != deleted_id);
         set_solves.set(entries.clone());
-        save_snapshot(&entries);
+        save_snapshot(&entries, set_storage_error);
         set_preferences.set(current.clone());
-        persist_preferences(&current);
+        persist_preferences(&current, set_storage_error);
         set_status_message.set("セッションと記録を削除しました".to_string());
     };
 
@@ -2945,8 +2843,62 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             .unwrap_or_else(|| "—".to_string())
     };
 
+    let clear_solve_history = move |_: web_sys::MouseEvent| {
+        let confirmed = web_sys::window()
+            .and_then(|window| window.confirm_with_message("タイム履歴だけを削除します。設定とアルゴリズムは残ります。続行しますか？").ok())
+            .unwrap_or(false);
+        if !confirmed { return; }
+        let set_history = set_solves;
+        let set_error = set_storage_error;
+        let set_usage = set_storage_usage;
+        let set_status = set_status_message;
+        wasm_bindgen_futures::spawn_local(async move {
+            match storage::clear_solves().await {
+                Ok(()) => {
+                    set_history.set(Vec::new());
+                    set_error.set(None);
+                    set_status.set("タイム履歴を削除しました".to_string());
+                    set_usage.set(storage::estimate_storage().await.unwrap_or(None));
+                }
+                Err(error) => {
+                    set_error.set(Some(format!("履歴の削除に失敗しました: {error}")));
+                    set_status.set("履歴を削除できませんでした".to_string());
+                }
+            }
+        });
+    };
+
+    let clear_all_local_data = move |_: web_sys::MouseEvent| {
+        let confirmed = web_sys::window()
+            .and_then(|window| window.confirm_with_message("履歴・設定・保存スクランブル・アルゴリズムをすべて削除します。バックアップがないデータは復元できません。続行しますか？").ok())
+            .unwrap_or(false);
+        if !confirmed { return; }
+        let set_error = set_storage_error;
+        wasm_bindgen_futures::spawn_local(async move {
+            match storage::clear_all_data().await {
+                Ok(()) => {
+                    if let Some(window) = web_sys::window() {
+                        let _ = window.location().reload();
+                    }
+                }
+                Err(error) => set_error.set(Some(format!("全データの削除に失敗しました: {error}"))),
+            }
+        });
+    };
+
+    let refresh_storage_usage = move |_: web_sys::MouseEvent| {
+        let set_usage = set_storage_usage;
+        let set_error = set_storage_error;
+        wasm_bindgen_futures::spawn_local(async move {
+            match storage::estimate_storage().await {
+                Ok(usage) => set_usage.set(usage),
+                Err(error) => set_error.set(Some(format!("保存容量を取得できません: {error}"))),
+            }
+        });
+    };
+
     let apply_color_preset = move |preset: &'static str| {
-        update_preferences(preferences, set_preferences, |current| apply_palette(current, preset));
+        update_preferences(preferences, set_preferences, set_storage_error, |current| apply_palette(current, preset));
     };
 
     let theme_style = move || {
@@ -3118,13 +3070,16 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 <button class="icon-button" aria-label="スクランブル図の表示切り替え" title="スクランブル図" class:icon-active=move || scramble_diagram_visible.get() on:click=move |_| {
                                                     let visible = !scramble_diagram_visible.get_untracked();
                                                     set_scramble_diagram_visible.set(visible);
-                                                    update_preferences(preferences, set_preferences, |current| current.show_scramble_diagram = visible);
+                                                    update_preferences(preferences, set_preferences, set_storage_error, |current| current.show_scramble_diagram = visible);
                                                 }>"▦"</button>
                                                 <button class="icon-button" aria-label="スクランブルをコピー" title="スクランブルをコピー" on:click=move |_| copy_text(&scramble.get_untracked())>"⧉"</button>
                                                 <button class="icon-button" aria-label="新しいスクランブル" title="新しいスクランブル" disabled=move || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=generate_next>"↻"</button>
                                             </div>
                                         </div>
                                         <div class="scramble-text">{scramble}</div>
+                                        {move || storage_error.get().map(|message| view! {
+                                            <small class="storage-save-error" role="status">{message}</small>
+                                        }).unwrap_or_else(|| view! {}.into_any())}
                                         {scramble_diagram}
                                         <div class="timer-stage">
                                             <div class="timer-status">
@@ -3989,7 +3944,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                                     }
 
                                                                     set_selected_puzzle.set(choice);
-                                                                    update_preferences(preferences, set_preferences, |current| {
+                                                                    update_preferences(preferences, set_preferences, set_storage_error, |current| {
                                                                         current.active_puzzle_key = replay_puzzle_key.clone();
                                                                     });
                                                                     let mut history = scramble_history.get_untracked();
@@ -4704,7 +4659,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <p>"計測前に15秒の確認時間を設けます。15秒を超えると+2、17秒以上でDNFになります。"</p>
                                         <button class="toggle" class:toggle-on=move || preferences.get().inspection_enabled
                                             aria-label="インスペクションの切り替え"
-                                            on:click=move |_| update_preferences(preferences, set_preferences, |current| current.inspection_enabled = !current.inspection_enabled)
+                                            on:click=move |_| update_preferences(preferences, set_preferences, set_storage_error, |current| current.inspection_enabled = !current.inspection_enabled)
                                         ><span></span></button>
                                     </section>
                                     <section class="panel tool-card">
@@ -4781,6 +4736,27 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <small>"タイムは秒・分:秒・時:分:秒、試技目標は1〜500回に対応します。"</small>
                                 </section>
 
+                                <section class="panel settings-card data-management-card">
+                                    <div class="settings-card-heading"><div class="settings-symbol">"▣"</div><div><h2>"データ管理"</h2><p>"履歴や設定はこのブラウザーの IndexedDB に保存されます。"</p></div></div>
+                                    <div class="setting-row">
+                                        <div><strong>"保存容量"</strong><small>{move || match storage_usage.get() {
+                                            Some((usage, quota)) if quota > 0 => format!("使用量 {} / {}", format_bytes(usage), format_bytes(quota)),
+                                            Some((usage, _)) => format!("使用量 {}", format_bytes(usage)),
+                                            None => "このブラウザーでは容量情報を取得できません".to_string(),
+                                        }}</small></div>
+                                        <button class="secondary-button" on:click=refresh_storage_usage>"更新"</button>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"タイム履歴を削除"</strong><small>"試技履歴だけを削除します。配色・設定・アルゴリズムは残ります。"</small></div>
+                                        <button class="secondary-button" disabled=move || solves.get().is_empty() on:click=clear_solve_history>"履歴を削除"</button>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"すべての保存データを削除"</strong><small>"履歴・設定・保存スクランブル・アルゴリズムを削除して初期状態に戻します。"</small></div>
+                                        <button class="danger-button" on:click=clear_all_local_data>"全データを削除"</button>
+                                    </div>
+                                    <small class="algorithm-hint">"削除前にJSONバックアップを保存してください。背景画像はJSONバックアップに含まれません。"</small>
+                                </section>
+
                                 <section class="panel settings-card">
                                     <div class="settings-card-heading"><div class="settings-symbol">"◐"</div><div><h2>"配色"</h2><p>"各色を個別に変更できます。初期値は白と黒です。"</p></div></div>
                                     <div class="palette-presets">
@@ -4790,21 +4766,21 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <button on:click=move |_| apply_color_preset("violet")>"バイオレット"</button>
                                     </div>
                                     <div class="color-grid">
-                                        <label class="color-control"><span>"背景"</span><input type="color" prop:value=move || preferences.get().background_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.background_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"パネル"</span><input type="color" prop:value=move || preferences.get().surface_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.surface_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"文字"</span><input type="color" prop:value=move || preferences.get().text_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.text_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"補助文字"</span><input type="color" prop:value=move || preferences.get().muted_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.muted_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"アクセント"</span><input type="color" prop:value=move || preferences.get().accent_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.accent_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"境界線"</span><input type="color" prop:value=move || preferences.get().border_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.border_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"タイマー文字"</span><input type="color" prop:value=move || preferences.get().timer_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.timer_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"スクランブル文字"</span><input type="color" prop:value=move || preferences.get().scramble_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.scramble_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"タイマーパネル"</span><input type="color" prop:value=move || preferences.get().timer_surface_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.timer_surface_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"ボタン背景"</span><input type="color" prop:value=move || preferences.get().button_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.button_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"ボタン文字"</span><input type="color" prop:value=move || preferences.get().button_text_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.button_text_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"選択項目"</span><input type="color" prop:value=move || preferences.get().selection_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.selection_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"成功表示"</span><input type="color" prop:value=move || preferences.get().success_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.success_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"警告表示"</span><input type="color" prop:value=move || preferences.get().warning_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.warning_color = event_target_value(&event)) /></label>
-                                        <label class="color-control"><span>"エラー表示"</span><input type="color" prop:value=move || preferences.get().danger_color on:input=move |event| update_preferences(preferences, set_preferences, |current| current.danger_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"背景"</span><input type="color" prop:value=move || preferences.get().background_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.background_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"パネル"</span><input type="color" prop:value=move || preferences.get().surface_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.surface_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"文字"</span><input type="color" prop:value=move || preferences.get().text_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.text_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"補助文字"</span><input type="color" prop:value=move || preferences.get().muted_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.muted_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"アクセント"</span><input type="color" prop:value=move || preferences.get().accent_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.accent_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"境界線"</span><input type="color" prop:value=move || preferences.get().border_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.border_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"タイマー文字"</span><input type="color" prop:value=move || preferences.get().timer_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.timer_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"スクランブル文字"</span><input type="color" prop:value=move || preferences.get().scramble_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.scramble_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"タイマーパネル"</span><input type="color" prop:value=move || preferences.get().timer_surface_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.timer_surface_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"ボタン背景"</span><input type="color" prop:value=move || preferences.get().button_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.button_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"ボタン文字"</span><input type="color" prop:value=move || preferences.get().button_text_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.button_text_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"選択項目"</span><input type="color" prop:value=move || preferences.get().selection_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.selection_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"成功表示"</span><input type="color" prop:value=move || preferences.get().success_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.success_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"警告表示"</span><input type="color" prop:value=move || preferences.get().warning_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.warning_color = event_target_value(&event)) /></label>
+                                        <label class="color-control"><span>"エラー表示"</span><input type="color" prop:value=move || preferences.get().danger_color on:input=move |event| update_preferences(preferences, set_preferences, set_storage_error, |current| current.danger_color = event_target_value(&event)) /></label>
                                     </div>
                                     <div class="settings-card-footer"><button class="secondary-button" on:click=move |_| apply_color_preset("light")>"白黒の初期配色に戻す"</button></div>
                                 </section>
@@ -4814,14 +4790,14 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <div class="setting-row">
                                         <div><strong>"画像ファイル"</strong><small>"端末内の2MB以下の画像を選択します。"</small></div>
                                         <input class="file-input" type="file" accept="image/*" on:change=handle_image_upload />
-                                        <button class="secondary-button" disabled=move || preferences.get().timer_background.is_none() on:click=move |_| update_preferences(preferences, set_preferences, |current| current.timer_background = None)>"背景画像を削除"</button>
+                                        <button class="secondary-button" disabled=move || preferences.get().timer_background.is_none() on:click=move |_| update_preferences(preferences, set_preferences, set_storage_error, |current| current.timer_background = None)>"背景画像を削除"</button>
                                     </div>
                                     <div class="setting-row">
                                         <div><strong>"画像の向き"</strong><small>"縦向き・横向きの画像に合わせて表示方法を切り替えます。"</small></div>
                                         <select class="select-input" prop:value=move || preferences.get().image_orientation
                                             on:change=move |event| {
                                                 let orientation = event_target_value(&event);
-                                                update_preferences(preferences, set_preferences, |current| current.image_orientation = orientation);
+                                                update_preferences(preferences, set_preferences, set_storage_error, |current| current.image_orientation = orientation);
                                             }
                                         >
                                             <option value="landscape">"横向き"</option>
@@ -4831,7 +4807,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <div class="setting-row">
                                         <div><strong>"背景画像"</strong><small>{move || if preferences.get().timer_background.is_some() { "画像を設定しています。" } else { "画像はまだ設定されていません。" }}</small></div>
                                         <button class="secondary-button" disabled=move || preferences.get().timer_background.is_none()
-                                            on:click=move |_| update_preferences(preferences, set_preferences, |current| current.timer_background = None)
+                                            on:click=move |_| update_preferences(preferences, set_preferences, set_storage_error, |current| current.timer_background = None)
                                         >"画像を削除"</button>
                                     </div>
                                 </section>
@@ -4841,7 +4817,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <div class="setting-row">
                                         <div><strong>"コンパクト表示"</strong><small>"タイム一覧や補助パネルの余白を小さくします。"</small></div>
                                         <button class="toggle" class:toggle-on=move || preferences.get().compact_mode aria-label="コンパクト表示の切り替え"
-                                            on:click=move |_| update_preferences(preferences, set_preferences, |current| current.compact_mode = !current.compact_mode)
+                                            on:click=move |_| update_preferences(preferences, set_preferences, set_storage_error, |current| current.compact_mode = !current.compact_mode)
                                         ><span></span></button>
                                     </div>
                                     <div class="setting-row">
@@ -4849,7 +4825,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <button class="toggle" class:toggle-on=move || preferences.get().show_scramble_diagram aria-label="スクランブル図の切り替え"
                                             on:click=move |_| {
                                                 let visible = !preferences.get_untracked().show_scramble_diagram;
-                                                update_preferences(preferences, set_preferences, |current| current.show_scramble_diagram = visible);
+                                                update_preferences(preferences, set_preferences, set_storage_error, |current| current.show_scramble_diagram = visible);
                                                 set_scramble_diagram_visible.set(visible);
                                             }
                                         ><span></span></button>
@@ -4857,19 +4833,19 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <div class="setting-row">
                                         <div><strong>"インスペクション"</strong><small>"WCA形式の15秒インスペクションを有効にします。"</small></div>
                                         <button class="toggle" class:toggle-on=move || preferences.get().inspection_enabled aria-label="インスペクションの切り替え"
-                                            on:click=move |_| update_preferences(preferences, set_preferences, |current| current.inspection_enabled = !current.inspection_enabled)
+                                            on:click=move |_| update_preferences(preferences, set_preferences, set_storage_error, |current| current.inspection_enabled = !current.inspection_enabled)
                                         ><span></span></button>
                                     </div>
                                     <div class="setting-row">
                                         <div><strong>"インスペクション振動"</strong><small>"対応端末では8秒・12秒経過時に短く振動します。"</small></div>
                                         <button class="toggle" class:toggle-on=move || preferences.get().inspection_vibration_enabled aria-label="インスペクション振動の切り替え"
-                                            on:click=move |_| update_preferences(preferences, set_preferences, |current| current.inspection_vibration_enabled = !current.inspection_vibration_enabled)
+                                            on:click=move |_| update_preferences(preferences, set_preferences, set_storage_error, |current| current.inspection_vibration_enabled = !current.inspection_vibration_enabled)
                                         ><span></span></button>
                                     </div>
                                     <div class="setting-row">
                                         <div><strong>"メトロノーム振動"</strong><small>"計測中に設定したテンポで振動します。4拍ごとに少し強く通知します。"</small></div>
                                         <button class="toggle" class:toggle-on=move || preferences.get().metronome_vibration_enabled aria-label="メトロノーム振動の切り替え"
-                                            on:click=move |_| update_preferences(preferences, set_preferences, |current| current.metronome_vibration_enabled = !current.metronome_vibration_enabled)
+                                            on:click=move |_| update_preferences(preferences, set_preferences, set_storage_error, |current| current.metronome_vibration_enabled = !current.metronome_vibration_enabled)
                                         ><span></span></button>
                                     </div>
                                     <div class="setting-row">
@@ -4881,7 +4857,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             on:change=move |event| {
                                                 match event_target_value(&event).parse::<u16>() {
                                                     Ok(bpm) if (30..=240).contains(&bpm) => {
-                                                        update_preferences(preferences, set_preferences, |current| current.metronome_bpm = bpm);
+                                                        update_preferences(preferences, set_preferences, set_storage_error, |current| current.metronome_bpm = bpm);
                                                     }
                                                     _ => set_status_message.set("BPMは30〜240の範囲で設定してください".to_string()),
                                                 }
