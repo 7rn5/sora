@@ -414,13 +414,14 @@ pub fn compare_sessions(
     sessions
         .iter()
         .map(|session| {
-            let session_solves: Vec<Solve> = solves
+            let mut session_solves: Vec<Solve> = solves
                 .iter()
                 .filter(|solve| {
                     solve.session_id == session.id && solve.puzzle_key == puzzle_key
                 })
                 .cloned()
                 .collect();
+            session_solves.sort_by_key(|solve| (solve.timestamp_ms, solve.id));
             let session_stats = calculate(&session_solves);
             SessionComparison {
                 session_id: session.id.clone(),
