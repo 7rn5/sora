@@ -78,6 +78,16 @@ pub struct SavedAlgorithm {
     pub repetitions: u32,
     #[serde(default)]
     pub interval_days: u32,
+    #[serde(default)]
+    pub review_count: u32,
+    #[serde(default)]
+    pub again_count: u32,
+    #[serde(default)]
+    pub hard_count: u32,
+    #[serde(default)]
+    pub good_count: u32,
+    #[serde(default)]
+    pub easy_count: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -179,6 +189,11 @@ mod tests {
                 due_at_ms: 80,
                 repetitions: 0,
                 interval_days: 0,
+                review_count: 0,
+                again_count: 0,
+                hard_count: 0,
+                good_count: 0,
+                easy_count: 0,
             }],
         };
         let json = serde_json::to_string(&backup).expect("backup should serialize");
