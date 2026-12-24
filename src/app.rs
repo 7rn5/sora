@@ -713,7 +713,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
         let choice = selected_puzzle.get_untracked();
         let history_signal = set_scramble_history;
-        let history_index_signal = set_scramble_history_index;
+        let history_index_signal = scramble_history_index;
+        let set_history_index_signal = set_scramble_history_index;
         let scramble_signal = set_scramble;
         let set_phase_signal = set_phase;
         let set_elapsed_signal = set_elapsed_ms;
@@ -731,7 +732,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     if history.len() > 100 {
                         history.remove(0);
                     }
-                    history_index_signal.set(history.len().saturating_sub(1));
+                    set_history_index_signal.set(history.len().saturating_sub(1));
                     history_signal.set(history);
                     scramble_signal.set(next);
                     set_phase_signal.set(TimerPhase::Idle);
