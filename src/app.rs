@@ -3697,19 +3697,19 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                     .find(|milestone| *milestone > repetitions);
                                                 let is_mastered = repetitions >= 5;
                                                 let review_again_handler = {
-                                                    let review = review_algorithm.clone();
+                                                    let review = std::sync::Arc::clone(&review_algorithm);
                                                     move |_: web_sys::MouseEvent| review(ReviewGrade::Again)
                                                 };
                                                 let review_hard_handler = {
-                                                    let review = review_algorithm.clone();
+                                                    let review = std::sync::Arc::clone(&review_algorithm);
                                                     move |_: web_sys::MouseEvent| review(ReviewGrade::Hard)
                                                 };
                                                 let review_good_handler = {
-                                                    let review = review_algorithm.clone();
+                                                    let review = std::sync::Arc::clone(&review_algorithm);
                                                     move |_: web_sys::MouseEvent| review(ReviewGrade::Good)
                                                 };
                                                 let review_easy_handler = {
-                                                    let review = review_algorithm.clone();
+                                                    let review = std::sync::Arc::clone(&review_algorithm);
                                                     move |_: web_sys::MouseEvent| review(ReviewGrade::Easy)
                                                 };
                                                 view! {
