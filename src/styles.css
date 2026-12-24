@@ -1130,6 +1130,11 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 }
 
 
+/* Timer page cards use a borderless surface; controls keep their own outlines. */
+.timer-view .panel {
+  border: 0;
+}
+
 /* Flat timer layout: keep event selection, scramble, and timing in one continuous surface. */
 .timer-view .event-selector {
   display: flex;
