@@ -663,3 +663,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .history-pagination button{min-width:72px;min-height:38px}
 .history-pagination button:disabled{opacity:.35;cursor:not-allowed}
 @media(max-width:560px){.history-pagination{padding:9px 10px;gap:8px}.history-pagination>span{font-size:9px}.history-pagination>div{gap:5px}.history-pagination button{min-width:58px;min-height:36px;padding:6px 8px;font-size:10px}}
+
+
+/* Statistics scope selector. */
+.stats-scope-select{min-width:180px;min-height:42px;padding:8px 12px;font-size:12px}
+@media(max-width:560px){.stats-scope-select{width:100%;min-width:0}}
