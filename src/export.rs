@@ -578,6 +578,19 @@ pub fn parse_cstimer_json(raw: &str, imported_at_ms: u64) -> Result<TimerHistory
         return Err("Soraではセッションを最大50個まで取り込めます".to_string());
     }
 
+    // Count all attempts before allocating converted Solve records.
+    let total_solve_count = ordered_keys.iter().try_fold(0_usize, |total, (_, session_key)| {
+        let session_data_key = format!("session{}", session_key);
+        let session_solves = root_object.get(&session_data_key)
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| format!("csTimerの{}の記録形式が正しくありません", session_data_key))?;
+        total.checked_add(session_solves.len())
+            .ok_or_else(|| "csTimerの試技数が大きすぎます".to_string())
+    })?;
+    if total_solve_count > 2_000 {
+        return Err("Soraでは一度に2,000件まで記録を取り込めます".to_string());
+    }
+
     let mut sessions = Vec::with_capacity(ordered_keys.len());
     let mut solves = Vec::new();
     let mut missing_timestamps = 0_usize;
@@ -674,10 +687,6 @@ pub fn parse_cstimer_json(raw: &str, imported_at_ms: u64) -> Result<TimerHistory
     if solves.is_empty() {
         return Err("csTimerのファイルに試技記録がありません".to_string());
     }
-    if solves.len() > 2_000 {
-        return Err("Soraでは一度に2,000件まで記録を取り込めます".to_string());
-    }
-
     Ok(TimerHistoryImportDocument {
         sessions,
         solves,
@@ -1007,6 +1016,18 @@ mod tests {
         assert_eq!(imported.solves[3].puzzle_key, "333ni");
         assert_eq!(imported.solves[0].timestamp_ms, 1_700_000_000_000);
         assert_eq!(imported.missing_timestamps, 0);
+    }
+
+    #[test]
+    fn cstimer_import_rejects_too_many_solves_before_conversion() {
+        let solve = serde_json::json!([[0, 10_000], "R U R'", "", 1_700_000_000]);
+        let raw = serde_json::json!({
+            "session1": vec![solve; 2_001]
+        }).to_string();
+
+        let error = parse_cstimer_json(&raw, 1_800_000_000_000)
+            .expect_err("more than 2,000 solves must be rejected");
+        assert!(error.contains("2,000"));
     }
 
     #[test]
