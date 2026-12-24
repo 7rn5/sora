@@ -1,4 +1,4 @@
-use tnoodle::{puzzle::CubePuzzle, Puzzle, PuzzleRegistry};
+use tnoodle::{PuzzleRegistry, Scrambler};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PuzzleChoice {
@@ -36,6 +36,15 @@ pub const PUZZLES: [PuzzleChoice; 17] = [
     PuzzleChoice { key: "555ni", label: "5×5 BLD", family: "Blind" },
 ];
 
+/// Resolves the shared TNoodle scrambler instance for an application puzzle key.
+/// 3×3 OH intentionally shares the ordinary 3×3 random-state generator.
+fn scrambler_for_choice(choice: PuzzleChoice) -> Result<&'static Scrambler, String> {
+    let key = if choice.key == "333oh" { "333" } else { choice.key };
+    let registry = PuzzleRegistry::from_key(key)
+        .ok_or_else(|| format!("Unknown puzzle key: {}", choice.key))?;
+    Ok(registry.scrambler())
+}
+
 fn generate_from_official_puzzle(
     choice: PuzzleChoice,
     count: usize,
@@ -44,19 +53,7 @@ fn generate_from_official_puzzle(
         return Err(format!("生成数は1〜{}の範囲で指定してください。", MAX_SCRAMBLE_BATCH_SIZE));
     }
 
-    let results = match choice.key {
-        "333" | "333oh" => CubePuzzle::three_by_three()
-            .generate_scrambles(count),
-        "333ni" => CubePuzzle::three_by_three_no_inspection()
-            .generate_scrambles(count),
-        "333fm" => CubePuzzle::three_by_three_fewest_moves()
-            .generate_scrambles(count),
-        _ => {
-            let registry = PuzzleRegistry::from_key(choice.key)
-                .ok_or_else(|| format!("Unknown puzzle key: {}", choice.key))?;
-            registry.scrambler().generate_scrambles(count)
-        }
-    };
+    let results = scrambler_for_choice(choice)?.generate_scrambles(count);
 
     if results.len() != count {
         return Err(format!(
@@ -95,19 +92,7 @@ pub fn generate_seeded_many(
         return Err("シードは128文字以内で入力してください。".to_string());
     }
 
-    let results = match choice.key {
-        "333" | "333oh" => CubePuzzle::three_by_three()
-            .generate_seeded_scrambles(seed, count),
-        "333ni" => CubePuzzle::three_by_three_no_inspection()
-            .generate_seeded_scrambles(seed, count),
-        "333fm" => CubePuzzle::three_by_three_fewest_moves()
-            .generate_seeded_scrambles(seed, count),
-        _ => {
-            let registry = PuzzleRegistry::from_key(choice.key)
-                .ok_or_else(|| format!("Unknown puzzle key: {}", choice.key))?;
-            registry.scrambler().generate_seeded_scrambles(seed, count)
-        }
-    };
+    let results = scrambler_for_choice(choice)?.generate_seeded_scrambles(seed, count);
 
     if results.len() != count {
         return Err(format!(
@@ -153,16 +138,7 @@ pub fn validate_many(
 }
 
 pub fn draw_svg(choice: PuzzleChoice, scramble: &str) -> Result<String, String> {
-    let drawing = match choice.key {
-        "333" | "333oh" => CubePuzzle::three_by_three().draw_scramble(Some(scramble), None),
-        "333ni" => CubePuzzle::three_by_three_no_inspection().draw_scramble(Some(scramble), None),
-        "333fm" => CubePuzzle::three_by_three_fewest_moves().draw_scramble(Some(scramble), None),
-        _ => {
-            let registry = PuzzleRegistry::from_key(choice.key)
-                .ok_or_else(|| format!("Unknown puzzle key: {}", choice.key))?;
-            registry.scrambler().draw_scramble(Some(scramble), None)
-        }
-    };
+    let drawing = scrambler_for_choice(choice)?.draw_scramble(Some(scramble), None);
 
     drawing.map(|svg| svg.to_string()).map_err(|error| format!("SVG描画に失敗しました: {error}"))
 }
@@ -179,6 +155,16 @@ mod tests {
         assert!(PUZZLES.iter().any(|puzzle| puzzle.key == "sq1"));
         assert!(PUZZLES.iter().any(|puzzle| puzzle.key == "444ni"));
         assert!(PUZZLES.iter().any(|puzzle| puzzle.key == "555ni"));
+    }
+
+    #[test]
+    fn three_by_three_oh_reuses_the_standard_registry_instance() {
+        let normal = PUZZLES.iter().find(|puzzle| puzzle.key == "333").copied().unwrap();
+        let oh = PUZZLES.iter().find(|puzzle| puzzle.key == "333oh").copied().unwrap();
+        assert!(std::ptr::eq(
+            scrambler_for_choice(normal).unwrap(),
+            scrambler_for_choice(oh).unwrap()
+        ));
     }
 
     #[test]
