@@ -4,6 +4,7 @@ use crate::preferences::Preferences;
 use crate::scramble::{self, PuzzleChoice, PUZZLES};
 use crate::stats;
 use crate::storage;
+use crate::training::{self, ReviewGrade};
 use crate::timer::{self, TimerPhase};
 use leptos::prelude::*;
 use wasm_bindgen::{closure::Closure, JsCast};
@@ -17,6 +18,7 @@ enum Page {
     Timer,
     ScrambleInput,
     ScrambleLibrary,
+    AlgorithmTrainer,
     Times,
     Sessions,
     Statistics,
@@ -346,6 +348,15 @@ pub fn App() -> impl IntoView {
     let (batch_seed, set_batch_seed) = signal(String::new());
     let (custom_scramble_input, set_custom_scramble_input) = signal(String::new());
     let (saved_scramble_name, set_saved_scramble_name) = signal(String::new());
+    let (algorithm_name, set_algorithm_name) = signal(String::new());
+    let (algorithm_category, set_algorithm_category) = signal("OLL".to_string());
+    let (algorithm_puzzle_key, set_algorithm_puzzle_key) = signal("333".to_string());
+    let (algorithm_text, set_algorithm_text) = signal(String::new());
+    let (algorithm_notes, set_algorithm_notes) = signal(String::new());
+    let (algorithm_search, set_algorithm_search) = signal(String::new());
+    let (algorithm_category_filter, set_algorithm_category_filter) = signal("all".to_string());
+    let (practice_algorithm_id, set_practice_algorithm_id) = signal(None::<String>);
+    let (practice_algorithm_revealed, set_practice_algorithm_revealed) = signal(false);
     let (batch_results, set_batch_results) = signal(Vec::<String>::new());
     let (preview_large, set_preview_large) = signal(false);
     let (preview_position, set_preview_position) = signal(None::<(i32, i32)>);
@@ -1030,6 +1041,187 @@ pub fn App() -> impl IntoView {
             current.saved_scrambles.retain(|saved| saved.id != saved_id);
         });
         set_status_message.set("保存スクランブルを削除しました".to_string());
+    };
+
+    let save_algorithm = move |_: web_sys::MouseEvent| {
+        let name = algorithm_name.get_untracked().trim().chars().take(48).collect::<String>();
+        let category = algorithm_category.get_untracked().trim().chars().take(16).collect::<String>();
+        let puzzle_key = algorithm_puzzle_key.get_untracked();
+        let algorithm = algorithm_text.get_untracked().trim().to_string();
+        let notes = algorithm_notes.get_untracked().trim().chars().take(500).collect::<String>();
+
+        if name.is_empty() || category.is_empty() || algorithm.is_empty() {
+            set_status_message.set("ケース名・カテゴリ・アルゴリズムを入力してください".to_string());
+            return;
+        }
+        if algorithm.chars().count() > 256 {
+            set_status_message.set("アルゴリズムは256文字以内にしてください".to_string());
+            return;
+        }
+        let Some(choice) = PUZZLES.iter().copied().find(|puzzle| puzzle.key == puzzle_key) else {
+            set_status_message.set("種目が見つかりません".to_string());
+            return;
+        };
+        if let Err(error) = scramble::validate_scramble(choice, &algorithm) {
+            set_status_message.set(format!("アルゴリズムを検証できません: {error}"));
+            return;
+        }
+
+        let mut current = preferences.get_untracked();
+        if current.saved_algorithms.len() >= 500 {
+            set_status_message.set("アルゴリズムは最大500件まで保存できます".to_string());
+            return;
+        }
+        let created_at_ms = wall_clock_ms();
+        let mut suffix = current.saved_algorithms.len();
+        let id = loop {
+            let candidate = format!("algorithm-{created_at_ms}-{suffix}");
+            if !current.saved_algorithms.iter().any(|saved| saved.id == candidate) {
+                break candidate;
+            }
+            suffix += 1;
+        };
+        current.saved_algorithms.push(SavedAlgorithm {
+            id,
+            name: name.clone(),
+            category,
+            puzzle_key,
+            algorithm,
+            notes,
+            created_at_ms,
+            last_practiced_at_ms: None,
+            due_at_ms: created_at_ms,
+            repetitions: 0,
+            interval_days: 0,
+        });
+        let saved_algorithms = current.saved_algorithms.clone();
+        update_preferences(preferences, set_preferences, |stored| {
+            stored.saved_algorithms = saved_algorithms;
+        });
+        set_algorithm_name.set(String::new());
+        set_algorithm_text.set(String::new());
+        set_algorithm_notes.set(String::new());
+        set_status_message.set(format!("「{}」をアルゴリズムライブラリに保存しました", name));
+    };
+
+    let filtered_algorithms = move || {
+        let query = algorithm_search.get().trim().to_lowercase();
+        let category = algorithm_category_filter.get();
+        let now = wall_clock_ms();
+        let mut items = preferences.get().saved_algorithms;
+        items.retain(|item| {
+            (category == "all" || item.category == category)
+                && (query.is_empty()
+                    || item.name.to_lowercase().contains(&query)
+                    || item.algorithm.to_lowercase().contains(&query)
+                    || item.notes.to_lowercase().contains(&query))
+        });
+        items.sort_by_key(|item| (item.due_at_ms > now, item.due_at_ms, item.name.to_lowercase()));
+        items
+    };
+
+    let due_algorithm_count = move || {
+        let now = wall_clock_ms();
+        preferences.get().saved_algorithms.iter()
+            .filter(|algorithm| algorithm.due_at_ms <= now)
+            .count()
+    };
+
+    let current_practice_algorithm = move || {
+        let id = practice_algorithm_id.get()?;
+        preferences.get().saved_algorithms.into_iter().find(|algorithm| algorithm.id == id)
+    };
+
+    let start_due_algorithm = move |_: web_sys::MouseEvent| {
+        let now = wall_clock_ms();
+        let next = preferences.get_untracked().saved_algorithms.into_iter()
+            .filter(|algorithm| algorithm.due_at_ms <= now)
+            .min_by_key(|algorithm| (algorithm.due_at_ms, algorithm.name.to_lowercase()));
+        if let Some(algorithm) = next {
+            set_practice_algorithm_id.set(Some(algorithm.id));
+            set_practice_algorithm_revealed.set(false);
+            set_status_message.set("アルゴリズム練習を開始しました".to_string());
+        } else {
+            set_status_message.set("復習が必要なアルゴリズムはありません".to_string());
+        }
+    };
+
+    let remove_algorithm = move |algorithm_id: String| {
+        let Some(window) = web_sys::window() else { return; };
+        let name = preferences.get_untracked().saved_algorithms.iter()
+            .find(|algorithm| algorithm.id == algorithm_id)
+            .map(|algorithm| algorithm.name.clone())
+            .unwrap_or_else(|| "このアルゴリズム".to_string());
+        if !window.confirm_with_message(&format!("「{}」をアルゴリズムライブラリから削除しますか？", name)).unwrap_or(false) {
+            return;
+        }
+        update_preferences(preferences, set_preferences, |current| {
+            current.saved_algorithms.retain(|algorithm| algorithm.id != algorithm_id);
+        });
+        if practice_algorithm_id.get_untracked().as_deref() == Some(algorithm_id.as_str()) {
+            set_practice_algorithm_id.set(None);
+            set_practice_algorithm_revealed.set(false);
+        }
+        set_status_message.set(format!("「{}」を削除しました", name));
+    };
+
+    let review_algorithm = std::rc::Rc::new(move |grade: ReviewGrade| {
+        if !practice_algorithm_revealed.get_untracked() {
+            set_status_message.set("先にアルゴリズムを表示して確認してください".to_string());
+            return;
+        }
+        let Some(algorithm_id) = practice_algorithm_id.get_untracked() else {
+            set_status_message.set("練習するアルゴリズムを選択してください".to_string());
+            return;
+        };
+        let now = wall_clock_ms();
+        let mut current = preferences.get_untracked();
+        let Some(card) = current.saved_algorithms.iter_mut()
+            .find(|algorithm| algorithm.id == algorithm_id)
+        else {
+            set_practice_algorithm_id.set(None);
+            set_practice_algorithm_revealed.set(false);
+            set_status_message.set("アルゴリズムが見つかりません".to_string());
+            return;
+        };
+        let name = card.name.clone();
+        training::apply_review(card, grade, now);
+        let interval_days = card.interval_days;
+        let saved_algorithms = current.saved_algorithms.clone();
+        update_preferences(preferences, set_preferences, |stored| {
+            stored.saved_algorithms = saved_algorithms;
+        });
+
+        let next_due = current.saved_algorithms.iter()
+            .filter(|algorithm| algorithm.id != algorithm_id && algorithm.due_at_ms <= now)
+            .min_by_key(|algorithm| (algorithm.due_at_ms, algorithm.name.to_lowercase()))
+            .map(|algorithm| algorithm.id.clone());
+        set_practice_algorithm_id.set(next_due);
+        set_practice_algorithm_revealed.set(false);
+        let due_text = if grade == ReviewGrade::Again {
+            "5分後にもう一度".to_string()
+        } else if interval_days == 1 {
+            "明日".to_string()
+        } else {
+            format!("{}日後", interval_days)
+        };
+        set_status_message.set(format!("「{}」を記録しました。次回の復習: {}", name, due_text));
+    });
+    let review_again = {
+        let review = review_algorithm.clone();
+        move |_: web_sys::MouseEvent| review(ReviewGrade::Again)
+    };
+    let review_hard = {
+        let review = review_algorithm.clone();
+        move |_: web_sys::MouseEvent| review(ReviewGrade::Hard)
+    };
+    let review_good = {
+        let review = review_algorithm.clone();
+        move |_: web_sys::MouseEvent| review(ReviewGrade::Good)
+    };
+    let review_easy = {
+        let review = review_algorithm.clone();
+        move |_: web_sys::MouseEvent| review(ReviewGrade::Easy)
     };
 
     let generate_batch = move |_| {
@@ -2599,6 +2791,9 @@ pub fn App() -> impl IntoView {
                         <button class:rail-active=move || active_page.get() == Page::ScrambleLibrary on:click=move |_| navigate(Page::ScrambleLibrary) title="スクランブルライブラリ">
                             <span class="rail-icon">"☆"</span><span class="rail-text">"スクランブルライブラリ"</span>
                         </button>
+                        <button class:rail-active=move || active_page.get() == Page::AlgorithmTrainer on:click=move |_| navigate(Page::AlgorithmTrainer) title="アルゴリズム練習">
+                            <span class="rail-icon">"▤"</span><span class="rail-text">"アルゴリズム練習"</span>
+                        </button>
                         <button class:rail-active=move || active_page.get() == Page::Times on:click=move |_| navigate(Page::Times) title="タイム詳細">
                             <span class="rail-icon">"☷"</span><span class="rail-text">"タイム詳細"</span>
                         </button>
@@ -2930,6 +3125,233 @@ pub fn App() -> impl IntoView {
                                         }
                                     }}
                                 </div>
+                            </section>
+                        }.into_any(),
+
+                        Page::AlgorithmTrainer => view! {
+                            <section class="content-page algorithm-trainer-page">
+                                <div class="page-heading">
+                                    <div>
+                                        <div class="eyebrow">"練習 / 記憶定着"</div>
+                                        <h1>"アルゴリズム練習"</h1>
+                                        <p>"OLL・PLL・F2Lなどのケースを登録し、復習間隔を調整しながら練習します。"</p>
+                                    </div>
+                                    <div class="algorithm-summary">
+                                        <span class="session-pill">{move || preferences.get().saved_algorithms.len()}" / 500 ケース"</span>
+                                        <span class="session-pill">{due_algorithm_count}" 復習待ち"</span>
+                                    </div>
+                                </div>
+
+                                <div class="algorithm-trainer-grid">
+                                    <section class="panel algorithm-form-card">
+                                        <div class="side-heading"><span>"アルゴリズムを登録"</span><span class="muted-count">"最大500件"</span></div>
+                                        <label class="algorithm-field">
+                                            <span>"ケース名"</span>
+                                            <input
+                                                class="session-name-input"
+                                                type="text"
+                                                maxlength="48"
+                                                placeholder="例: Sune / T-Perm"
+                                                prop:value=move || algorithm_name.get()
+                                                on:input=move |event| set_algorithm_name.set(event_target_value(&event))
+                                            />
+                                        </label>
+                                        <div class="algorithm-form-row">
+                                            <label class="algorithm-field">
+                                                <span>"カテゴリ"</span>
+                                                <select
+                                                    class="select-input"
+                                                    prop:value=move || algorithm_category.get()
+                                                    on:change=move |event| set_algorithm_category.set(event_target_value(&event))
+                                                >
+                                                    <option value="OLL">"OLL"</option>
+                                                    <option value="PLL">"PLL"</option>
+                                                    <option value="F2L">"F2L"</option>
+                                                    <option value="ZBLL">"ZBLL"</option>
+                                                    <option value="CLL">"CLL"</option>
+                                                    <option value="Other">"その他"</option>
+                                                </select>
+                                            </label>
+                                            <label class="algorithm-field">
+                                                <span>"種目"</span>
+                                                <select
+                                                    class="select-input"
+                                                    prop:value=move || algorithm_puzzle_key.get()
+                                                    on:change=move |event| set_algorithm_puzzle_key.set(event_target_value(&event))
+                                                >
+                                                    {PUZZLES.iter().map(|puzzle| {
+                                                        view! { <option value=puzzle.key>{puzzle.label}</option> }
+                                                    }).collect_view()}
+                                                </select>
+                                            </label>
+                                        </div>
+                                        <label class="algorithm-field">
+                                            <span>"手順"</span>
+                                            <textarea
+                                                class="algorithm-textarea"
+                                                rows="3"
+                                                placeholder="R U R' U R U2 R'"
+                                                prop:value=move || algorithm_text.get()
+                                                on:input=move |event| set_algorithm_text.set(event_target_value(&event))
+                                            ></textarea>
+                                        </label>
+                                        <label class="algorithm-field">
+                                            <span>"メモ（任意）"</span>
+                                            <textarea
+                                                class="algorithm-notes-input"
+                                                rows="2"
+                                                maxlength="500"
+                                                placeholder="持ち方・向き・意識するポイントなど"
+                                                prop:value=move || algorithm_notes.get()
+                                                on:input=move |event| set_algorithm_notes.set(event_target_value(&event))
+                                            ></textarea>
+                                        </label>
+                                        <button
+                                            class="primary-button"
+                                            disabled=move || algorithm_name.get().trim().is_empty() || algorithm_text.get().trim().is_empty() || preferences.get().saved_algorithms.len() >= 500
+                                            on:click=save_algorithm
+                                        >"アルゴリズムを保存"</button>
+                                        <small class="algorithm-hint">"手順は現在の種目の記法として検証してから保存します。"</small>
+                                    </section>
+
+                                    <section class="panel algorithm-practice-card">
+                                        <div class="side-heading"><span>"反復練習"</span><span class="muted-count">"間隔反復"</span></div>
+                                        {move || {
+                                            if let Some(algorithm) = current_practice_algorithm() {
+                                                let algorithm_name = algorithm.name.clone();
+                                                let category = algorithm.category.clone();
+                                                let puzzle_label = PUZZLES.iter()
+                                                    .find(|puzzle| puzzle.key == algorithm.puzzle_key)
+                                                    .map(|puzzle| puzzle.label)
+                                                    .unwrap_or("不明な種目");
+                                                let notes = algorithm.notes.clone();
+                                                let formula = algorithm.algorithm.clone();
+                                                let repetitions = algorithm.repetitions;
+                                                let interval_days = algorithm.interval_days;
+                                                view! {
+                                                    <div class="practice-card-heading">
+                                                        <span class="session-pill">{category}</span>
+                                                        <strong>{algorithm_name}</strong>
+                                                        <small>{puzzle_label}" · 復習 "{repetitions}" 回"</small>
+                                                    </div>
+                                                    <div class="practice-prompt">
+                                                        <span>"このケースの手順を思い出してください"</span>
+                                                        {move || if practice_algorithm_revealed.get() {
+                                                            view! {
+                                                                <code class="practice-algorithm">{formula.clone()}</code>
+                                                            }.into_any()
+                                                        } else {
+                                                            view! {
+                                                                <button class="primary-button reveal-algorithm-button" on:click=move |_| set_practice_algorithm_revealed.set(true)>"答えを表示"</button>
+                                                            }.into_any()
+                                                        }}
+                                                        {if notes.is_empty() {
+                                                            view! {}.into_any()
+                                                        } else {
+                                                            view! { <p class="practice-notes">{notes.clone()}</p> }.into_any()
+                                                        }}
+                                                    </div>
+                                                    <div class="practice-review-footer">
+                                                        <small>{format!("現在の復習間隔: {}日", interval_days)}</small>
+                                                        <div class="practice-grade-actions">
+                                                            <button class="practice-grade-button grade-again" disabled=move || !practice_algorithm_revealed.get() on:click=review_again>"もう一度"</button>
+                                                            <button class="practice-grade-button grade-hard" disabled=move || !practice_algorithm_revealed.get() on:click=review_hard>"難しい"</button>
+                                                            <button class="practice-grade-button grade-good" disabled=move || !practice_algorithm_revealed.get() on:click=review_good>"できた"</button>
+                                                            <button class="practice-grade-button grade-easy" disabled=move || !practice_algorithm_revealed.get() on:click=review_easy>"簡単"</button>
+                                                        </div>
+                                                    </div>
+                                                }.into_any()
+                                            } else {
+                                                let total = preferences.get().saved_algorithms.len();
+                                                let due = due_algorithm_count();
+                                                view! {
+                                                    <div class="algorithm-practice-empty">
+                                                        <div class="practice-empty-icon">"▤"</div>
+                                                        <strong>{if total == 0 { "練習ケースがありません".to_string() } else if due == 0 { "復習待ちはありません".to_string() } else { "次のケースを準備できます".to_string() }}</strong>
+                                                        <p>{if total == 0 { "左側のフォームから、覚えたいアルゴリズムを登録してください。".to_string() } else if due == 0 { "登録したケースはすべて復習予定に入っています。".to_string() } else { format!("{}件のケースが復習予定です。", due) }}</p>
+                                                        <button class="primary-button" disabled=due == 0 on:click=start_due_algorithm>"復習を開始"</button>
+                                                    </div>
+                                                }.into_any()
+                                            }
+                                        }}
+                                    </section>
+                                </div>
+
+                                <section class="panel algorithm-library-panel">
+                                    <div class="algorithm-library-heading">
+                                        <div class="side-heading"><span>"アルゴリズムライブラリ"</span><span class="muted-count">{move || filtered_algorithms().len()}" 件"</span></div>
+                                        <div class="algorithm-library-filters">
+                                            <input
+                                                class="session-name-input"
+                                                type="search"
+                                                placeholder="ケース名・手順・メモを検索"
+                                                prop:value=move || algorithm_search.get()
+                                                on:input=move |event| set_algorithm_search.set(event_target_value(&event))
+                                            />
+                                            <select
+                                                class="select-input"
+                                                prop:value=move || algorithm_category_filter.get()
+                                                on:change=move |event| set_algorithm_category_filter.set(event_target_value(&event))
+                                            >
+                                                <option value="all">"全カテゴリ"</option>
+                                                <option value="OLL">"OLL"</option>
+                                                <option value="PLL">"PLL"</option>
+                                                <option value="F2L">"F2L"</option>
+                                                <option value="ZBLL">"ZBLL"</option>
+                                                <option value="CLL">"CLL"</option>
+                                                <option value="Other">"その他"</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    {move || {
+                                        let items = filtered_algorithms();
+                                        if items.is_empty() {
+                                            view! {
+                                                <div class="empty-state">
+                                                    <strong>"アルゴリズムが見つかりません"</strong>
+                                                    <span>"検索条件を変えるか、新しいケースを登録してください。"</span>
+                                                </div>
+                                            }.into_any()
+                                        } else {
+                                            items.into_iter().map(|algorithm| {
+                                                let algorithm_id = algorithm.id.clone();
+                                                let practice_id = algorithm.id.clone();
+                                                let algorithm_name = algorithm.name.clone();
+                                                let category = algorithm.category.clone();
+                                                let formula = algorithm.algorithm.clone();
+                                                let notes = algorithm.notes.clone();
+                                                let interval = algorithm.interval_days;
+                                                let due = algorithm.due_at_ms <= wall_clock_ms();
+                                                let due_text = if due {
+                                                    "復習待ち".to_string()
+                                                } else {
+                                                    format!("次回: {}", local_datetime_label(algorithm.due_at_ms))
+                                                };
+                                                view! {
+                                                    <article class="algorithm-library-item">
+                                                        <div class="algorithm-library-item-main">
+                                                            <div class="algorithm-library-item-title">
+                                                                <strong>{algorithm_name.clone()}</strong>
+                                                                <span class="session-pill">{category}</span>
+                                                                <span class:algorithm-due=due class="algorithm-due-label">{due_text}</span>
+                                                            </div>
+                                                            <code>{formula}</code>
+                                                            {if notes.is_empty() { view! {}.into_any() } else { view! { <small>{notes}</small> }.into_any() }}
+                                                            <small>{format!("復習 {} 回 · 間隔 {} 日", algorithm.repetitions, interval)}</small>
+                                                        </div>
+                                                        <div class="algorithm-library-item-actions">
+                                                            <button class="secondary-button" on:click=move |_| {
+                                                                set_practice_algorithm_id.set(Some(practice_id.clone()));
+                                                                set_practice_algorithm_revealed.set(false);
+                                                            }>"このケースを練習"</button>
+                                                            <button class="secondary-button danger-button" on:click=move |_| remove_algorithm(algorithm_id.clone())>"削除"</button>
+                                                        </div>
+                                                    </article>
+                                                }
+                                            }).collect_view().into_any()
+                                        }
+                                    }}
+                                </section>
                             </section>
                         }.into_any(),
 
