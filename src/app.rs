@@ -1328,6 +1328,7 @@ pub fn App() -> impl IntoView {
     view! {
         <main
             class="app-shell"
+            class:timer-only=move || active_page.get() == Page::Timer
             class:compact=move || preferences.get().compact_mode
             style=theme_style
             tabindex="0"
