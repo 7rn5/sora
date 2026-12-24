@@ -312,7 +312,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         let initial_history_index = set_scramble_history_index;
         let initial_status = set_status_message;
         wasm_bindgen_futures::spawn_local(async move {
-            match crate::scramble_worker::generate_one(initial_puzzle).await {
+            match crate::scramble_worker::generate_initial(initial_puzzle).await {
                 Ok(next) => {
                     initial_scramble.set(next.clone());
                     initial_history.set(vec![next]);
@@ -753,7 +753,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         let set_status = set_status_message;
         set_status.set("スクランブルを生成中…".to_string());
         wasm_bindgen_futures::spawn_local(async move {
-            match crate::scramble_worker::generate_one(choice).await {
+            match crate::scramble_worker::generate_next(choice).await {
                 Ok(next) => {
                     let mut history = scramble_history.get_untracked();
                     let current_index = history_index_signal.get_untracked();
@@ -806,7 +806,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         let set_penalty_signal = set_pending_penalty;
         let set_status = set_status_message;
         wasm_bindgen_futures::spawn_local(async move {
-            match crate::scramble_worker::generate_one(choice).await {
+            match crate::scramble_worker::generate_next(choice).await {
                 Ok(next) => {
                     set_history_signal.set(vec![next.clone()]);
                     set_history_index_signal.set(0);
@@ -915,6 +915,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         match scramble::validate_scramble(choice, &saved.algorithm) {
             Ok(()) => {
                 set_selected_puzzle.set(choice);
+                crate::scramble_worker::start_prefetch(choice);
                 update_preferences(
                     preferences,
                     set_preferences,
@@ -1604,7 +1605,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 let set_history_signal = set_scramble_history;
                 let set_history_index_signal = set_scramble_history_index;
                 wasm_bindgen_futures::spawn_local(async move {
-                    match crate::scramble_worker::generate_one(choice).await {
+                    match crate::scramble_worker::generate_next(choice).await {
                         Ok(next_scramble) => {
                             set_history_signal.set(vec![next_scramble.clone()]);
                             set_history_index_signal.set(0);
@@ -1773,7 +1774,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             let set_history_signal = set_scramble_history;
             let set_history_index_signal = set_scramble_history_index;
             wasm_bindgen_futures::spawn_local(async move {
-                match crate::scramble_worker::generate_one(choice).await {
+                match crate::scramble_worker::generate_next(choice).await {
                     Ok(next_scramble) => {
                         set_history_signal.set(vec![next_scramble.clone()]);
                         set_history_index_signal.set(0);
@@ -2012,7 +2013,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             let set_history_signal = set_scramble_history;
             let set_history_index_signal = set_scramble_history_index;
             wasm_bindgen_futures::spawn_local(async move {
-                match crate::scramble_worker::generate_one(active_choice).await {
+                match crate::scramble_worker::generate_next(active_choice).await {
                     Ok(next_scramble) => {
                         set_history_signal.set(vec![next_scramble.clone()]);
                         set_history_index_signal.set(0);
@@ -4228,6 +4229,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                                     }
 
                                                                     set_selected_puzzle.set(choice);
+                                                                    crate::scramble_worker::start_prefetch(choice);
                                                                     update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| {
                                                                         current.active_puzzle_key = replay_puzzle_key.clone();
                                                                     });
