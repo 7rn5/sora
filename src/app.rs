@@ -2723,7 +2723,6 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"次のシングルPB"</span><strong>{move || next_single_pb_target().map(|time| format!("≤ {}", timer::format_time_ms(time))).unwrap_or_else(|| "—".to_string())}</strong><small>"次の記録がこのタイム以下でPB"</small></div>
                                     <div class="stat-tile panel"><span>"次のAO5 PB"</span><strong>{move || match next_ao5_pb_target() {
                                         Some(stats::NextAo5Target::Time(time)) => format!("≤ {}", timer::format_time_ms(time)),
-                                        Some(stats::NextAo5Target::Any) => "タイム不問".to_string(),
                                         Some(stats::NextAo5Target::Impossible) => "更新不可".to_string(),
                                         None => "—".to_string(),
                                     }}</strong><small>"次の5回平均でベストAO5を更新する目安"</small></div>
