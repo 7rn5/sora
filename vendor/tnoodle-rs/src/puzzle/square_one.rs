@@ -370,7 +370,7 @@ impl PuzzleState for SquareOneState {
     }
 
     fn solved(&self) -> Self {
-        SquareOnePuzzle.solved_state()
+        SquareOnePuzzle::new().solved_state()
     }
 
     fn uses_generic_solver(&self) -> bool {
@@ -400,11 +400,12 @@ impl PuzzleState for SquareOneState {
     }
 
     fn draw(&self, scheme: &ColorScheme) -> Svg {
-        let mut svg = Svg::new(SquareOnePuzzle.preferred_size());
+        let puzzle = SquareOnePuzzle::new();
+        let mut svg = Svg::new(puzzle.preferred_size());
         svg.root_mut().set_stroke_style(2, 10, "round");
         let colors = ["L", "B", "R", "F", "U", "D"].map(|f| scheme.get(f).copied());
 
-        let dim = SquareOnePuzzle.preferred_size();
+        let dim = puzzle.preferred_size();
         let (w, h) = (f64::from(dim.width), f64::from(dim.height));
         let r = f64::from(RADIUS);
         let half_square_width = (r * radius_multiplier() * MULTIPLIER) / 2_f64.sqrt();
@@ -485,7 +486,7 @@ mod tests {
 
     #[test]
     fn displays_like_java() {
-        let s = SquareOnePuzzle.solved_state();
+        let s = SquareOnePuzzle::new().solved_state();
         assert!(s.to_string().starts_with("sliceSolved: true [0, 0, 1, 2"));
         assert!(s.is_slice_solved());
         assert_eq!(s.pieces()[23], 15);
