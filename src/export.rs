@@ -774,7 +774,7 @@ mod tests {
                 [[0, 45678], "R U R'", "blindfold", 1700000003]
             ],
             "properties": {
-                "sessionData": "{\\"1\\":{\\"name\\":\\"Main\\",\\"opt\\":{},\\"rank\\":1},\\"2\\":{\\"name\\":\\"BLD\\",\\"opt\\":{\\"scrType\\":\\"333ni\\"},\\"rank\\":2}}"
+                "sessionData": "{\"1\":{\"name\":\"Main\",\"opt\":{},\"rank\":1},\"2\":{\"name\":\"BLD\",\"opt\":{\"scrType\":\"333ni\"},\"rank\":2}}"
             }
         }"#;
 
@@ -810,7 +810,7 @@ mod tests {
     fn cstimer_import_rejects_unsupported_scramble_types() {
         let raw = r#"{
             "session1": [[[0, 10000], "R U R'", "", 1700000000]],
-            "properties": {"sessionData": "{\\"1\\":{\\"name\\":\\"PLL\\",\\"opt\\":{\\"scrType\\":\\"pll\\"}}}"}
+            "properties": {"sessionData": "{\"1\":{\"name\":\"PLL\",\"opt\":{\"scrType\":\"pll\"}}}"}
         }"#;
         assert!(parse_cstimer_json(raw, 1_800_000_000_000).is_err());
     }
