@@ -12,6 +12,8 @@ pub struct SessionStats {
     pub ao100_ms: Option<u64>,
     pub best_ao5_ms: Option<u64>,
     pub best_ao12_ms: Option<u64>,
+    pub worst_ao5_ms: Option<u64>,
+    pub worst_ao12_ms: Option<u64>,
     pub median_ms: Option<u64>,
     pub dnf_count: usize,
     pub plus_two_count: usize,
@@ -47,9 +49,18 @@ pub fn best_average(solves: &[Solve], count: usize) -> Option<u64> {
     solves.windows(count).filter_map(|window| trimmed_average(window, count)).min()
 }
 
+pub fn worst_average(solves: &[Solve], count: usize) -> Option<u64> {
+    if solves.len() < count || count < 3 {
+        return None;
+    }
+
+    solves.windows(count).filter_map(|window| trimmed_average(window, count)).max()
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PracticeActivity {
     pub today_day: i64,
+    pub today_solves: usize,
     pub daily_counts: Vec<(i64, usize)>,
     pub last_7_solves: usize,
     pub last_30_solves: usize,
@@ -86,6 +97,8 @@ pub fn practice_activity(
     let last_30_solves = recent_30.iter().map(|(_, count)| *count).sum();
     let active_days_30 = recent_30.len();
 
+    let today_solves = counts.get(&today_day).copied().unwrap_or(0);
+
     let mut streak_cursor = if counts.contains_key(&today_day) {
         today_day
     } else {
@@ -112,6 +125,7 @@ pub fn practice_activity(
 
     PracticeActivity {
         today_day,
+        today_solves,
         daily_counts,
         last_7_solves,
         last_30_solves,
@@ -246,6 +260,8 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
         ao100_ms: trimmed_average(solves, 100),
         best_ao5_ms: best_average(solves, 5),
         best_ao12_ms: best_average(solves, 12),
+        worst_ao5_ms: worst_average(solves, 5),
+        worst_ao12_ms: worst_average(solves, 12),
         median_ms,
         dnf_count: solves.iter().filter(|solve| solve.penalty == Penalty::Dnf).count(),
         plus_two_count: solves.iter().filter(|solve| solve.penalty == Penalty::PlusTwo).count(),
@@ -346,6 +362,7 @@ mod tests {
         });
 
         assert_eq!(activity.daily_counts.len(), 42);
+        assert_eq!(activity.today_solves, 2);
         assert_eq!(activity.daily_counts.first(), Some(&(59, 0)));
         assert_eq!(activity.daily_counts.last(), Some(&(100, 2)));
         assert_eq!(activity.last_7_solves, 6);
@@ -353,6 +370,19 @@ mod tests {
         assert_eq!(activity.active_days_30, 5);
         assert_eq!(activity.current_streak_days, 2);
         assert_eq!(activity.longest_streak_days, 3);
+    }
+
+    #[test]
+    fn calculates_best_and_worst_rolling_averages() {
+        let solves = (1..=7)
+            .map(|id| solve(id, id * 1_000 + 9_000, Penalty::None))
+            .collect::<Vec<_>>();
+        let result = calculate(&solves);
+
+        assert_eq!(result.best_ao5_ms, Some(12_000));
+        assert_eq!(result.worst_ao5_ms, Some(14_000));
+        assert_eq!(result.worst_ao12_ms, None);
+        assert_eq!(worst_average(&solves, 2), None);
     }
 
     #[test]
