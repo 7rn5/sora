@@ -611,7 +611,7 @@ pub fn App() -> impl IntoView {
         match phase.get_untracked() {
             TimerPhase::Running => {
                 let duration = (browser_now() - started_at.get_untracked()).max(0.0) as u64;
-                append_solve(
+                let is_new_personal_best = append_solve(
                     solves,
                     set_solves,
                     duration,
@@ -623,7 +623,11 @@ pub fn App() -> impl IntoView {
                 );
                 set_elapsed_ms.set(duration as f64);
                 set_phase.set(TimerPhase::Stopped);
-                set_status_message.set("タイムを記録しました".to_string());
+                set_status_message.set(if is_new_personal_best {
+                    "自己ベスト更新！".to_string()
+                } else {
+                    "タイムを記録しました".to_string()
+                });
             }
             TimerPhase::Idle | TimerPhase::Stopped => {
                 set_armed_from_inspection.set(false);
@@ -699,7 +703,7 @@ pub fn App() -> impl IntoView {
         match phase.get_untracked() {
             TimerPhase::Running => {
                 let duration = (browser_now() - started_at.get_untracked()).max(0.0) as u64;
-                append_solve(
+                let is_new_personal_best = append_solve(
                     solves,
                     set_solves,
                     duration,
@@ -711,7 +715,11 @@ pub fn App() -> impl IntoView {
                 );
                 set_elapsed_ms.set(duration as f64);
                 set_phase.set(TimerPhase::Stopped);
-                set_status_message.set("タイムを記録しました".to_string());
+                set_status_message.set(if is_new_personal_best {
+                    "自己ベスト更新！".to_string()
+                } else {
+                    "タイムを記録しました".to_string()
+                });
             }
             TimerPhase::Inspection => {
                 let spent = (browser_now() - inspection_started_at.get_untracked()).max(0.0);
@@ -2167,7 +2175,7 @@ pub fn App() -> impl IntoView {
                     }
                     set_editing_solve_id.set(None);
                 } else {
-                    append_solve(
+                    let is_new_personal_best = append_solve(
                         solves,
                         set_solves,
                         duration_ms,
@@ -2177,7 +2185,11 @@ pub fn App() -> impl IntoView {
                         Penalty::None,
                         Vec::new(),
                     );
-                    set_status_message.set("手動タイムを追加しました".to_string());
+                    set_status_message.set(if is_new_personal_best {
+                        "手動タイムで自己ベスト更新！".to_string()
+                    } else {
+                        "手動タイムを追加しました".to_string()
+                    });
                 }
                 set_manual_time.set(String::new());
             }
