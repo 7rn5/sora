@@ -1120,6 +1120,11 @@ pub fn App() -> impl IntoView {
             due_at_ms: created_at_ms,
             repetitions: 0,
             interval_days: 0,
+            review_count: 0,
+            again_count: 0,
+            hard_count: 0,
+            good_count: 0,
+            easy_count: 0,
         });
         let saved_algorithms = current.saved_algorithms.clone();
         update_preferences(preferences, set_preferences, |stored| {
@@ -1180,6 +1185,24 @@ pub fn App() -> impl IntoView {
         preferences.get().saved_algorithms.iter()
             .filter(|algorithm| algorithm.due_at_ms <= now)
             .count()
+    };
+    let algorithm_review_summary = move || {
+        let algorithms = preferences.get().saved_algorithms;
+        let total_reviews = algorithms.iter()
+            .map(|algorithm| u64::from(algorithm.review_count))
+            .sum::<u64>();
+        let successful_reviews = algorithms.iter()
+            .map(|algorithm| u64::from(algorithm.hard_count + algorithm.good_count + algorithm.easy_count))
+            .sum::<u64>();
+        let again_reviews = algorithms.iter()
+            .map(|algorithm| u64::from(algorithm.again_count))
+            .sum::<u64>();
+        let success_rate = if total_reviews == 0 {
+            "—".to_string()
+        } else {
+            format!("{:.1}%", successful_reviews as f64 * 100.0 / total_reviews as f64)
+        };
+        (total_reviews, success_rate, again_reviews)
     };
 
     let current_practice_algorithm = move || {
@@ -3177,6 +3200,8 @@ pub fn App() -> impl IntoView {
                                     <div class="algorithm-summary">
                                         <span class="session-pill">{move || preferences.get().saved_algorithms.len()}" / 500 ケース"</span>
                                         <span class="session-pill">{due_algorithm_count}" 復習待ち"</span>
+                                        <span class="session-pill">{move || algorithm_review_summary().0}" 回レビュー"</span>
+                                        <span class="session-pill">{move || algorithm_review_summary().1}" 成功率"</span>
                                     </div>
                                 </div>
 
@@ -3427,7 +3452,8 @@ pub fn App() -> impl IntoView {
                                                                 view! {}.into_any()
                                                             }}
                                                             {if notes.is_empty() { view! {}.into_any() } else { view! { <small>{notes}</small> }.into_any() }}
-                                                            <small>{format!("復習 {} 回 · 間隔 {} 日 · 最終練習: {}", algorithm.repetitions, interval, last_practiced)}</small>
+                                                            <small>{format!("レビュー {} 回 · Again {} / Hard {} / Good {} / Easy {}", algorithm.review_count, algorithm.again_count, algorithm.hard_count, algorithm.good_count, algorithm.easy_count)}</small>
+                                                            <small>{format!("連続成功 {} 回 · 間隔 {} 日 · 最終練習: {}", algorithm.repetitions, interval, last_practiced)}</small>
                                                         </div>
                                                         <div class="algorithm-library-item-actions">
                                                             <button class="secondary-button" on:click=move |_| {
