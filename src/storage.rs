@@ -2,6 +2,7 @@ use crate::compact_scramble;
 use crate::models::{Penalty, SavedAlgorithm, SavedScramble, Solve};
 use crate::preferences::Preferences;
 use serde::{Deserialize, Serialize};
+use wasm_bindgen::prelude::*;
 
 const SOLVES_KEY: &str = "sora.solves.v1";
 const PREFERENCES_KEY: &str = "sora.preferences.v1";
@@ -231,9 +232,6 @@ impl TryFrom<CompactPreferences> for Preferences {
     }
 }
 
-use wasm_bindgen::prelude::*;
-
-
 fn browser_storage() -> Result<web_sys::Storage, String> {
     web_sys::window()
         .ok_or_else(|| "ブラウザーのウィンドウを取得できません。".to_string())?
@@ -314,8 +312,7 @@ extern "C" {
 }
 
 async fn read_idb_bytes(key: &str) -> Result<Option<Vec<u8>>, String> {
-    use wasm_bindgen_futures::JsFuture;
-    let value = JsFuture::from(idb_get(key))
+    let value = idb_get(key)
         .await
         .map_err(|error| format!("IndexedDBを読み込めません: {error:?}"))?;
     if value.is_null() || value.is_undefined() {
@@ -325,9 +322,8 @@ async fn read_idb_bytes(key: &str) -> Result<Option<Vec<u8>>, String> {
 }
 
 async fn write_idb_bytes(key: &str, bytes: Vec<u8>) -> Result<(), String> {
-    use wasm_bindgen_futures::JsFuture;
     let array = js_sys::Uint8Array::from(bytes.as_slice());
-    JsFuture::from(idb_set(key, &array))
+    idb_set(key, &array)
         .await
         .map_err(|error| format!("IndexedDBへ保存できません: {error:?}"))?;
     Ok(())
