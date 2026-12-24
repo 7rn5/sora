@@ -72,7 +72,9 @@ extern "C" {
 /// Generates a single scramble in a dedicated Web Worker.
 pub async fn generate_one(choice: PuzzleChoice) -> Result<String, String> {
     let generated = generate_many(choice, 1, None).await?;
-    generated.into_iter().next()
+    generated
+        .into_iter()
+        .next()
         .ok_or_else(|| "Workerからスクランブルが返されませんでした".to_string())
 }
 
@@ -92,16 +94,12 @@ pub async fn generate_many(
         return Err("シードは1〜128文字で指定してください。".to_string());
     }
 
-    let promise = generate_scrambles_in_worker(
-        choice.key,
-        count as u32,
-        seed.unwrap_or(""),
-    ).map_err(|error| format!("Workerを起動できません: {error:?}"))?;
+    let promise = generate_scrambles_in_worker(choice.key, count as u32, seed.unwrap_or(""))
+        .map_err(|error| format!("Workerを起動できません: {error:?}"))?;
     let value = JsFuture::from(promise)
         .await
         .map_err(|error| format!("スクランブル生成に失敗しました: {error:?}"))?;
-    let json = value.as_string()
-        .ok_or_else(|| "Workerから不正な応答が返されました".to_string())?;
+    let json = value.as_string().ok_or_else(|| "Workerから不正な応答が返されました".to_string())?;
     let scrambles: Vec<String> = serde_json::from_str(&json)
         .map_err(|error| format!("Workerの結果を解析できません: {error}"))?;
     if scrambles.len() != count {

@@ -30,11 +30,13 @@ pub fn decode_scramble(encoded: &[u8]) -> Result<String, String> {
         let code = encoded[cursor];
         cursor += 1;
         if code == ESCAPE {
-            let length_bytes = encoded.get(cursor..cursor + 2)
+            let length_bytes = encoded
+                .get(cursor..cursor + 2)
                 .ok_or_else(|| "スクランブルデータが途中で終了しています".to_string())?;
             let length = u16::from_le_bytes([length_bytes[0], length_bytes[1]]) as usize;
             cursor += 2;
-            let token_bytes = encoded.get(cursor..cursor + length)
+            let token_bytes = encoded
+                .get(cursor..cursor + length)
                 .ok_or_else(|| "スクランブルデータの長さが不正です".to_string())?;
             let token = std::str::from_utf8(token_bytes)
                 .map_err(|error| format!("スクランブル文字列が不正です: {error}"))?;

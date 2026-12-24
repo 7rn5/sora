@@ -99,15 +99,29 @@ pub struct SavedAlgorithm {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
-pub struct RgbColor { pub r: u8, pub g: u8, pub b: u8 }
+pub struct RgbColor {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct BackupPalette {
-    pub background: RgbColor, pub surface: RgbColor, pub text: RgbColor,
-    pub muted: RgbColor, pub accent: RgbColor, pub border: RgbColor,
-    pub timer: RgbColor, pub scramble: RgbColor, pub timer_surface: RgbColor,
-    pub button: RgbColor, pub button_text: RgbColor, pub selection: RgbColor,
-    pub success: RgbColor, pub warning: RgbColor, pub danger: RgbColor,
+    pub background: RgbColor,
+    pub surface: RgbColor,
+    pub text: RgbColor,
+    pub muted: RgbColor,
+    pub accent: RgbColor,
+    pub border: RgbColor,
+    pub timer: RgbColor,
+    pub scramble: RgbColor,
+    pub timer_surface: RgbColor,
+    pub button: RgbColor,
+    pub button_text: RgbColor,
+    pub selection: RgbColor,
+    pub success: RgbColor,
+    pub warning: RgbColor,
+    pub danger: RgbColor,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -146,13 +160,9 @@ pub const MAX_SOLVE_PHASES: usize = 20;
 
 /// Produces a solve identifier that does not collide with retained solve history.
 pub fn next_solve_id(solves: &[Solve], timestamp_ms: u64) -> u64 {
-    let existing_ids = solves
-        .iter()
-        .map(|solve| solve.id)
-        .collect::<std::collections::HashSet<_>>();
-    let candidate = timestamp_ms
-        .saturating_mul(1_000)
-        .saturating_add(solves.len() as u64);
+    let existing_ids =
+        solves.iter().map(|solve| solve.id).collect::<std::collections::HashSet<_>>();
+    let candidate = timestamp_ms.saturating_mul(1_000).saturating_add(solves.len() as u64);
 
     if !existing_ids.contains(&candidate) {
         return candidate;
@@ -175,9 +185,7 @@ pub fn has_unique_solve_ids(solves: &[Solve]) -> bool {
 
 /// Rejects zero-duration solves unless they are recorded as DNF.
 pub fn has_valid_solve_times(solves: &[Solve]) -> bool {
-    solves.iter().all(|solve| {
-        solve.time_ms > 0 || solve.penalty == Penalty::Dnf
-    })
+    solves.iter().all(|solve| solve.time_ms > 0 || solve.penalty == Penalty::Dnf)
 }
 
 /// Checks that split times are increasing, within the solve, and within timer limits.
@@ -206,7 +214,6 @@ impl Solve {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,9 +235,7 @@ mod tests {
     #[test]
     fn next_solve_id_avoids_collisions_in_retained_history() {
         let timestamp_ms = 42;
-        let mut solves = (0..2_000)
-            .map(|index| sample_solve(index as u64))
-            .collect::<Vec<_>>();
+        let mut solves = (0..2_000).map(|index| sample_solve(index as u64)).collect::<Vec<_>>();
         let expected_collision = timestamp_ms * 1_000 + solves.len() as u64;
         solves[1_999].id = expected_collision;
 
@@ -283,9 +288,7 @@ mod tests {
     fn split_times_cannot_exceed_the_supported_phase_count() {
         let mut solve = sample_solve(1);
         solve.time_ms = 25_000;
-        solve.split_times_ms = (1..MAX_SOLVE_PHASES)
-            .map(|phase| phase as u64 * 1_000)
-            .collect();
+        solve.split_times_ms = (1..MAX_SOLVE_PHASES).map(|phase| phase as u64 * 1_000).collect();
         assert!(has_valid_solve_splits(&[solve.clone()]));
 
         solve.split_times_ms.push(20_000);
@@ -315,7 +318,8 @@ mod tests {
             "sessions": [{"id":"default","name":"メイン","created_at_ms":0}],
             "active_session_id": "default"
         }"#;
-        let backup: BackupDocument = serde_json::from_str(json).expect("old v1 backup should deserialize");
+        let backup: BackupDocument =
+            serde_json::from_str(json).expect("old v1 backup should deserialize");
         assert_eq!(backup.active_puzzle_key, "333");
         assert!(backup.saved_scrambles.is_empty());
         assert!(backup.saved_algorithms.is_empty());
@@ -375,7 +379,8 @@ mod tests {
             preferences: None,
         };
         let json = serde_json::to_string(&backup).expect("backup should serialize");
-        let restored: BackupDocument = serde_json::from_str(&json).expect("backup should deserialize");
+        let restored: BackupDocument =
+            serde_json::from_str(&json).expect("backup should deserialize");
         assert_eq!(restored, backup);
     }
 }

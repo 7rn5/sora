@@ -26,7 +26,11 @@ pub fn elapsed_since(started_at_ms: f64, now_ms: f64) -> f64 {
     }
 
     let elapsed = now_ms - started_at_ms;
-    if elapsed.is_finite() { elapsed } else { 0.0 }
+    if elapsed.is_finite() {
+        elapsed
+    } else {
+        0.0
+    }
 }
 
 pub fn format_time_ms(milliseconds: u64) -> String {
@@ -62,23 +66,25 @@ pub fn parse_time_ms(input: &str) -> Result<u64, String> {
     let mut decimal_parts = seconds_part.split('.');
     let whole_seconds = decimal_parts.next().unwrap_or_default();
     let fraction = decimal_parts.next();
-    if decimal_parts.next().is_some() || whole_seconds.is_empty()
+    if decimal_parts.next().is_some()
+        || whole_seconds.is_empty()
         || !whole_seconds.chars().all(|character| character.is_ascii_digit())
     {
         return Err("秒の形式が正しくありません。".to_string());
     }
 
-    let seconds = whole_seconds.parse::<u64>()
-        .map_err(|_| "タイムが大きすぎます。".to_string())?;
+    let seconds = whole_seconds.parse::<u64>().map_err(|_| "タイムが大きすぎます。".to_string())?;
     let milliseconds = match fraction {
-        Some(value) if value.is_empty() || value.len() > 3
-            || !value.chars().all(|character| character.is_ascii_digit()) =>
+        Some(value)
+            if value.is_empty()
+                || value.len() > 3
+                || !value.chars().all(|character| character.is_ascii_digit()) =>
         {
             return Err("小数部分は1〜3桁の数字で入力してください。".to_string());
         }
         Some(value) => {
-            let parsed = value.parse::<u64>()
-                .map_err(|_| "小数部分が正しくありません。".to_string())?;
+            let parsed =
+                value.parse::<u64>().map_err(|_| "小数部分が正しくありません。".to_string())?;
             match value.len() {
                 1 => parsed * 100,
                 2 => parsed * 10,
@@ -91,31 +97,40 @@ pub fn parse_time_ms(input: &str) -> Result<u64, String> {
     let total_seconds = match parts.as_slice() {
         [_] => seconds,
         [minutes_text, _] => {
-            let minutes = minutes_text.parse::<u64>()
+            let minutes = minutes_text
+                .parse::<u64>()
                 .map_err(|_| "分の形式が正しくありません。".to_string())?;
             if seconds >= 60 {
                 return Err("分:秒形式の秒は60未満にしてください。".to_string());
             }
-            minutes.checked_mul(60).and_then(|value| value.checked_add(seconds))
+            minutes
+                .checked_mul(60)
+                .and_then(|value| value.checked_add(seconds))
                 .ok_or_else(|| "タイムが大きすぎます。".to_string())?
         }
         [hours_text, minutes_text, _] => {
-            let hours = hours_text.parse::<u64>()
+            let hours = hours_text
+                .parse::<u64>()
                 .map_err(|_| "時の形式が正しくありません。".to_string())?;
-            let minutes = minutes_text.parse::<u64>()
+            let minutes = minutes_text
+                .parse::<u64>()
                 .map_err(|_| "分の形式が正しくありません。".to_string())?;
             if minutes >= 60 || seconds >= 60 {
                 return Err("時:分:秒形式の分と秒は60未満にしてください。".to_string());
             }
-            hours.checked_mul(3600)
-                .and_then(|value| minutes.checked_mul(60).and_then(|minute| value.checked_add(minute)))
+            hours
+                .checked_mul(3600)
+                .and_then(|value| {
+                    minutes.checked_mul(60).and_then(|minute| value.checked_add(minute))
+                })
                 .and_then(|value| value.checked_add(seconds))
                 .ok_or_else(|| "タイムが大きすぎます。".to_string())?
         }
         _ => unreachable!(),
     };
 
-    total_seconds.checked_mul(1_000)
+    total_seconds
+        .checked_mul(1_000)
         .and_then(|value| value.checked_add(milliseconds))
         .ok_or_else(|| "タイムが大きすぎます。".to_string())
 }

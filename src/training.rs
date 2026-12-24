@@ -12,9 +12,7 @@ pub enum ReviewGrade {
 }
 
 fn multiply_ceil(value: u32, numerator: u32, denominator: u32) -> u32 {
-    value
-        .saturating_mul(numerator)
-        .saturating_add(denominator.saturating_sub(1))
+    value.saturating_mul(numerator).saturating_add(denominator.saturating_sub(1))
         / denominator.max(1)
 }
 
@@ -33,7 +31,8 @@ pub struct TrainingProgress {
 /// without changing the persisted Postcard schema.
 pub fn progress(algorithms: &[SavedAlgorithm]) -> TrainingProgress {
     let experience = algorithms.iter().fold(0_u64, |total, algorithm| {
-        let earned = u64::from(algorithm.again_count).saturating_mul(2)
+        let earned = u64::from(algorithm.again_count)
+            .saturating_mul(2)
             .saturating_add(u64::from(algorithm.hard_count).saturating_mul(8))
             .saturating_add(u64::from(algorithm.good_count).saturating_mul(15))
             .saturating_add(u64::from(algorithm.easy_count).saturating_mul(20));
@@ -46,16 +45,15 @@ pub fn progress(algorithms: &[SavedAlgorithm]) -> TrainingProgress {
         level,
         level_progress: experience % 100,
         next_level_at: level_index.saturating_add(1).saturating_mul(100),
-        completed_reviews: algorithms.iter()
+        completed_reviews: algorithms
+            .iter()
             .map(|algorithm| u64::from(algorithm.review_count))
             .sum(),
-        mastered_algorithms: algorithms.iter()
+        mastered_algorithms: algorithms
+            .iter()
             .filter(|algorithm| algorithm.repetitions >= 5)
             .count(),
-        current_streak: algorithms.iter()
-            .map(|algorithm| algorithm.repetitions)
-            .max()
-            .unwrap_or(0),
+        current_streak: algorithms.iter().map(|algorithm| algorithm.repetitions).max().unwrap_or(0),
     }
 }
 
@@ -71,10 +69,8 @@ pub fn apply_review_with_duration(
     algorithm.practice_last_time_ms = Some(duration_ms);
     algorithm.practice_total_time_ms = algorithm.practice_total_time_ms.saturating_add(duration_ms);
     if duration_ms > 0 {
-        algorithm.practice_best_time_ms = Some(
-            algorithm.practice_best_time_ms
-                .map_or(duration_ms, |best| best.min(duration_ms)),
-        );
+        algorithm.practice_best_time_ms =
+            Some(algorithm.practice_best_time_ms.map_or(duration_ms, |best| best.min(duration_ms)));
     }
 }
 

@@ -3,8 +3,10 @@ fn main() {
     console_error_panic_hook::set_once();
     wasm_bindgen_futures::spawn_local(async {
         let (solves, preferences) = sora_core::storage::load_initial_data().await;
-        leptos::mount::mount_to_body(move || leptos::view! {
-            <sora_core::app::App initial_solves=solves loaded_preferences=preferences />
+        leptos::mount::mount_to_body(move || {
+            leptos::view! {
+                <sora_core::app::App initial_solves=solves loaded_preferences=preferences />
+            }
         });
     });
 }

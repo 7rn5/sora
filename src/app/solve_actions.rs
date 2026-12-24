@@ -1,11 +1,14 @@
 use super::helpers::{browser_now, wall_clock_ms, MAX_TIMER_PHASES};
 use crate::models::{Penalty, Solve};
 use crate::preferences::Preferences;
-use crate::{stats, storage};
 use crate::timer::{self, TimerPhase};
+use crate::{stats, storage};
 use leptos::prelude::*;
 
-pub(super) fn save_snapshot(solves: Vec<Solve>, set_solve_storage_error: WriteSignal<Option<String>>) {
+pub(super) fn save_snapshot(
+    solves: Vec<Solve>,
+    set_solve_storage_error: WriteSignal<Option<String>>,
+) {
     wasm_bindgen_futures::spawn_local(async move {
         match storage::save_solves(solves).await {
             Ok(()) => set_solve_storage_error.set(None),
@@ -17,14 +20,18 @@ pub(super) fn save_snapshot(solves: Vec<Solve>, set_solve_storage_error: WriteSi
     });
 }
 
-pub(super) fn persist_preferences(preferences: &Preferences, set_preferences_storage_error: WriteSignal<Option<String>>) {
+pub(super) fn persist_preferences(
+    preferences: &Preferences,
+    set_preferences_storage_error: WriteSignal<Option<String>>,
+) {
     let snapshot = preferences.clone();
     wasm_bindgen_futures::spawn_local(async move {
         match storage::save_preferences(&snapshot).await {
             Ok(()) => set_preferences_storage_error.set(None),
             Err(error) => {
                 web_sys::console::error_1(&format!("sora: {error}").into());
-                set_preferences_storage_error.set(Some(format!("設定の保存に失敗しました: {error}")));
+                set_preferences_storage_error
+                    .set(Some(format!("設定の保存に失敗しました: {error}")));
             }
         }
     });
@@ -124,7 +131,8 @@ pub(super) fn append_solve(
         return false;
     }
     let mut entries = solves.get_untracked();
-    let previous_best = entries.iter()
+    let previous_best = entries
+        .iter()
         .filter(|solve| solve.puzzle_key == puzzle_key)
         .filter_map(stats::normalized_time_ms)
         .min();

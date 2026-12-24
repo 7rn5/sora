@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use common::{as_array, as_i32, as_str, fixture, opt_str, strings};
 use serde_json::Value;
-use tnoodle::java::{JavaRandom, RandomSource, choose};
+use tnoodle::java::{choose, JavaRandom, RandomSource};
 use tnoodle::puzzle::{
     ClockPuzzle, CubePuzzle, FtoPuzzle, MegaminxPuzzle, PyraminxPuzzle, SkewbPuzzle,
     SquareOnePuzzle,
@@ -62,11 +62,7 @@ fn puzzle_fixture(registry: PuzzleRegistry) -> Value {
 
 fn scheme_json(scheme: Option<&tnoodle::scrambles::ColorScheme>) -> Value {
     scheme.map_or(Value::Null, |s| {
-        Value::Object(
-            s.iter()
-                .map(|(k, v)| (k.clone(), Value::String(v.to_hex())))
-                .collect(),
-        )
+        Value::Object(s.iter().map(|(k, v)| (k.clone(), Value::String(v.to_hex()))).collect())
     })
 }
 
@@ -90,42 +86,20 @@ fn check_typed<P: Puzzle>(p: &P, f: &Value) {
             "{name}: a puzzle with WCA minimum distance > 2 must use a specialized solver"
         );
     }
-    assert_eq!(
-        solved.java_hash_code(),
-        as_i32(&f["solvedHash"]),
-        "{name}: solved hash"
-    );
+    assert_eq!(solved.java_hash_code(), as_i32(&f["solvedHash"]), "{name}: solved hash");
     let names = |v: Vec<String>| v;
     assert_eq!(
-        names(
-            solved
-                .successors_by_name()
-                .into_iter()
-                .map(|(m, _)| m)
-                .collect()
-        ),
+        names(solved.successors_by_name().into_iter().map(|(m, _)| m).collect()),
         strings(&f["successorsByName"]),
         "{name}: successors"
     );
     assert_eq!(
-        names(
-            solved
-                .canonical_moves_by_state()
-                .into_iter()
-                .map(|(_, m)| m)
-                .collect()
-        ),
+        names(solved.canonical_moves_by_state().into_iter().map(|(_, m)| m).collect()),
         strings(&f["canonicalMoves"]),
         "{name}: canonical moves"
     );
     assert_eq!(
-        names(
-            solved
-                .scramble_successors()
-                .into_iter()
-                .map(|(m, _)| m)
-                .collect()
-        ),
+        names(solved.scramble_successors().into_iter().map(|(m, _)| m).collect()),
         strings(&f["scrambleSuccessors"]),
         "{name}: scramble successors"
     );
@@ -146,26 +120,14 @@ fn check_typed<P: Puzzle>(p: &P, f: &Value) {
             as_i32(&walk["normalizedHash"]),
             "{ctx}: normalized hash"
         );
+        assert_eq!(state.is_solved(), walk["isSolved"].as_bool().unwrap(), "{ctx}: is solved");
         assert_eq!(
-            state.is_solved(),
-            walk["isSolved"].as_bool().unwrap(),
-            "{ctx}: is solved"
-        );
-        assert_eq!(
-            state
-                .canonical_moves_by_state()
-                .into_iter()
-                .map(|(_, m)| m)
-                .collect::<Vec<_>>(),
+            state.canonical_moves_by_state().into_iter().map(|(_, m)| m).collect::<Vec<_>>(),
             strings(&walk["canonicalMoves"]),
             "{ctx}: canonical moves"
         );
         assert_eq!(
-            state
-                .scramble_successors()
-                .into_iter()
-                .map(|(m, _)| m)
-                .collect::<Vec<_>>(),
+            state.scramble_successors().into_iter().map(|(m, _)| m).collect::<Vec<_>>(),
             strings(&walk["scrambleSuccessors"]),
             "{ctx}: scramble successors"
         );
@@ -213,34 +175,17 @@ fn check_typed<P: Puzzle>(p: &P, f: &Value) {
                 }
             }
             let ctx = format!("{name}: {key} {moves:?}");
-            assert_eq!(
-                error.as_deref(),
-                opt_str(&expected["error"]),
-                "{ctx}: error"
-            );
+            assert_eq!(error.as_deref(), opt_str(&expected["error"]), "{ctx}: error");
             assert_eq!(ab.to_string(), as_str(&expected["result"]), "{ctx}: result");
-            assert_eq!(
-                ab.total_cost(),
-                as_i32(&expected["totalCost"]),
-                "{ctx}: cost"
-            );
-            assert_eq!(
-                &redundant,
-                as_array(&expected["redundant"]),
-                "{ctx}: redundancy"
-            );
+            assert_eq!(ab.total_cost(), as_i32(&expected["totalCost"]), "{ctx}: cost");
+            assert_eq!(&redundant, as_array(&expected["redundant"]), "{ctx}: redundancy");
         }
     }
 
     for case in as_array(&f["invalidMoves"]) {
         let case = as_array(case);
         let result = solved.apply(as_str(&case[0])).err().map(|e| e.to_string());
-        assert_eq!(
-            result.as_deref(),
-            opt_str(&case[1]),
-            "{name}: apply {:?}",
-            case[0]
-        );
+        assert_eq!(result.as_deref(), opt_str(&case[1]), "{name}: apply {:?}", case[0]);
     }
 }
 
@@ -252,32 +197,15 @@ fn check_puzzle(registry: PuzzleRegistry) {
     assert_eq!(registry.key(), name);
     assert_eq!(scrambler.long_name(), as_str(&f["longName"]));
     assert_eq!(scrambler.to_string(), as_str(&f["toString"]));
-    assert_eq!(
-        scrambler.wca_min_scramble_distance(),
-        as_i32(&f["wcaMinScrambleDistance"])
-    );
+    assert_eq!(scrambler.wca_min_scramble_distance(), as_i32(&f["wcaMinScrambleDistance"]));
     let size = scrambler.preferred_size();
-    assert_eq!(
-        vec![size.width, size.height],
-        common::ints(&f["preferredSize"]),
-        "{name}: size"
-    );
+    assert_eq!(vec![size.width, size.height], common::ints(&f["preferredSize"]), "{name}: size");
     for case in as_array(&f["preferredSizes"]) {
         let c = common::ints(case);
         let d = scrambler.preferred_size_within(c[0], c[1]);
-        assert_eq!(
-            [d.width, d.height],
-            [c[2], c[3]],
-            "{name}: size within {}x{}",
-            c[0],
-            c[1]
-        );
+        assert_eq!([d.width, d.height], [c[2], c[3]], "{name}: size within {}x{}", c[0], c[1]);
     }
-    assert_eq!(
-        scrambler.face_names(),
-        strings(&f["faceNames"]),
-        "{name}: face names"
-    );
+    assert_eq!(scrambler.face_names(), strings(&f["faceNames"]), "{name}: face names");
     assert_eq!(
         scheme_json(Some(&scrambler.default_color_scheme())),
         f["defaultColorScheme"],
@@ -301,11 +229,7 @@ fn check_puzzle(registry: PuzzleRegistry) {
     for case in as_array(&f["scrambles"]) {
         let seed = i64::from(as_i32(&case["seed"]));
         let scramble = scrambler.generate_wca_scramble(&mut JavaRandom::new(seed));
-        assert_eq!(
-            scramble,
-            as_str(&case["scramble"]),
-            "{name}: scramble for seed {seed}"
-        );
+        assert_eq!(scramble, as_str(&case["scramble"]), "{name}: scramble for seed {seed}");
     }
     for case in as_array(&f["seededScrambles"]) {
         let seed = as_str(&case["seed"]);
@@ -387,10 +311,7 @@ puzzle_tests!(
 #[test]
 fn every_registry_entry_has_a_fixture() {
     let f = fixture("puzzles");
-    let names: Vec<&str> = as_array(&f)
-        .iter()
-        .map(|p| as_str(&p["registry"]))
-        .collect();
+    let names: Vec<&str> = as_array(&f).iter().map(|p| as_str(&p["registry"])).collect();
     let expected: Vec<&str> = PuzzleRegistry::ALL.iter().map(|r| r.name()).collect();
     assert_eq!(names, expected);
 }

@@ -12,32 +12,53 @@ pub fn backup_json(
     saved_algorithms: &[SavedAlgorithm],
 ) -> Result<String, String> {
     backup_json_document(
-        solves, sessions, active_session_id, active_puzzle_key,
-        saved_scrambles, saved_algorithms, None, 1,
+        solves,
+        sessions,
+        active_session_id,
+        active_puzzle_key,
+        saved_scrambles,
+        saved_algorithms,
+        None,
+        1,
     )
 }
 
 /// Builds a portable backup including numeric RGB colors and non-image settings.
 pub fn backup_json_with_preferences(
-    solves: &[Solve], sessions: &[Session], active_session_id: &str,
-    active_puzzle_key: &str, saved_scrambles: &[SavedScramble],
-    saved_algorithms: &[SavedAlgorithm], preferences: &Preferences,
+    solves: &[Solve],
+    sessions: &[Session],
+    active_session_id: &str,
+    active_puzzle_key: &str,
+    saved_scrambles: &[SavedScramble],
+    saved_algorithms: &[SavedAlgorithm],
+    preferences: &Preferences,
 ) -> Result<String, String> {
     backup_json_document(
-        solves, sessions, active_session_id, active_puzzle_key,
-        saved_scrambles, saved_algorithms,
-        Some(preferences.to_backup_preferences()), 2,
+        solves,
+        sessions,
+        active_session_id,
+        active_puzzle_key,
+        saved_scrambles,
+        saved_algorithms,
+        Some(preferences.to_backup_preferences()),
+        2,
     )
 }
 
 fn backup_json_document(
-    solves: &[Solve], sessions: &[Session], active_session_id: &str,
-    active_puzzle_key: &str, saved_scrambles: &[SavedScramble],
+    solves: &[Solve],
+    sessions: &[Session],
+    active_session_id: &str,
+    active_puzzle_key: &str,
+    saved_scrambles: &[SavedScramble],
     saved_algorithms: &[SavedAlgorithm],
-    preferences: Option<crate::models::BackupPreferences>, version: u8,
+    preferences: Option<crate::models::BackupPreferences>,
+    version: u8,
 ) -> Result<String, String> {
     let backup = BackupDocument {
-        version, solves: solves.to_vec(), sessions: sessions.to_vec(),
+        version,
+        solves: solves.to_vec(),
+        sessions: sessions.to_vec(),
         active_session_id: active_session_id.to_string(),
         active_puzzle_key: active_puzzle_key.to_string(),
         saved_scrambles: saved_scrambles.to_vec(),
@@ -84,13 +105,7 @@ pub fn csv_document(solves: &[Solve], session_name: &str) -> String {
             solve.timestamp_ms.to_string(),
             phase_splits,
         ];
-        csv.push_str(
-            &fields
-                .iter()
-                .map(|field| csv_escape(field))
-                .collect::<Vec<_>>()
-                .join(","),
-        );
+        csv.push_str(&fields.iter().map(|field| csv_escape(field)).collect::<Vec<_>>().join(","));
         csv.push_str("\r\n");
     }
 
@@ -196,8 +211,16 @@ pub fn parse_csv_document(raw: &str) -> Result<CsvImportDocument, String> {
     }
 
     let header = [
-        "No.", "Session", "Event", "Time (ms)", "Formatted Time",
-        "Penalty", "Scramble", "Comment", "Timestamp (ms)", "Phase Splits",
+        "No.",
+        "Session",
+        "Event",
+        "Time (ms)",
+        "Formatted Time",
+        "Penalty",
+        "Scramble",
+        "Comment",
+        "Timestamp (ms)",
+        "Phase Splits",
     ];
     if rows.remove(0).iter().map(String::as_str).collect::<Vec<_>>() != header {
         return Err("SoraのCSV形式ではありません。ヘッダーを確認してください".to_string());
@@ -205,7 +228,7 @@ pub fn parse_csv_document(raw: &str) -> Result<CsvImportDocument, String> {
     if rows.is_empty() {
         return Err("CSVに試技記録がありません".to_string());
     }
-let mut session_name = None::<String>;
+    let mut session_name = None::<String>;
     let mut puzzle_key = None::<String>;
     let mut solves = Vec::with_capacity(rows.len());
 
@@ -215,7 +238,8 @@ let mut session_name = None::<String>;
             return Err(format!("{}行目の列数が正しくありません", line_number));
         }
 
-        let _number = fields[0].parse::<usize>()
+        let _number = fields[0]
+            .parse::<usize>()
             .map_err(|_| format!("{}行目の試技番号が正しくありません", line_number))?;
         let current_session = csv_unescape_formula_prefix(fields[1].trim()).trim();
         if current_session.is_empty() {
@@ -223,9 +247,13 @@ let mut session_name = None::<String>;
         }
         let current_puzzle = fields[2].trim();
         if !crate::scramble::PUZZLES.iter().any(|puzzle| puzzle.key == current_puzzle) {
-            return Err(format!("{}行目の種目「{}」には対応していません", line_number, current_puzzle));
+            return Err(format!(
+                "{}行目の種目「{}」には対応していません",
+                line_number, current_puzzle
+            ));
         }
-        let time_ms = fields[3].parse::<u64>()
+        let time_ms = fields[3]
+            .parse::<u64>()
             .map_err(|_| format!("{}行目のタイムが正しくありません", line_number))?;
         let penalty = match csv_unescape_formula_prefix(fields[5].trim()) {
             "" | "OK" => Penalty::None,
@@ -236,7 +264,8 @@ let mut session_name = None::<String>;
         if time_ms == 0 && penalty != Penalty::Dnf {
             return Err(format!("{}行目のタイムが0です", line_number));
         }
-        let timestamp_ms = fields[8].parse::<u64>()
+        let timestamp_ms = fields[8]
+            .parse::<u64>()
             .map_err(|_| format!("{}行目の日時が正しくありません", line_number))?;
         if timestamp_ms == 0 {
             return Err(format!("{}行目の日時が0です", line_number));
@@ -251,7 +280,8 @@ let mut session_name = None::<String>;
                 if duration == 0 {
                     return Err(format!("{}行目に0秒の区間があります", line_number));
                 }
-                cumulative = cumulative.checked_add(duration)
+                cumulative = cumulative
+                    .checked_add(duration)
                     .ok_or_else(|| format!("{}行目の区間タイムが大きすぎます", line_number))?;
                 if cumulative >= time_ms {
                     return Err(format!("{}行目の区間合計が試技タイム以上です", line_number));
@@ -263,7 +293,9 @@ let mut session_name = None::<String>;
         let current_session = current_session.to_string();
         let current_puzzle = current_puzzle.to_string();
         if session_name.as_ref().is_some_and(|name| name != &current_session) {
-            return Err("複数セッションが含まれています。セッションごとにCSVを分けてください".to_string());
+            return Err(
+                "複数セッションが含まれています。セッションごとにCSVを分けてください".to_string()
+            );
         }
         if puzzle_key.as_ref().is_some_and(|key| key != &current_puzzle) {
             return Err("複数の種目が含まれています。種目ごとにCSVを分けてください".to_string());
@@ -292,18 +324,43 @@ let mut session_name = None::<String>;
 }
 
 const ALGORITHM_CSV_LEGACY_HEADER: [&str; 15] = [
-    "Name", "Category", "Puzzle", "Algorithm", "Notes",
-    "Created At (ms)", "Last Practiced At (ms)", "Due At (ms)",
-    "Repetitions", "Interval Days", "Review Count", "Again Count",
-    "Hard Count", "Good Count", "Easy Count",
+    "Name",
+    "Category",
+    "Puzzle",
+    "Algorithm",
+    "Notes",
+    "Created At (ms)",
+    "Last Practiced At (ms)",
+    "Due At (ms)",
+    "Repetitions",
+    "Interval Days",
+    "Review Count",
+    "Again Count",
+    "Hard Count",
+    "Good Count",
+    "Easy Count",
 ];
 
 const ALGORITHM_CSV_HEADER: [&str; 19] = [
-    "Name", "Category", "Puzzle", "Algorithm", "Notes",
-    "Created At (ms)", "Last Practiced At (ms)", "Due At (ms)",
-    "Repetitions", "Interval Days", "Review Count", "Again Count",
-    "Hard Count", "Good Count", "Easy Count", "Practice Attempts",
-    "Practice Total Time (ms)", "Practice Best Time (ms)", "Practice Last Time (ms)",
+    "Name",
+    "Category",
+    "Puzzle",
+    "Algorithm",
+    "Notes",
+    "Created At (ms)",
+    "Last Practiced At (ms)",
+    "Due At (ms)",
+    "Repetitions",
+    "Interval Days",
+    "Review Count",
+    "Again Count",
+    "Hard Count",
+    "Good Count",
+    "Easy Count",
+    "Practice Attempts",
+    "Practice Total Time (ms)",
+    "Practice Best Time (ms)",
+    "Practice Last Time (ms)",
 ];
 
 pub fn algorithm_csv_document(algorithms: &[SavedAlgorithm]) -> String {
@@ -340,7 +397,10 @@ pub fn algorithm_csv_document(algorithms: &[SavedAlgorithm]) -> String {
 }
 
 /// Parses a Sora algorithm library CSV. IDs are regenerated to avoid collisions.
-pub fn parse_algorithm_csv_document(raw: &str, imported_at_ms: u64) -> Result<Vec<SavedAlgorithm>, String> {
+pub fn parse_algorithm_csv_document(
+    raw: &str,
+    imported_at_ms: u64,
+) -> Result<Vec<SavedAlgorithm>, String> {
     if raw.len() > 5 * 1024 * 1024 {
         return Err("アルゴリズムCSVは5MB以下にしてください".to_string());
     }
@@ -356,7 +416,9 @@ pub fn parse_algorithm_csv_document(raw: &str, imported_at_ms: u64) -> Result<Ve
     } else if header_fields == ALGORITHM_CSV_LEGACY_HEADER {
         false
     } else {
-        return Err("SoraのアルゴリズムCSV形式ではありません。ヘッダーを確認してください".to_string());
+        return Err(
+            "SoraのアルゴリズムCSV形式ではありません。ヘッダーを確認してください".to_string()
+        );
     };
     if rows.is_empty() {
         return Err("アルゴリズムCSVにケースがありません".to_string());
@@ -393,24 +455,36 @@ pub fn parse_algorithm_csv_document(raw: &str, imported_at_ms: u64) -> Result<Ve
         if notes.chars().count() > 500 || algorithm.is_empty() || algorithm.chars().count() > 256 {
             return Err(format!("{}行目のメモまたは手順が長すぎます", row_number));
         }
-        let Some(puzzle) = crate::scramble::PUZZLES.iter().find(|puzzle| puzzle.key == puzzle_key).copied() else {
+        let Some(puzzle) =
+            crate::scramble::PUZZLES.iter().find(|puzzle| puzzle.key == puzzle_key).copied()
+        else {
             return Err(format!("{}行目の種目「{}」には対応していません", row_number, puzzle_key));
         };
         crate::scramble::validate_scramble(puzzle, &algorithm)
             .map_err(|error| format!("{}行目の手順が正しくありません: {}", row_number, error))?;
 
-        let created_at_ms = fields[5].trim().parse::<u64>()
+        let created_at_ms = fields[5]
+            .trim()
+            .parse::<u64>()
             .map_err(|_| format!("{}行目の作成日時が正しくありません", row_number))?;
         let last_practiced_at_ms = if fields[6].trim().is_empty() {
             None
         } else {
-            Some(fields[6].trim().parse::<u64>()
-                .map_err(|_| format!("{}行目の最終練習日時が正しくありません", row_number))?)
+            Some(
+                fields[6]
+                    .trim()
+                    .parse::<u64>()
+                    .map_err(|_| format!("{}行目の最終練習日時が正しくありません", row_number))?,
+            )
         };
-        let due_at_ms = fields[7].trim().parse::<u64>()
+        let due_at_ms = fields[7]
+            .trim()
+            .parse::<u64>()
             .map_err(|_| format!("{}行目の復習予定日時が正しくありません", row_number))?;
         let parse_counter = |field: &str, label: &str| {
-            field.trim().parse::<u32>()
+            field
+                .trim()
+                .parse::<u32>()
                 .map_err(|_| format!("{}行目の{}が正しくありません", row_number, label))
         };
         let repetitions = parse_counter(&fields[8], "連続成功数")?;
@@ -426,7 +500,9 @@ pub fn parse_algorithm_csv_document(raw: &str, imported_at_ms: u64) -> Result<Ve
             0
         };
         let practice_total_time_ms = if includes_practice_times {
-            fields[16].trim().parse::<u64>()
+            fields[16]
+                .trim()
+                .parse::<u64>()
                 .map_err(|_| format!("{}行目の合計計測時間が正しくありません", row_number))?
         } else {
             0
@@ -435,7 +511,9 @@ pub fn parse_algorithm_csv_document(raw: &str, imported_at_ms: u64) -> Result<Ve
             if field.trim().is_empty() {
                 Ok(None)
             } else {
-                field.trim().parse::<u64>()
+                field
+                    .trim()
+                    .parse::<u64>()
                     .map(Some)
                     .map_err(|_| format!("{}行目の{}が正しくありません", row_number, label))
             }
@@ -450,8 +528,10 @@ pub fn parse_algorithm_csv_document(raw: &str, imported_at_ms: u64) -> Result<Ve
         } else {
             None
         };
-        if practice_attempts == 0 && (practice_best_time_ms.is_some() || practice_last_time_ms.is_some())
-            || practice_attempts > 0 && (practice_best_time_ms.is_none() || practice_last_time_ms.is_none())
+        if practice_attempts == 0
+            && (practice_best_time_ms.is_some() || practice_last_time_ms.is_some())
+            || practice_attempts > 0
+                && (practice_best_time_ms.is_none() || practice_last_time_ms.is_none())
         {
             return Err(format!("{}行目の計測履歴が正しくありません", row_number));
         }
@@ -471,7 +551,8 @@ pub fn parse_algorithm_csv_document(raw: &str, imported_at_ms: u64) -> Result<Ve
             return Err(format!("{}行目の連続成功数がレビュー数を超えています", row_number));
         }
 
-        let duplicate_key = (name.to_lowercase(), category.clone(), puzzle_key.clone(), algorithm.clone());
+        let duplicate_key =
+            (name.to_lowercase(), category.clone(), puzzle_key.clone(), algorithm.clone());
         if !seen.insert(duplicate_key) {
             continue;
         }
@@ -551,33 +632,42 @@ fn cstimer_session_name(value: Option<&serde_json::Value>, key: u64) -> String {
 
 /// Parses the full JSON backup exported by csTimer.
 /// Unsupported scramble types are rejected rather than being assigned to the wrong event.
-pub fn parse_cstimer_json(raw: &str, imported_at_ms: u64) -> Result<TimerHistoryImportDocument, String> {
+pub fn parse_cstimer_json(
+    raw: &str,
+    imported_at_ms: u64,
+) -> Result<TimerHistoryImportDocument, String> {
     if raw.len() > 10 * 1024 * 1024 {
         return Err("csTimerのJSONファイルは10MB以下にしてください".to_string());
     }
 
     let root: serde_json::Value = serde_json::from_str(raw)
         .map_err(|error| format!("csTimerのJSONを解析できません: {error}"))?;
-    let root_object = root.as_object()
+    let root_object = root
+        .as_object()
         .ok_or_else(|| "csTimerのJSONルートがオブジェクトではありません".to_string())?;
 
     let properties = root_object.get("properties").and_then(serde_json::Value::as_object);
-    let metadata_value = properties
-        .and_then(|properties| properties.get("sessionData"));
+    let metadata_value = properties.and_then(|properties| properties.get("sessionData"));
     let metadata_value = match metadata_value {
         Some(serde_json::Value::String(serialized)) => {
             serde_json::from_str::<serde_json::Value>(serialized)
                 .map_err(|error| format!("csTimerのセッション情報を解析できません: {error}"))?
         }
-        Some(serde_json::Value::Object(_)) => metadata_value.cloned().unwrap_or(serde_json::Value::Null),
+        Some(serde_json::Value::Object(_)) => {
+            metadata_value.cloned().unwrap_or(serde_json::Value::Null)
+        }
         Some(serde_json::Value::Null) | None => serde_json::Value::Object(serde_json::Map::new()),
         _ => return Err("csTimerのセッション情報の形式が正しくありません".to_string()),
     };
-    let metadata = metadata_value.as_object()
+    let metadata = metadata_value
+        .as_object()
         .ok_or_else(|| "csTimerのセッション情報がオブジェクトではありません".to_string())?;
 
-    let mut session_keys = root_object.keys()
-        .filter_map(|name| name.strip_prefix("session").and_then(|suffix| suffix.parse::<u64>().ok()))
+    let mut session_keys = root_object
+        .keys()
+        .filter_map(|name| {
+            name.strip_prefix("session").and_then(|suffix| suffix.parse::<u64>().ok())
+        })
         .collect::<Vec<_>>();
     if session_keys.is_empty() {
         return Err("csTimerのセッションデータが見つかりません".to_string());
@@ -585,13 +675,17 @@ pub fn parse_cstimer_json(raw: &str, imported_at_ms: u64) -> Result<TimerHistory
     session_keys.sort_unstable();
     session_keys.dedup();
 
-    let mut ordered_keys = session_keys.iter().map(|key| {
-        let rank = metadata.get(&key.to_string())
-            .and_then(|entry| entry.get("rank"))
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or(*key);
-        (rank, *key)
-    }).collect::<Vec<_>>();
+    let mut ordered_keys = session_keys
+        .iter()
+        .map(|key| {
+            let rank = metadata
+                .get(&key.to_string())
+                .and_then(|entry| entry.get("rank"))
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(*key);
+            (rank, *key)
+        })
+        .collect::<Vec<_>>();
     ordered_keys.sort_unstable();
 
     if ordered_keys.len() > 50 {
@@ -601,13 +695,15 @@ pub fn parse_cstimer_json(raw: &str, imported_at_ms: u64) -> Result<TimerHistory
     // Count all attempts before allocating converted Solve records.
     let total_solve_count = ordered_keys.iter().try_fold(0_usize, |total, (_, session_key)| {
         let session_data_key = format!("session{}", session_key);
-        let session_solves = root_object.get(&session_data_key)
+        let session_solves = root_object
+            .get(&session_data_key)
             .and_then(serde_json::Value::as_array)
             .ok_or_else(|| format!("csTimerの{}の記録形式が正しくありません", session_data_key))?;
-        total.checked_add(session_solves.len())
+        total
+            .checked_add(session_solves.len())
             .ok_or_else(|| "csTimerの試技数が大きすぎます".to_string())
     })?;
-let mut sessions = Vec::with_capacity(ordered_keys.len());
+    let mut sessions = Vec::with_capacity(ordered_keys.len());
     let mut solves = Vec::new();
     let mut missing_timestamps = 0_usize;
 
@@ -618,7 +714,9 @@ let mut sessions = Vec::with_capacity(ordered_keys.len());
         let scramble_type = options
             .and_then(|options| options.get("scrType"))
             .and_then(serde_json::Value::as_str)
-            .or_else(|| session_meta.and_then(|meta| meta.get("scr")).and_then(serde_json::Value::as_str))
+            .or_else(|| {
+                session_meta.and_then(|meta| meta.get("scr")).and_then(serde_json::Value::as_str)
+            })
             .unwrap_or("333");
 
         let puzzle_key = map_cstimer_puzzle(scramble_type)
@@ -633,27 +731,32 @@ let mut sessions = Vec::with_capacity(ordered_keys.len());
 
         let session_id = format!("cstimer-{}", session_key);
         let session_data_key = format!("session{}", session_key);
-        let session_solves = root_object.get(&session_data_key)
+        let session_solves = root_object
+            .get(&session_data_key)
             .and_then(serde_json::Value::as_array)
             .ok_or_else(|| format!("csTimerの{}の記録形式が正しくありません", session_data_key))?;
 
         let mut earliest_timestamp = None::<u64>;
         for (solve_index, raw_solve) in session_solves.iter().enumerate() {
             let line_label = format!("{}の{}件目", session_data_key, solve_index + 1);
-            let raw_parts = raw_solve.as_array()
+            let raw_parts = raw_solve
+                .as_array()
                 .ok_or_else(|| format!("{}の形式が正しくありません", line_label))?;
             if raw_parts.len() < 4 {
                 return Err(format!("{}の要素数が不足しています", line_label));
             }
 
-            let raw_time = raw_parts[0].as_array()
+            let raw_time = raw_parts[0]
+                .as_array()
                 .ok_or_else(|| format!("{}のタイム情報が正しくありません", line_label))?;
             if raw_time.len() < 2 {
                 return Err(format!("{}のタイム情報が不足しています", line_label));
             }
-            let flag = raw_time[0].as_i64()
+            let flag = raw_time[0]
+                .as_i64()
                 .ok_or_else(|| format!("{}のペナルティ情報が整数ではありません", line_label))?;
-            let time_ms = raw_time[1].as_u64()
+            let time_ms = raw_time[1]
+                .as_u64()
                 .ok_or_else(|| format!("{}のタイムが正しくありません", line_label))?;
             let penalty = match flag {
                 0 => Penalty::None,
@@ -665,20 +768,24 @@ let mut sessions = Vec::with_capacity(ordered_keys.len());
                 return Err(format!("{}のタイムが0です", line_label));
             }
 
-            let scramble_text = raw_parts[1].as_str()
+            let scramble_text = raw_parts[1]
+                .as_str()
                 .ok_or_else(|| format!("{}のスクランブルが文字列ではありません", line_label))?;
-            let comment = raw_parts[2].as_str()
+            let comment = raw_parts[2]
+                .as_str()
                 .ok_or_else(|| format!("{}のコメントが文字列ではありません", line_label))?;
             let timestamp_seconds = raw_parts[3].as_u64();
             let timestamp_ms = match timestamp_seconds {
-                Some(seconds) if seconds > 0 => seconds.checked_mul(1_000)
+                Some(seconds) if seconds > 0 => seconds
+                    .checked_mul(1_000)
                     .ok_or_else(|| format!("{}の日時が大きすぎます", line_label))?,
                 _ => {
                     missing_timestamps += 1;
                     imported_at_ms
                 }
             };
-            earliest_timestamp = Some(earliest_timestamp.map_or(timestamp_ms, |current| current.min(timestamp_ms)));
+            earliest_timestamp =
+                Some(earliest_timestamp.map_or(timestamp_ms, |current| current.min(timestamp_ms)));
 
             solves.push(Solve {
                 id: 0,
@@ -703,11 +810,7 @@ let mut sessions = Vec::with_capacity(ordered_keys.len());
     if solves.is_empty() {
         return Err("csTimerのファイルに試技記録がありません".to_string());
     }
-    Ok(TimerHistoryImportDocument {
-        sessions,
-        solves,
-        missing_timestamps,
-    })
+    Ok(TimerHistoryImportDocument { sessions, solves, missing_timestamps })
 }
 
 /// Parses the semicolon-delimited CSV format commonly exported by Twisty Timer.
@@ -720,7 +823,8 @@ pub fn parse_twisty_timer_csv(
     }
 
     let input = raw.strip_prefix('\u{FEFF}').unwrap_or(raw);
-    let (header, body) = input.split_once('\n')
+    let (header, body) = input
+        .split_once('\n')
         .ok_or_else(|| "Twisty TimerのCSVにヘッダーまたは記録がありません".to_string())?;
     let header = header.trim_end_matches('\r').trim();
     let expected_comma = "Puzzle,Category,Time(millis),Date(millis),Scramble,Penalty,Comment";
@@ -740,7 +844,7 @@ pub fn parse_twisty_timer_csv(
     if rows.is_empty() {
         return Err("Twisty TimerのCSVに試技記録がありません".to_string());
     }
-let mut sessions = Vec::<Session>::new();
+    let mut sessions = Vec::<Session>::new();
     let mut session_indices = std::collections::HashMap::<(String, String), usize>::new();
     let mut solves = Vec::with_capacity(rows.len());
     let mut missing_timestamps = 0_usize;
@@ -757,18 +861,27 @@ let mut sessions = Vec::<Session>::new();
         }
         let category = fields[1].trim();
         let category = if category.is_empty() { "Default" } else { category };
-        let time_ms = fields[2].trim().parse::<u64>()
+        let time_ms = fields[2]
+            .trim()
+            .parse::<u64>()
             .map_err(|_| format!("{}行目のタイムが正しくありません", row_number))?;
         let penalty = match fields[5].trim() {
             "" | "0" | "OK" => Penalty::None,
             "2000" | "+2" => Penalty::PlusTwo,
             "-1" | "DNF" => Penalty::Dnf,
-            other => return Err(format!("{}行目に未対応のペナルティ「{}」があります", row_number, other)),
+            other => {
+                return Err(format!(
+                    "{}行目に未対応のペナルティ「{}」があります",
+                    row_number, other
+                ))
+            }
         };
         if time_ms == 0 && penalty != Penalty::Dnf {
             return Err(format!("{}行目のタイムが0です", row_number));
         }
-        let raw_timestamp = fields[3].trim().parse::<u64>()
+        let raw_timestamp = fields[3]
+            .trim()
+            .parse::<u64>()
             .map_err(|_| format!("{}行目の日時が正しくありません", row_number))?;
         let timestamp_ms = if raw_timestamp == 0 {
             missing_timestamps += 1;
@@ -785,8 +898,8 @@ let mut sessions = Vec::<Session>::new();
                 return Err("Soraではセッションを最大50個まで取り込めます".to_string());
             }
             let index = sessions.len();
-            let session_name = format!("{} ({})", category, puzzle_key)
-                .chars().take(32).collect::<String>();
+            let session_name =
+                format!("{} ({})", category, puzzle_key).chars().take(32).collect::<String>();
             sessions.push(Session {
                 id: format!("twisty-{}", index + 1),
                 name: session_name,
@@ -811,11 +924,7 @@ let mut sessions = Vec::<Session>::new();
         });
     }
 
-    Ok(TimerHistoryImportDocument {
-        sessions,
-        solves,
-        missing_timestamps,
-    })
+    Ok(TimerHistoryImportDocument { sessions, solves, missing_timestamps })
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -825,12 +934,8 @@ pub fn download_text(filename: &str, mime_type: &str, contents: &str) -> Result<
     use web_sys::{Blob, BlobPropertyBag, HtmlAnchorElement, Url};
 
     let window = web_sys::window().ok_or_else(|| "ブラウザーを利用できません".to_string())?;
-    let document = window
-        .document()
-        .ok_or_else(|| "ドキュメントを利用できません".to_string())?;
-    let body = document
-        .body()
-        .ok_or_else(|| "ダウンロード先を取得できません".to_string())?;
+    let document = window.document().ok_or_else(|| "ドキュメントを利用できません".to_string())?;
+    let body = document.body().ok_or_else(|| "ダウンロード先を取得できません".to_string())?;
 
     let parts = Array::of1(&JsValue::from_str(contents));
     let options = BlobPropertyBag::new();
@@ -896,7 +1001,8 @@ mod tests {
 
     #[test]
     fn csv_neutralizes_spreadsheet_formula_prefixes() {
-        let csv = csv_document(&[sample_solve("=HYPERLINK(\"https://example.invalid\")")], "メイン");
+        let csv =
+            csv_document(&[sample_solve("=HYPERLINK(\"https://example.invalid\")")], "メイン");
         assert!(csv.contains("'=HYPERLINK"));
     }
 
@@ -971,8 +1077,8 @@ mod tests {
             "\"333\";\"Normal\";\"156540\";\"1609703651758\";\"F' U2 F'\";\"2000\";\"plus two\"\n",
             "\"222\";\"One Hand\";\"4500\";\"1609704000000\";\"R U\";\"-1\";\"DNF\"\n"
         );
-        let imported = parse_twisty_timer_csv(raw, 1_800_000_000_000)
-            .expect("Twisty Timer CSV should import");
+        let imported =
+            parse_twisty_timer_csv(raw, 1_800_000_000_000).expect("Twisty Timer CSV should import");
         assert_eq!(imported.sessions.len(), 2);
         assert_eq!(imported.sessions[0].name, "Normal (333)");
         assert_eq!(imported.sessions[1].name, "One Hand (222)");
@@ -1015,8 +1121,8 @@ mod tests {
             }
         }"#;
 
-        let imported = parse_cstimer_json(raw, 1_800_000_000_000)
-            .expect("csTimer JSON should import");
+        let imported =
+            parse_cstimer_json(raw, 1_800_000_000_000).expect("csTimer JSON should import");
         assert_eq!(imported.sessions.len(), 2);
         assert_eq!(imported.sessions[0].name, "Main");
         assert_eq!(imported.sessions[1].name, "BLD");
@@ -1035,7 +1141,8 @@ mod tests {
         let solve = serde_json::json!([[0, 10_000], "R U R'", "", 1_700_000_000]);
         let raw = serde_json::json!({
             "session1": vec![solve; 2_001]
-        }).to_string();
+        })
+        .to_string();
 
         let imported = parse_cstimer_json(&raw, 1_800_000_000_000)
             .expect("more than 2,000 solves should be accepted");
@@ -1056,7 +1163,8 @@ mod tests {
             &[],
             &[],
             &preferences,
-        ).expect("version two backup should serialize");
+        )
+        .expect("version two backup should serialize");
 
         let value: serde_json::Value =
             serde_json::from_str(&json).expect("backup should be valid JSON");
@@ -1181,8 +1289,9 @@ mod tests {
             practice_best_time_ms: Some(1_500),
             practice_last_time_ms: Some(2_000),
         }];
-        let json = backup_json(&[sample_solve("")], &sessions, "default", "333", &saved, &algorithms)
-            .expect("backup should serialize");
+        let json =
+            backup_json(&[sample_solve("")], &sessions, "default", "333", &saved, &algorithms)
+                .expect("backup should serialize");
         let restored: BackupDocument =
             serde_json::from_str(&json).expect("backup should deserialize");
         assert_eq!(restored.active_session_id, "default");

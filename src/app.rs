@@ -3,18 +3,18 @@ mod solve_actions;
 use helpers::*;
 use solve_actions::*;
 
-use crate::models::{BackupDocument, Penalty, SavedAlgorithm, SavedScramble, Session, Solve};
 use crate::export;
+use crate::models::{BackupDocument, Penalty, SavedAlgorithm, SavedScramble, Session, Solve};
 use crate::preferences::Preferences;
 use crate::scramble::{self, PuzzleChoice, PUZZLES};
 use crate::stats;
 use crate::storage;
-use crate::training::{self, ReviewGrade};
 use crate::timer::{self, TimerPhase};
+use crate::training::{self, ReviewGrade};
 use leptos::prelude::*;
 use wasm_bindgen::{closure::Closure, JsCast};
 use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, PointerEvent};
- 
+
 thread_local! {
     static TIMER_TICK_CALLBACK: std::cell::RefCell<Option<Closure<dyn FnMut()>>> =
         const { std::cell::RefCell::new(None) };
@@ -24,13 +24,15 @@ thread_local! {
 pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl IntoView {
     crate::api::install_global_api();
     let (solves, set_solves) = signal(initial_solves);
-    let initial_puzzle = PUZZLES.iter().copied()
+    let initial_puzzle = PUZZLES
+        .iter()
+        .copied()
         .find(|puzzle| puzzle.key == loaded_preferences.active_puzzle_key)
         .unwrap_or(PUZZLES[1]);
-    let initial_single_goal = loaded_preferences.target_single_ms
-        .map(timer::format_time_ms).unwrap_or_default();
-    let initial_ao5_goal = loaded_preferences.target_ao5_ms
-        .map(timer::format_time_ms).unwrap_or_default();
+    let initial_single_goal =
+        loaded_preferences.target_single_ms.map(timer::format_time_ms).unwrap_or_default();
+    let initial_ao5_goal =
+        loaded_preferences.target_ao5_ms.map(timer::format_time_ms).unwrap_or_default();
     let initial_daily_goal = if loaded_preferences.daily_solve_goal == 0 {
         String::new()
     } else {
@@ -38,9 +40,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     };
     let (preferences, set_preferences) = signal(loaded_preferences);
     let (selected_puzzle, set_selected_puzzle) = signal(initial_puzzle);
-    let (scramble, set_scramble) = signal(
-        "R U R' U' F2 D2 L U2 B' R2 F' D L2 U' B2 R' F2 U2 L' D2".to_string(),
-    );
+    let (scramble, set_scramble) =
+        signal("R U R' U' F2 D2 L U2 B' R2 F' D L2 U' B2 R' F2 U2 L' D2".to_string());
     let (scramble_history, set_scramble_history) = signal(vec![scramble.get_untracked()]);
     let (scramble_history_index, set_scramble_history_index) = signal(0_usize);
     let (phase, set_phase) = signal(TimerPhase::Idle);
@@ -110,7 +111,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let (bulk_target_session_id, set_bulk_target_session_id) = signal(String::new());
     let (last_deleted_solves, set_last_deleted_solves) = signal(Vec::<Solve>::new());
     let (distribution_bucket_ms, set_distribution_bucket_ms) = signal(5_000_u64);
-    let (scramble_diagram_visible, set_scramble_diagram_visible) = signal(preferences.get_untracked().show_scramble_diagram);
+    let (scramble_diagram_visible, set_scramble_diagram_visible) =
+        signal(preferences.get_untracked().show_scramble_diagram);
     let (target_single_input, set_target_single_input) = signal(initial_single_goal);
     let (target_ao5_input, set_target_ao5_input) = signal(initial_ao5_goal);
     let (daily_solve_goal_input, set_daily_solve_goal_input) = signal(initial_daily_goal);
@@ -179,13 +181,17 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     } else {
                         None
                     };
-                    if let (Some(duration), Some(window)) = (vibration_duration, web_sys::window()) {
+                    if let (Some(duration), Some(window)) = (vibration_duration, web_sys::window())
+                    {
                         let _ = window.navigator().vibrate_with_duration(duration);
                     }
                 }
                 tick_inspection_elapsed.set(spent);
                 if spent >= 17_000.0 {
-                    append_solve(tick_solves, tick_set_solves, set_solve_storage_error,
+                    append_solve(
+                        tick_solves,
+                        tick_set_solves,
+                        set_solve_storage_error,
                         0,
                         tick_scramble.get_untracked(),
                         tick_selected_puzzle.get_untracked().key.to_string(),
@@ -258,8 +264,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         set_active_page.set(page);
         if page == Page::Settings {
             let current = preferences.get_untracked();
-            set_target_single_input.set(current.target_single_ms.map(timer::format_time_ms).unwrap_or_default());
-            set_target_ao5_input.set(current.target_ao5_ms.map(timer::format_time_ms).unwrap_or_default());
+            set_target_single_input
+                .set(current.target_single_ms.map(timer::format_time_ms).unwrap_or_default());
+            set_target_ao5_input
+                .set(current.target_ao5_ms.map(timer::format_time_ms).unwrap_or_default());
             set_daily_solve_goal_input.set(if current.daily_solve_goal == 0 {
                 String::new()
             } else {
@@ -272,15 +280,21 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
     let save_single_goal = move |_| {
         let raw = target_single_input.get_untracked();
-        let parsed = if raw.trim().is_empty() {
-            Ok(None)
-        } else {
-            timer::parse_time_ms(&raw).map(Some)
-        };
+        let parsed =
+            if raw.trim().is_empty() { Ok(None) } else { timer::parse_time_ms(&raw).map(Some) };
         match parsed {
             Ok(target) => {
-                update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.target_single_ms = target);
-                set_status_message.set(if target.is_some() { "目標シングルを保存しました".to_string() } else { "目標シングルを解除しました".to_string() });
+                update_preferences(
+                    preferences,
+                    set_preferences,
+                    set_preferences_storage_error,
+                    |current| current.target_single_ms = target,
+                );
+                set_status_message.set(if target.is_some() {
+                    "目標シングルを保存しました".to_string()
+                } else {
+                    "目標シングルを解除しました".to_string()
+                });
             }
             Err(error) => set_status_message.set(error),
         }
@@ -288,15 +302,21 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
     let save_ao5_goal = move |_| {
         let raw = target_ao5_input.get_untracked();
-        let parsed = if raw.trim().is_empty() {
-            Ok(None)
-        } else {
-            timer::parse_time_ms(&raw).map(Some)
-        };
+        let parsed =
+            if raw.trim().is_empty() { Ok(None) } else { timer::parse_time_ms(&raw).map(Some) };
         match parsed {
             Ok(target) => {
-                update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.target_ao5_ms = target);
-                set_status_message.set(if target.is_some() { "目標AO5を保存しました".to_string() } else { "目標AO5を解除しました".to_string() });
+                update_preferences(
+                    preferences,
+                    set_preferences,
+                    set_preferences_storage_error,
+                    |current| current.target_ao5_ms = target,
+                );
+                set_status_message.set(if target.is_some() {
+                    "目標AO5を保存しました".to_string()
+                } else {
+                    "目標AO5を解除しました".to_string()
+                });
             }
             Err(error) => set_status_message.set(error),
         }
@@ -307,7 +327,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         let parsed = if raw.trim().is_empty() {
             Ok(0)
         } else {
-            raw.trim().parse::<u32>()
+            raw.trim()
+                .parse::<u32>()
                 .map_err(|_| "1日の目標は1〜500の整数で入力してください。".to_string())
                 .and_then(|goal| {
                     if (1..=500).contains(&goal) {
@@ -319,7 +340,12 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         };
         match parsed {
             Ok(goal) => {
-                update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.daily_solve_goal = goal);
+                update_preferences(
+                    preferences,
+                    set_preferences,
+                    set_preferences_storage_error,
+                    |current| current.daily_solve_goal = goal,
+                );
                 set_status_message.set(if goal == 0 {
                     "1日の目標試技数を解除しました".to_string()
                 } else {
@@ -351,10 +377,14 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     };
 
     let on_key_down = move |event: KeyboardEvent| {
-        if event.alt_key() && !event.repeat()
+        if event.alt_key()
+            && !event.repeat()
             && matches!(event.code().as_str(), "ArrowLeft" | "ArrowRight")
         {
-            if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            if matches!(
+                phase.get_untracked(),
+                TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+            ) {
                 return;
             }
             let history = scramble_history.get_untracked();
@@ -374,16 +404,25 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
         if (event.ctrl_key() || event.meta_key())
             && !event.repeat()
-            && matches!(event.code().as_str(), "Digit1" | "Digit2" | "Digit3" | "Numpad1" | "Numpad2" | "Numpad3")
+            && matches!(
+                event.code().as_str(),
+                "Digit1" | "Digit2" | "Digit3" | "Numpad1" | "Numpad2" | "Numpad3"
+            )
         {
-            let is_editable_target = event.target()
+            let is_editable_target = event
+                .target()
                 .and_then(|target| target.dyn_into::<Element>().ok())
                 .is_some_and(|target| {
                     matches!(target.tag_name().as_str(), "INPUT" | "TEXTAREA" | "SELECT")
-                        || target.get_attribute("contenteditable").is_some_and(|value| value != "false")
+                        || target
+                            .get_attribute("contenteditable")
+                            .is_some_and(|value| value != "false")
                 });
             if !is_editable_target
-                && !matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection)
+                && !matches!(
+                    phase.get_untracked(),
+                    TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+                )
             {
                 let penalty = match event.code().as_str() {
                     "Digit1" | "Numpad1" => Penalty::None,
@@ -392,11 +431,23 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 };
                 let active_session_id = preferences.get_untracked().active_session_id;
                 let active_puzzle_key = selected_puzzle.get_untracked().key;
-                let latest_id = solves.get_untracked().iter().rev()
-                    .find(|solve| solve.session_id == active_session_id && solve.puzzle_key == active_puzzle_key)
+                let latest_id = solves
+                    .get_untracked()
+                    .iter()
+                    .rev()
+                    .find(|solve| {
+                        solve.session_id == active_session_id
+                            && solve.puzzle_key == active_puzzle_key
+                    })
                     .map(|solve| solve.id);
                 if let Some(solve_id) = latest_id {
-                    update_solve_penalty(solves, set_solves, set_solve_storage_error, solve_id, penalty);
+                    update_solve_penalty(
+                        solves,
+                        set_solves,
+                        set_solve_storage_error,
+                        solve_id,
+                        penalty,
+                    );
                     let penalty_label = match penalty {
                         Penalty::None => "OK",
                         Penalty::PlusTwo => "+2",
@@ -410,14 +461,18 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             event.prevent_default();
             return;
         }
-        if event.code() == "Enter" && !event.repeat()
+        if event.code() == "Enter"
+            && !event.repeat()
             && phase.get_untracked() == TimerPhase::Running
         {
-            let is_editable_target = event.target()
+            let is_editable_target = event
+                .target()
                 .and_then(|target| target.dyn_into::<Element>().ok())
                 .is_some_and(|target| {
                     matches!(target.tag_name().as_str(), "INPUT" | "TEXTAREA" | "SELECT")
-                        || target.get_attribute("contenteditable").is_some_and(|value| value != "false")
+                        || target
+                            .get_attribute("contenteditable")
+                            .is_some_and(|value| value != "false")
                 });
             if !is_editable_target {
                 event.prevent_default();
@@ -435,13 +490,17 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         event.prevent_default();
         match phase.get_untracked() {
             TimerPhase::Running => {
-                let duration = timer::elapsed_since(started_at.get_untracked(), browser_now()) as u64;
+                let duration =
+                    timer::elapsed_since(started_at.get_untracked(), browser_now()) as u64;
                 if duration == 0 {
                     set_elapsed_ms.set(0.0);
                     set_phase.set(TimerPhase::Stopped);
                     set_status_message.set("0秒の記録は保存できません".to_string());
                 } else {
-                    let is_new_personal_best = append_solve(solves, set_solves, set_solve_storage_error,
+                    let is_new_personal_best = append_solve(
+                        solves,
+                        set_solves,
+                        set_solve_storage_error,
                         duration,
                         scramble.get_untracked(),
                         selected_puzzle.get_untracked().key.to_string(),
@@ -482,7 +541,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             let spent = timer::elapsed_since(inspection_started_at.get_untracked(), browser_now());
             let penalty = timer::inspection_penalty(spent);
             if penalty == Penalty::Dnf {
-                append_solve(solves, set_solves, set_solve_storage_error,
+                append_solve(
+                    solves,
+                    set_solves,
+                    set_solve_storage_error,
                     0,
                     scramble.get_untracked(),
                     selected_puzzle.get_untracked().key.to_string(),
@@ -500,7 +562,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     set_elapsed_ms,
                     set_pending_penalty,
                     penalty,
-                        set_phase_splits_ms,
+                    set_phase_splits_ms,
                 );
                 set_status_message.set(if penalty == Penalty::PlusTwo {
                     "計測中 · +2".to_string()
@@ -526,82 +588,89 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
     };
 
-    let start_or_stop = move |_| {
-        match phase.get_untracked() {
-            TimerPhase::Running => {
-                let duration = timer::elapsed_since(started_at.get_untracked(), browser_now()) as u64;
-                if duration == 0 {
-                    set_elapsed_ms.set(0.0);
-                    set_phase.set(TimerPhase::Stopped);
-                    set_status_message.set("0秒の記録は保存できません".to_string());
-                } else {
-                    let is_new_personal_best = append_solve(solves, set_solves, set_solve_storage_error,
-                        duration,
-                        scramble.get_untracked(),
-                        selected_puzzle.get_untracked().key.to_string(),
-                        preferences.get_untracked().active_session_id.clone(),
-                        pending_penalty.get_untracked(),
-                        phase_splits_ms.get_untracked(),
-                    );
-                    set_elapsed_ms.set(duration as f64);
-                    set_phase.set(TimerPhase::Stopped);
-                    set_status_message.set(if is_new_personal_best {
-                        "自己ベスト更新！".to_string()
-                    } else {
-                        "タイムを記録しました".to_string()
-                    });
-                }
-            }
-            TimerPhase::Inspection => {
-                let spent = timer::elapsed_since(inspection_started_at.get_untracked(), browser_now());
-                let penalty = timer::inspection_penalty(spent);
-                if penalty == Penalty::Dnf {
-                    append_solve(solves, set_solves, set_solve_storage_error,
-                        0,
-                        scramble.get_untracked(),
-                        selected_puzzle.get_untracked().key.to_string(),
+    let start_or_stop = move |_| match phase.get_untracked() {
+        TimerPhase::Running => {
+            let duration = timer::elapsed_since(started_at.get_untracked(), browser_now()) as u64;
+            if duration == 0 {
+                set_elapsed_ms.set(0.0);
+                set_phase.set(TimerPhase::Stopped);
+                set_status_message.set("0秒の記録は保存できません".to_string());
+            } else {
+                let is_new_personal_best = append_solve(
+                    solves,
+                    set_solves,
+                    set_solve_storage_error,
+                    duration,
+                    scramble.get_untracked(),
+                    selected_puzzle.get_untracked().key.to_string(),
                     preferences.get_untracked().active_session_id.clone(),
-                        Penalty::Dnf,
-                        Vec::new(),
-                    );
-                    set_phase.set(TimerPhase::Stopped);
-                    set_pending_penalty.set(Penalty::Dnf);
-                    set_status_message.set("インスペクション DNF".to_string());
+                    pending_penalty.get_untracked(),
+                    phase_splits_ms.get_untracked(),
+                );
+                set_elapsed_ms.set(duration as f64);
+                set_phase.set(TimerPhase::Stopped);
+                set_status_message.set(if is_new_personal_best {
+                    "自己ベスト更新！".to_string()
                 } else {
-                    start_timer(
-                        set_phase,
-                        set_started_at,
-                        set_elapsed_ms,
-                        set_pending_penalty,
-                        penalty,
-                        set_phase_splits_ms,
-                    );
-                    set_status_message.set("計測中".to_string());
-                }
+                    "タイムを記録しました".to_string()
+                });
             }
-            _ => {
-                if preferences.get_untracked().inspection_enabled {
-                    set_inspection_started_at.set(browser_now());
-                    set_inspection_elapsed_ms.set(0.0);
-                    set_phase.set(TimerPhase::Inspection);
-                    set_status_message.set("インスペクション".to_string());
-                } else {
-                    start_timer(
-                        set_phase,
-                        set_started_at,
-                        set_elapsed_ms,
-                        set_pending_penalty,
-                        Penalty::None,
-                        set_phase_splits_ms,
-                    );
-                    set_status_message.set("計測中".to_string());
-                }
+        }
+        TimerPhase::Inspection => {
+            let spent = timer::elapsed_since(inspection_started_at.get_untracked(), browser_now());
+            let penalty = timer::inspection_penalty(spent);
+            if penalty == Penalty::Dnf {
+                append_solve(
+                    solves,
+                    set_solves,
+                    set_solve_storage_error,
+                    0,
+                    scramble.get_untracked(),
+                    selected_puzzle.get_untracked().key.to_string(),
+                    preferences.get_untracked().active_session_id.clone(),
+                    Penalty::Dnf,
+                    Vec::new(),
+                );
+                set_phase.set(TimerPhase::Stopped);
+                set_pending_penalty.set(Penalty::Dnf);
+                set_status_message.set("インスペクション DNF".to_string());
+            } else {
+                start_timer(
+                    set_phase,
+                    set_started_at,
+                    set_elapsed_ms,
+                    set_pending_penalty,
+                    penalty,
+                    set_phase_splits_ms,
+                );
+                set_status_message.set("計測中".to_string());
+            }
+        }
+        _ => {
+            if preferences.get_untracked().inspection_enabled {
+                set_inspection_started_at.set(browser_now());
+                set_inspection_elapsed_ms.set(0.0);
+                set_phase.set(TimerPhase::Inspection);
+                set_status_message.set("インスペクション".to_string());
+            } else {
+                start_timer(
+                    set_phase,
+                    set_started_at,
+                    set_elapsed_ms,
+                    set_pending_penalty,
+                    Penalty::None,
+                    set_phase_splits_ms,
+                );
+                set_status_message.set("計測中".to_string());
             }
         }
     };
 
     let previous_scramble = move |_| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             return;
         }
         let history = scramble_history.get_untracked();
@@ -616,7 +685,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
     };
     let next_scramble = move |_: web_sys::MouseEvent| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             return;
         }
         let history = scramble_history.get_untracked();
@@ -632,7 +704,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     };
 
     let generate_next = move |_: web_sys::MouseEvent| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中はスクランブルを変更できません".to_string());
             return;
         }
@@ -653,7 +728,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     let current_index = history_index_signal.get_untracked();
                     history.truncate(current_index.saturating_add(1));
                     history.push(next.clone());
-                    if history.len() > 100 { history.remove(0); }
+                    if history.len() > 100 {
+                        history.remove(0);
+                    }
                     history_index_signal.set(history.len().saturating_sub(1));
                     history_signal.set(history);
                     scramble_signal.set(next);
@@ -672,14 +749,22 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     };
 
     let select_puzzle = move |choice: PuzzleChoice| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中は種目を変更できません".to_string());
             return;
         }
         set_selected_solve_ids.set(std::collections::HashSet::new());
         set_bulk_target_session_id.set(String::new());
         set_selected_puzzle.set(choice);
-        update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.active_puzzle_key = choice.key.to_string());
+        update_preferences(
+            preferences,
+            set_preferences,
+            set_preferences_storage_error,
+            |current| current.active_puzzle_key = choice.key.to_string(),
+        );
         set_status_message.set("種目を変更しました。スクランブルを生成中…".to_string());
         let set_scramble_signal = set_scramble;
         let set_history_signal = set_scramble_history;
@@ -710,7 +795,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     };
 
     let apply_custom_scramble = move |_| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中はスクランブルを変更できません".to_string());
             return;
         }
@@ -748,7 +836,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     set_status_message.set("保存できるスクランブルは最大100件です".to_string());
                     return;
                 }
-                let typed_name = saved_scramble_name.get_untracked().trim().chars().take(40).collect::<String>();
+                let typed_name =
+                    saved_scramble_name.get_untracked().trim().chars().take(40).collect::<String>();
                 let name = if typed_name.is_empty() {
                     format!("保存スクランブル {}", current.saved_scrambles.len() + 1)
                 } else {
@@ -764,9 +853,14 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     created_at_ms,
                 });
                 let saved_items = current.saved_scrambles.clone();
-                update_preferences(preferences, set_preferences, set_preferences_storage_error, |stored| {
-                    stored.saved_scrambles = saved_items;
-                });
+                update_preferences(
+                    preferences,
+                    set_preferences,
+                    set_preferences_storage_error,
+                    |stored| {
+                        stored.saved_scrambles = saved_items;
+                    },
+                );
                 set_saved_scramble_name.set(String::new());
                 set_status_message.set(format!("{}をライブラリに保存しました", name));
             }
@@ -775,18 +869,27 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     };
 
     let apply_saved_scramble = move |saved: SavedScramble| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中はスクランブルを変更できません".to_string());
             return;
         }
-        let Some(choice) = PUZZLES.iter().copied().find(|choice| choice.key == saved.puzzle_key) else {
+        let Some(choice) = PUZZLES.iter().copied().find(|choice| choice.key == saved.puzzle_key)
+        else {
             set_status_message.set("保存された種目は現在利用できません".to_string());
             return;
         };
         match scramble::validate_scramble(choice, &saved.algorithm) {
             Ok(()) => {
                 set_selected_puzzle.set(choice);
-                update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.active_puzzle_key = choice.key.to_string());
+                update_preferences(
+                    preferences,
+                    set_preferences,
+                    set_preferences_storage_error,
+                    |current| current.active_puzzle_key = choice.key.to_string(),
+                );
                 let mut history = scramble_history.get_untracked();
                 let current_index = scramble_history_index.get_untracked();
                 history.truncate(current_index.saturating_add(1));
@@ -809,21 +912,28 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     };
 
     let delete_saved_scramble = move |saved_id: String| {
-        update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| {
-            current.saved_scrambles.retain(|saved| saved.id != saved_id);
-        });
+        update_preferences(
+            preferences,
+            set_preferences,
+            set_preferences_storage_error,
+            |current| {
+                current.saved_scrambles.retain(|saved| saved.id != saved_id);
+            },
+        );
         set_status_message.set("保存スクランブルを削除しました".to_string());
     };
 
     let save_algorithm = move |_: web_sys::MouseEvent| {
         let name = algorithm_name.get_untracked().trim().chars().take(48).collect::<String>();
-        let category = algorithm_category.get_untracked().trim().chars().take(16).collect::<String>();
+        let category =
+            algorithm_category.get_untracked().trim().chars().take(16).collect::<String>();
         let puzzle_key = algorithm_puzzle_key.get_untracked();
         let algorithm = algorithm_text.get_untracked().trim().to_string();
         let notes = algorithm_notes.get_untracked().trim().chars().take(500).collect::<String>();
 
         if name.is_empty() || category.is_empty() || algorithm.is_empty() {
-            set_status_message.set("ケース名・カテゴリ・アルゴリズムを入力してください".to_string());
+            set_status_message
+                .set("ケース名・カテゴリ・アルゴリズムを入力してください".to_string());
             return;
         }
         if algorithm.chars().count() > 256 {
@@ -841,8 +951,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
         let mut current = preferences.get_untracked();
         if let Some(editing_id) = editing_algorithm_id.get_untracked() {
-            let Some(existing) = current.saved_algorithms.iter_mut()
-                .find(|saved| saved.id == editing_id)
+            let Some(existing) =
+                current.saved_algorithms.iter_mut().find(|saved| saved.id == editing_id)
             else {
                 set_status_message.set("編集対象のアルゴリズムが見つかりません".to_string());
                 set_editing_algorithm_id.set(None);
@@ -854,14 +964,20 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             existing.algorithm = algorithm;
             existing.notes = notes;
             let saved_algorithms = current.saved_algorithms.clone();
-            update_preferences(preferences, set_preferences, set_preferences_storage_error, |stored| {
-                stored.saved_algorithms = saved_algorithms;
-            });
+            update_preferences(
+                preferences,
+                set_preferences,
+                set_preferences_storage_error,
+                |stored| {
+                    stored.saved_algorithms = saved_algorithms;
+                },
+            );
             set_editing_algorithm_id.set(None);
             set_algorithm_name.set(String::new());
             set_algorithm_text.set(String::new());
             set_algorithm_notes.set(String::new());
-            set_status_message.set(format!("「{}」を更新しました。復習履歴は保持されています", name));
+            set_status_message
+                .set(format!("「{}」を更新しました。復習履歴は保持されています", name));
             return;
         }
         if current.saved_algorithms.len() >= 500 {
@@ -911,7 +1027,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     };
 
     let edit_algorithm = move |algorithm_id: String| {
-        let algorithm = preferences.get_untracked().saved_algorithms.into_iter()
+        let algorithm = preferences
+            .get_untracked()
+            .saved_algorithms
+            .into_iter()
             .find(|saved| saved.id == algorithm_id);
         if let Some(algorithm) = algorithm {
             set_editing_algorithm_id.set(Some(algorithm.id));
@@ -957,26 +1076,29 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
     let due_algorithm_count = move || {
         let now = clock_timestamp_ms.get();
-        preferences.get().saved_algorithms.iter()
+        preferences
+            .get()
+            .saved_algorithms
+            .iter()
             .filter(|algorithm| algorithm.due_at_ms <= now)
             .count()
     };
-    let algorithm_training_progress = move || training::progress(&preferences.get().saved_algorithms);
+    let algorithm_training_progress =
+        move || training::progress(&preferences.get().saved_algorithms);
     let algorithm_review_summary = move || {
         let algorithms = preferences.get().saved_algorithms;
-        let total_reviews = algorithms.iter()
-            .map(|algorithm| u64::from(algorithm.review_count))
-            .sum::<u64>();
-        let successful_reviews = algorithms.iter()
+        let total_reviews =
+            algorithms.iter().map(|algorithm| u64::from(algorithm.review_count)).sum::<u64>();
+        let successful_reviews = algorithms
+            .iter()
             .map(|algorithm| {
                 u64::from(algorithm.hard_count)
                     + u64::from(algorithm.good_count)
                     + u64::from(algorithm.easy_count)
             })
             .sum::<u64>();
-        let again_reviews = algorithms.iter()
-            .map(|algorithm| u64::from(algorithm.again_count))
-            .sum::<u64>();
+        let again_reviews =
+            algorithms.iter().map(|algorithm| u64::from(algorithm.again_count)).sum::<u64>();
         let success_rate = if total_reviews == 0 {
             "—".to_string()
         } else {
@@ -992,7 +1114,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
     let start_due_algorithm = move |_: web_sys::MouseEvent| {
         let now = wall_clock_ms();
-        let next = preferences.get_untracked().saved_algorithms.into_iter()
+        let next = preferences
+            .get_untracked()
+            .saved_algorithms
+            .into_iter()
             .filter(|algorithm| algorithm.due_at_ms <= now)
             .min_by_key(|algorithm| (algorithm.due_at_ms, algorithm.name.to_lowercase()));
         if let Some(algorithm) = next {
@@ -1005,7 +1130,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     };
     let start_random_due_algorithm = move |_: web_sys::MouseEvent| {
         let now = wall_clock_ms();
-        let due = preferences.get_untracked().saved_algorithms.into_iter()
+        let due = preferences
+            .get_untracked()
+            .saved_algorithms
+            .into_iter()
             .filter(|algorithm| algorithm.due_at_ms <= now)
             .collect::<Vec<_>>();
         if due.is_empty() {
@@ -1021,17 +1149,33 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     };
 
     let remove_algorithm = move |algorithm_id: String| {
-        let Some(window) = web_sys::window() else { return; };
-        let name = preferences.get_untracked().saved_algorithms.iter()
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let name = preferences
+            .get_untracked()
+            .saved_algorithms
+            .iter()
             .find(|algorithm| algorithm.id == algorithm_id)
             .map(|algorithm| algorithm.name.clone())
             .unwrap_or_else(|| "このアルゴリズム".to_string());
-        if !window.confirm_with_message(&format!("「{}」をアルゴリズムライブラリから削除しますか？", name)).unwrap_or(false) {
+        if !window
+            .confirm_with_message(&format!(
+                "「{}」をアルゴリズムライブラリから削除しますか？",
+                name
+            ))
+            .unwrap_or(false)
+        {
             return;
         }
-        update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| {
-            current.saved_algorithms.retain(|algorithm| algorithm.id != algorithm_id);
-        });
+        update_preferences(
+            preferences,
+            set_preferences,
+            set_preferences_storage_error,
+            |current| {
+                current.saved_algorithms.retain(|algorithm| algorithm.id != algorithm_id);
+            },
+        );
         if practice_algorithm_id.get_untracked().as_deref() == Some(algorithm_id.as_str()) {
             set_practice_algorithm_id.set(None);
             set_practice_algorithm_revealed.set(false);
@@ -1058,8 +1202,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         };
         let now = wall_clock_ms();
         let mut current = preferences.get_untracked();
-        let Some(card) = current.saved_algorithms.iter_mut()
-            .find(|algorithm| algorithm.id == algorithm_id)
+        let Some(card) =
+            current.saved_algorithms.iter_mut().find(|algorithm| algorithm.id == algorithm_id)
         else {
             set_practice_algorithm_id.set(None);
             set_practice_algorithm_revealed.set(false);
@@ -1067,7 +1211,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             return;
         };
         let name = card.name.clone();
-        let duration_ms = practice_started_at_ms.get_untracked()
+        let duration_ms = practice_started_at_ms
+            .get_untracked()
             .map(|started_at| now.saturating_sub(started_at))
             .unwrap_or(0);
         training::apply_review_with_duration(card, grade, now, duration_ms);
@@ -1078,7 +1223,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             stored.saved_algorithms = saved_algorithms;
         });
 
-        let next_due = current.saved_algorithms.iter()
+        let next_due = current
+            .saved_algorithms
+            .iter()
             .filter(|algorithm| algorithm.id != algorithm_id && algorithm.due_at_ms <= now)
             .min_by_key(|algorithm| (algorithm.due_at_ms, algorithm.name.to_lowercase()))
             .map(|algorithm| algorithm.id.clone());
@@ -1105,7 +1252,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 choice,
                 count,
                 if seed.is_empty() { None } else { Some(seed.as_str()) },
-            ).await;
+            )
+            .await;
             match generated {
                 Ok(results) => {
                     set_results.set(results);
@@ -1131,16 +1279,11 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
     let download_batch = move |_| {
         let text = batch_results.get_untracked().join("\n");
-        match export::download_text(
-            "sora-scrambles.txt",
-            "text/plain;charset=utf-8",
-            &text,
-        ) {
+        match export::download_text("sora-scrambles.txt", "text/plain;charset=utf-8", &text) {
             Ok(()) => set_status_message.set("スクランブル一覧を保存しました".to_string()),
             Err(error) => set_status_message.set(error),
         }
     };
-
 
     let copy_backup = move |_| {
         let current = preferences.get_untracked();
@@ -1183,13 +1326,21 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 Ok(()) => set_status_message.set("JSONバックアップを保存しました".to_string()),
                 Err(error) => set_status_message.set(error),
             },
-            Err(error) => set_status_message.set(format!("バックアップの作成に失敗しました: {error}")),
+            Err(error) => {
+                set_status_message.set(format!("バックアップの作成に失敗しました: {error}"))
+            }
         }
     };
 
     let handle_backup_import = move |event: Event| {
-        let Some(input) = event.target().and_then(|target| target.dyn_into::<HtmlInputElement>().ok()) else { return; };
-        let Some(file) = input.files().and_then(|files| files.get(0)) else { return; };
+        let Some(input) =
+            event.target().and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
+        else {
+            return;
+        };
+        let Some(file) = input.files().and_then(|files| files.get(0)) else {
+            return;
+        };
         let Ok(reader) = FileReader::new() else {
             set_status_message.set("バックアップを読み込めません".to_string());
             return;
@@ -1205,62 +1356,90 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 return;
             };
 
-            let (imported_solves, imported_sessions, active_session_id, active_puzzle_key, imported_saved_scrambles, imported_saved_algorithms, imported_preferences) =
-                match serde_json::from_str::<BackupDocument>(&raw) {
-                    Ok(backup) => {
-                        if !matches!(backup.version, 1 | 2) {
-                            set_status_message.set("未対応のバックアップバージョンです".to_string());
-                            return;
-                        }
-                        if backup.sessions.is_empty() || backup.sessions.len() > 50 {
-                            set_status_message.set("セッション数が正しくありません".to_string());
-                            return;
-                        }
-                        let ids: Vec<&str> = backup.sessions.iter().map(|session| session.id.as_str()).collect();
-                        if ids.iter().any(|id| id.is_empty())
-                            || ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len()
-                            || backup.sessions.iter().any(|session| session.name.trim().is_empty())
-                        {
-                            set_status_message.set("セッション情報が正しくありません".to_string());
-                            return;
-                        }
-                        if !backup.sessions.iter().any(|session| session.id == backup.active_session_id) {
-                            set_status_message.set("選択中セッションが見つかりません".to_string());
-                            return;
-                        }
-                        (backup.solves, backup.sessions, backup.active_session_id, backup.active_puzzle_key, backup.saved_scrambles, backup.saved_algorithms, backup.preferences)
+            let (
+                imported_solves,
+                imported_sessions,
+                active_session_id,
+                active_puzzle_key,
+                imported_saved_scrambles,
+                imported_saved_algorithms,
+                imported_preferences,
+            ) = match serde_json::from_str::<BackupDocument>(&raw) {
+                Ok(backup) => {
+                    if !matches!(backup.version, 1 | 2) {
+                        set_status_message.set("未対応のバックアップバージョンです".to_string());
+                        return;
                     }
-                    Err(_) => {
-                        match serde_json::from_str::<Vec<Solve>>(&raw) {
-                            Ok(mut legacy_solves) => {
-                                let mut current = preferences.get_untracked();
-                                if current.sessions.is_empty() {
-                                    current.sessions.push(Session {
-                                        id: "default".to_string(),
-                                        name: "メイン".to_string(),
-                                        created_at_ms: 0,
-                                    });
-                                }
-                                let legacy_session_id = if current.sessions.iter().any(|session| session.id == "default") {
-                                    "default".to_string()
-                                } else if current.sessions.iter().any(|session| session.id == current.active_session_id) {
-                                    current.active_session_id.clone()
-                                } else {
-                                    current.sessions[0].id.clone()
-                                };
-                                for solve in &mut legacy_solves {
-                                    solve.session_id = legacy_session_id.clone();
-                                }
-                                (legacy_solves, current.sessions, legacy_session_id, current.active_puzzle_key, current.saved_scrambles, current.saved_algorithms, None)
-                            }
-                            Err(error) => {
-                                web_sys::console::error_1(&error.to_string().into());
-                                set_status_message.set("JSON形式を確認してください".to_string());
-                                return;
-                            }
-                        }
+                    if backup.sessions.is_empty() || backup.sessions.len() > 50 {
+                        set_status_message.set("セッション数が正しくありません".to_string());
+                        return;
                     }
-                };
+                    let ids: Vec<&str> =
+                        backup.sessions.iter().map(|session| session.id.as_str()).collect();
+                    if ids.iter().any(|id| id.is_empty())
+                        || ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len()
+                        || backup.sessions.iter().any(|session| session.name.trim().is_empty())
+                    {
+                        set_status_message.set("セッション情報が正しくありません".to_string());
+                        return;
+                    }
+                    if !backup.sessions.iter().any(|session| session.id == backup.active_session_id)
+                    {
+                        set_status_message.set("選択中セッションが見つかりません".to_string());
+                        return;
+                    }
+                    (
+                        backup.solves,
+                        backup.sessions,
+                        backup.active_session_id,
+                        backup.active_puzzle_key,
+                        backup.saved_scrambles,
+                        backup.saved_algorithms,
+                        backup.preferences,
+                    )
+                }
+                Err(_) => match serde_json::from_str::<Vec<Solve>>(&raw) {
+                    Ok(mut legacy_solves) => {
+                        let mut current = preferences.get_untracked();
+                        if current.sessions.is_empty() {
+                            current.sessions.push(Session {
+                                id: "default".to_string(),
+                                name: "メイン".to_string(),
+                                created_at_ms: 0,
+                            });
+                        }
+                        let legacy_session_id =
+                            if current.sessions.iter().any(|session| session.id == "default") {
+                                "default".to_string()
+                            } else if current
+                                .sessions
+                                .iter()
+                                .any(|session| session.id == current.active_session_id)
+                            {
+                                current.active_session_id.clone()
+                            } else {
+                                current.sessions[0].id.clone()
+                            };
+                        for solve in &mut legacy_solves {
+                            solve.session_id = legacy_session_id.clone();
+                        }
+                        (
+                            legacy_solves,
+                            current.sessions,
+                            legacy_session_id,
+                            current.active_puzzle_key,
+                            current.saved_scrambles,
+                            current.saved_algorithms,
+                            None,
+                        )
+                    }
+                    Err(error) => {
+                        web_sys::console::error_1(&error.to_string().into());
+                        set_status_message.set("JSON形式を確認してください".to_string());
+                        return;
+                    }
+                },
+            };
 
             if imported_saved_scrambles.len() > 100 {
                 set_status_message.set("保存スクランブルは100件まで読み込めます".to_string());
@@ -1274,9 +1453,14 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                         || saved.name.trim().is_empty()
                         || !PUZZLES.iter().any(|puzzle| puzzle.key == saved.puzzle_key)
                         || scramble::validate_scramble(
-                            PUZZLES.iter().find(|puzzle| puzzle.key == saved.puzzle_key).copied().unwrap(),
+                            PUZZLES
+                                .iter()
+                                .find(|puzzle| puzzle.key == saved.puzzle_key)
+                                .copied()
+                                .unwrap(),
                             &saved.algorithm,
-                        ).is_err()
+                        )
+                        .is_err()
                 })
             {
                 set_status_message.set("保存スクランブルのデータが正しくありません".to_string());
@@ -1287,16 +1471,17 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 set_status_message.set("アルゴリズムは500件まで読み込めます".to_string());
                 return;
             }
-            let algorithm_ids: std::collections::HashSet<&str> = imported_saved_algorithms
-                .iter()
-                .map(|algorithm| algorithm.id.as_str())
-                .collect();
+            let algorithm_ids: std::collections::HashSet<&str> =
+                imported_saved_algorithms.iter().map(|algorithm| algorithm.id.as_str()).collect();
             if algorithm_ids.len() != imported_saved_algorithms.len()
                 || imported_saved_algorithms.iter().any(|algorithm| {
                     algorithm.id.is_empty()
                         || algorithm.name.trim().is_empty()
                         || algorithm.name.chars().count() > 48
-                        || !matches!(algorithm.category.as_str(), "OLL" | "PLL" | "F2L" | "ZBLL" | "CLL" | "Other")
+                        || !matches!(
+                            algorithm.category.as_str(),
+                            "OLL" | "PLL" | "F2L" | "ZBLL" | "CLL" | "Other"
+                        )
                         || algorithm.category.chars().count() > 16
                         || algorithm.repetitions > algorithm.review_count
                         || algorithm.notes.chars().count() > 500
@@ -1309,16 +1494,21 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                 + u64::from(algorithm.easy_count)
                                 > u64::from(algorithm.review_count))
                         || !PUZZLES.iter().any(|puzzle| puzzle.key == algorithm.puzzle_key)
-                        || PUZZLES.iter()
+                        || PUZZLES
+                            .iter()
                             .find(|puzzle| puzzle.key == algorithm.puzzle_key)
-                            .is_none_or(|puzzle| scramble::validate_scramble(*puzzle, &algorithm.algorithm).is_err())
+                            .is_none_or(|puzzle| {
+                                scramble::validate_scramble(*puzzle, &algorithm.algorithm).is_err()
+                            })
                 })
             {
-                set_status_message.set("アルゴリズムライブラリのデータが正しくありません".to_string());
+                set_status_message
+                    .set("アルゴリズムライブラリのデータが正しくありません".to_string());
                 return;
             }
 
-if imported_sessions.is_empty() || imported_sessions.len() > 50
+            if imported_sessions.is_empty()
+                || imported_sessions.len() > 50
                 || !imported_sessions.iter().any(|session| session.id == active_session_id)
             {
                 set_status_message.set("セッション情報が正しくありません".to_string());
@@ -1331,22 +1521,30 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             }
 
             if !crate::models::has_unique_solve_ids(&imported_solves) {
-                set_status_message.set("記録IDが重複しているため、バックアップを復元できません".to_string());
+                set_status_message
+                    .set("記録IDが重複しているため、バックアップを復元できません".to_string());
                 return;
             }
 
             let known_sessions: std::collections::HashSet<&str> =
                 imported_sessions.iter().map(|session| session.id.as_str()).collect();
-            if imported_solves.iter().any(|solve| !known_sessions.contains(solve.session_id.as_str())) {
+            if imported_solves
+                .iter()
+                .any(|solve| !known_sessions.contains(solve.session_id.as_str()))
+            {
                 set_status_message.set("記録が存在しないセッションを参照しています".to_string());
                 return;
             }
-            if imported_solves.iter().any(|solve| !PUZZLES.iter().any(|puzzle| puzzle.key == solve.puzzle_key)) {
+            if imported_solves
+                .iter()
+                .any(|solve| !PUZZLES.iter().any(|puzzle| puzzle.key == solve.puzzle_key))
+            {
                 set_status_message.set("未対応の種目を含むバックアップです".to_string());
                 return;
             }
             if !crate::models::has_valid_solve_times(&imported_solves) {
-                set_status_message.set("0ミリ秒の記録はDNFとして保存されている必要があります".to_string());
+                set_status_message
+                    .set("0ミリ秒の記録はDNFとして保存されている必要があります".to_string());
                 return;
             }
             if !crate::models::has_valid_solve_splits(&imported_solves) {
@@ -1365,7 +1563,9 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             }
             set_preferences.set(current_preferences.clone());
             persist_preferences(&current_preferences, set_preferences_storage_error);
-            if let Some(choice) = PUZZLES.iter().copied().find(|puzzle| puzzle.key == active_puzzle_key) {
+            if let Some(choice) =
+                PUZZLES.iter().copied().find(|puzzle| puzzle.key == active_puzzle_key)
+            {
                 set_selected_puzzle.set(choice);
                 let set_scramble_signal = set_scramble;
                 let set_history_signal = set_scramble_history;
@@ -1377,13 +1577,16 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
                             set_history_index_signal.set(0);
                             set_scramble_signal.set(next_scramble);
                         }
-                        Err(error) => set_status_message.set(format!("復元は完了しましたが、次のスクランブル生成に失敗しました: {error}")),
+                        Err(error) => set_status_message.set(format!(
+                            "復元は完了しましたが、次のスクランブル生成に失敗しました: {error}"
+                        )),
                     }
                 });
             }
             set_solves.set(imported_solves.clone());
             save_snapshot(imported_solves, set_solve_storage_error);
-            set_status_message.set(format!("{}件の記録とセッションを復元しました", imported_solves.len()));
+            set_status_message
+                .set(format!("{}件の記録とセッションを復元しました", imported_solves.len()));
         }) as Box<dyn FnMut(Event)>);
         reader.set_onload(Some(onload.as_ref().unchecked_ref()));
         if let Err(error) = reader.read_as_text(&file) {
@@ -1394,13 +1597,16 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
     };
 
     let handle_csv_import = move |event: Event| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中はCSVを読み込めません".to_string());
             return;
         }
 
-        let Some(input) = event.target()
-            .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
+        let Some(input) =
+            event.target().and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
         else {
             return;
         };
@@ -1423,7 +1629,8 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
                 return;
             };
             let Some(raw) = result.as_string() else {
-                set_status_message.set("CSVファイルの文字コードまたは内容を確認してください".to_string());
+                set_status_message
+                    .set("CSVファイルの文字コードまたは内容を確認してください".to_string());
                 return;
             };
             let imported = match export::parse_csv_document(&raw) {
@@ -1438,8 +1645,8 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
                 return;
             }
 
-            let Some(choice) = PUZZLES.iter().copied()
-                .find(|puzzle| puzzle.key == imported.puzzle_key)
+            let Some(choice) =
+                PUZZLES.iter().copied().find(|puzzle| puzzle.key == imported.puzzle_key)
             else {
                 set_status_message.set("CSV内の種目は現在対応していません".to_string());
                 return;
@@ -1448,14 +1655,19 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             for (index, solve) in imported.solves.iter().enumerate() {
                 if !solve.scramble.trim().is_empty() {
                     if let Err(error) = scramble::validate_scramble(choice, &solve.scramble) {
-                        set_status_message.set(format!("{}件目のスクランブルが正しくありません: {}", index + 1, error));
+                        set_status_message.set(format!(
+                            "{}件目のスクランブルが正しくありません: {}",
+                            index + 1,
+                            error
+                        ));
                         return;
                     }
                 }
                 if !solve.split_times_ms.is_empty()
                     && stats::phase_durations_ms(solve).len() != solve.split_times_ms.len() + 1
                 {
-                    set_status_message.set(format!("{}件目の区間タイムが正しくありません", index + 1));
+                    set_status_message
+                        .set(format!("{}件目の区間タイムが正しくありません", index + 1));
                     return;
                 }
             }
@@ -1464,7 +1676,10 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             let mut current = preferences.get_untracked();
             let mut entries = solves.get_untracked();
             if current.sessions.len() >= 50 {
-                set_status_message.set("セッションは最大50個です。不要なセッションを整理してから読み込んでください".to_string());
+                set_status_message.set(
+                    "セッションは最大50個です。不要なセッションを整理してから読み込んでください"
+                        .to_string(),
+                );
                 return;
             }
 
@@ -1477,12 +1692,19 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
                 session_suffix += 1;
             };
             let original_name = imported.session_name.chars().take(32).collect::<String>();
-            let session_name = if current.sessions.iter().any(|session| session.name == original_name) {
-                format!("{} (CSV {})", original_name.chars().take(20).collect::<String>(), session_suffix)
-                    .chars().take(32).collect::<String>()
-            } else {
-                original_name
-            };
+            let session_name =
+                if current.sessions.iter().any(|session| session.name == original_name) {
+                    format!(
+                        "{} (CSV {})",
+                        original_name.chars().take(20).collect::<String>(),
+                        session_suffix
+                    )
+                    .chars()
+                    .take(32)
+                    .collect::<String>()
+                } else {
+                    original_name
+                };
 
             let mut existing_ids: std::collections::HashSet<u64> =
                 entries.iter().map(|solve| solve.id).collect();
@@ -1523,14 +1745,13 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
                         set_history_index_signal.set(0);
                         set_scramble_signal.set(next_scramble);
                     }
-                    Err(error) => set_status_message.set(format!("読み込みは完了しましたが、次のスクランブル生成に失敗しました: {error}")),
+                    Err(error) => set_status_message.set(format!(
+                        "読み込みは完了しましたが、次のスクランブル生成に失敗しました: {error}"
+                    )),
                 }
             });
-            set_status_message.set(format!(
-                "{}件の記録を「{}」として追加しました",
-                imported_count,
-                session_name
-            ));
+            set_status_message
+                .set(format!("{}件の記録を「{}」として追加しました", imported_count, session_name));
         }) as Box<dyn FnMut(Event)>);
         reader.set_onload(Some(onload.as_ref().unchecked_ref()));
         if let Err(error) = reader.read_as_text(&file) {
@@ -1541,13 +1762,16 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
     };
 
     let handle_timer_history_import = move |event: Event| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中はcsTimerの履歴を読み込めません".to_string());
             return;
         }
 
-        let Some(input) = event.target()
-            .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
+        let Some(input) =
+            event.target().and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
         else {
             return;
         };
@@ -1595,15 +1819,20 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             };
 
             for (index, solve) in imported.solves.iter().enumerate() {
-                let Some(choice) = PUZZLES.iter().copied()
-                    .find(|puzzle| puzzle.key == solve.puzzle_key)
+                let Some(choice) =
+                    PUZZLES.iter().copied().find(|puzzle| puzzle.key == solve.puzzle_key)
                 else {
-                    set_status_message.set(format!("{}件目の種目は現在対応していません", index + 1));
+                    set_status_message
+                        .set(format!("{}件目の種目は現在対応していません", index + 1));
                     return;
                 };
                 if !solve.scramble.trim().is_empty() {
                     if let Err(error) = scramble::validate_scramble(choice, &solve.scramble) {
-                        set_status_message.set(format!("{}件目のスクランブルを検証できません: {}", index + 1, error));
+                        set_status_message.set(format!(
+                            "{}件目のスクランブルを検証できません: {}",
+                            index + 1,
+                            error
+                        ));
                         return;
                     }
                 }
@@ -1611,19 +1840,36 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
 
             let mut current = preferences.get_untracked();
             let mut entries = solves.get_untracked();
-            let existing_session_names = current.sessions.iter()
+            let existing_session_names = current
+                .sessions
+                .iter()
                 .map(|session| (session.id.as_str(), session.name.as_str()))
                 .collect::<std::collections::HashMap<_, _>>();
-            let mut seen = entries.iter().map(|solve| (
-                existing_session_names.get(solve.session_id.as_str()).copied().unwrap_or("").to_string(),
-                solve.puzzle_key.clone(),
-                solve.timestamp_ms,
-                solve.time_ms,
-                match solve.penalty { Penalty::None => 0_u8, Penalty::PlusTwo => 1, Penalty::Dnf => 2 },
-                solve.scramble.clone(),
-                solve.comment.clone(),
-            )).collect::<std::collections::HashSet<_>>();
-            let source_session_names = imported.sessions.iter()
+            let mut seen = entries
+                .iter()
+                .map(|solve| {
+                    (
+                        existing_session_names
+                            .get(solve.session_id.as_str())
+                            .copied()
+                            .unwrap_or("")
+                            .to_string(),
+                        solve.puzzle_key.clone(),
+                        solve.timestamp_ms,
+                        solve.time_ms,
+                        match solve.penalty {
+                            Penalty::None => 0_u8,
+                            Penalty::PlusTwo => 1,
+                            Penalty::Dnf => 2,
+                        },
+                        solve.scramble.clone(),
+                        solve.comment.clone(),
+                    )
+                })
+                .collect::<std::collections::HashSet<_>>();
+            let source_session_names = imported
+                .sessions
+                .iter()
                 .map(|session| (session.id.clone(), session.name.clone()))
                 .collect::<std::collections::HashMap<_, _>>();
 
@@ -1657,7 +1903,11 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
                     solve.puzzle_key.clone(),
                     solve.timestamp_ms,
                     solve.time_ms,
-                    match solve.penalty { Penalty::None => 0_u8, Penalty::PlusTwo => 1, Penalty::Dnf => 2 },
+                    match solve.penalty {
+                        Penalty::None => 0_u8,
+                        Penalty::PlusTwo => 1,
+                        Penalty::Dnf => 2,
+                    },
                     solve.scramble.clone(),
                     solve.comment.clone(),
                 );
@@ -1688,7 +1938,8 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
                 return;
             }
 
-            let imported_session_ids = imported_solves.iter()
+            let imported_session_ids = imported_solves
+                .iter()
                 .map(|solve| solve.session_id.clone())
                 .collect::<std::collections::HashSet<_>>();
             imported_sessions.retain(|session| imported_session_ids.contains(&session.id));
@@ -1700,13 +1951,14 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
                 set_status_message.set("取り込めるセッションがありません".to_string());
                 return;
             };
-            let active_puzzle_key = imported_solves.iter()
+            let active_puzzle_key = imported_solves
+                .iter()
                 .rev()
                 .find(|solve| solve.session_id == active_imported_session.id)
                 .map(|solve| solve.puzzle_key.clone())
                 .unwrap_or_else(|| "333".to_string());
-            let Some(active_choice) = PUZZLES.iter().copied()
-                .find(|puzzle| puzzle.key == active_puzzle_key)
+            let Some(active_choice) =
+                PUZZLES.iter().copied().find(|puzzle| puzzle.key == active_puzzle_key)
             else {
                 set_status_message.set("取り込み後の種目を選択できません".to_string());
                 return;
@@ -1732,7 +1984,9 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
                         set_history_index_signal.set(0);
                         set_scramble_signal.set(next_scramble);
                     }
-                    Err(error) => set_status_message.set(format!("読み込みは完了しましたが、次のスクランブル生成に失敗しました: {error}")),
+                    Err(error) => set_status_message.set(format!(
+                        "読み込みは完了しましたが、次のスクランブル生成に失敗しました: {error}"
+                    )),
                 }
             });
 
@@ -1764,19 +2018,16 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             return;
         }
         let csv = export::algorithm_csv_document(&algorithms);
-        match export::download_text(
-            "sora-algorithms.csv",
-            "text/csv;charset=utf-8",
-            &csv,
-        ) {
-            Ok(()) => set_status_message.set(format!("{}件のアルゴリズムをCSVに保存しました", algorithms.len())),
+        match export::download_text("sora-algorithms.csv", "text/csv;charset=utf-8", &csv) {
+            Ok(()) => set_status_message
+                .set(format!("{}件のアルゴリズムをCSVに保存しました", algorithms.len())),
             Err(error) => set_status_message.set(error),
         }
     };
 
     let handle_algorithm_csv_import = move |event: Event| {
-        let Some(input) = event.target()
-            .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
+        let Some(input) =
+            event.target().and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
         else {
             return;
         };
@@ -1799,7 +2050,8 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
                 return;
             };
             let Some(raw) = result.as_string() else {
-                set_status_message.set("CSVファイルの文字コードまたは内容を確認してください".to_string());
+                set_status_message
+                    .set("CSVファイルの文字コードまたは内容を確認してください".to_string());
                 return;
             };
             let imported = match export::parse_algorithm_csv_document(&raw, wall_clock_ms()) {
@@ -1811,16 +2063,22 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             };
 
             let mut current = preferences.get_untracked();
-            let mut used_ids = current.saved_algorithms.iter()
+            let mut used_ids = current
+                .saved_algorithms
+                .iter()
                 .map(|algorithm| algorithm.id.clone())
                 .collect::<std::collections::HashSet<_>>();
-            let mut seen_cases = current.saved_algorithms.iter()
-                .map(|algorithm| (
-                    algorithm.name.to_lowercase(),
-                    algorithm.category.clone(),
-                    algorithm.puzzle_key.clone(),
-                    algorithm.algorithm.clone(),
-                ))
+            let mut seen_cases = current
+                .saved_algorithms
+                .iter()
+                .map(|algorithm| {
+                    (
+                        algorithm.name.to_lowercase(),
+                        algorithm.category.clone(),
+                        algorithm.puzzle_key.clone(),
+                        algorithm.algorithm.clone(),
+                    )
+                })
                 .collect::<std::collections::HashSet<_>>();
             let mut imported_count = 0_usize;
             let mut duplicate_count = 0_usize;
@@ -1847,7 +2105,8 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             }
 
             if imported_count == 0 {
-                set_status_message.set(format!("新しいケースはありません。{}件は登録済みです", duplicate_count));
+                set_status_message
+                    .set(format!("新しいケースはありません。{}件は登録済みです", duplicate_count));
                 return;
             }
             if current.saved_algorithms.len() > 500 {
@@ -1876,9 +2135,8 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
     };
 
     let handle_image_upload = move |event: Event| {
-        let Some(input) = event
-            .target()
-            .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
+        let Some(input) =
+            event.target().and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
         else {
             return;
         };
@@ -1898,9 +2156,14 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
         let onload = Closure::wrap(Box::new(move |_event: Event| {
             if let Ok(result) = callback_reader.result() {
                 if let Some(data_url) = result.as_string() {
-                    update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| {
-                        current.timer_background = Some(data_url);
-                    });
+                    update_preferences(
+                        preferences,
+                        set_preferences,
+                        set_preferences_storage_error,
+                        |current| {
+                            current.timer_background = Some(data_url);
+                        },
+                    );
                     set_status_message.set("背景画像を保存しました".to_string());
                 }
             }
@@ -1920,10 +2183,12 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
         match scramble::draw_svg(selected_puzzle.get(), &scramble.get()) {
             Ok(svg) => view! {
                 <div class="scramble-diagram" inner_html=svg></div>
-            }.into_any(),
+            }
+            .into_any(),
             Err(error) => {
                 web_sys::console::error_1(&error.into());
-                view! { <div class="scramble-diagram-error">"盤面図を表示できません"</div> }.into_any()
+                view! { <div class="scramble-diagram-error">"盤面図を表示できません"</div> }
+                    .into_any()
             }
         }
     };
@@ -1936,7 +2201,9 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
 
     let puzzle_solves = move || {
         let puzzle_key = selected_puzzle.get().key;
-        let mut entries = solves.get().into_iter()
+        let mut entries = solves
+            .get()
+            .into_iter()
             .filter(|solve| solve.puzzle_key == puzzle_key)
             .collect::<Vec<_>>();
         entries.sort_by_key(|solve| (solve.timestamp_ms, solve.id));
@@ -1945,7 +2212,9 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
     let selected_solves = move || {
         let puzzle_key = selected_puzzle.get().key;
         let session_id = preferences.get().active_session_id;
-        let mut entries = solves.get().into_iter()
+        let mut entries = solves
+            .get()
+            .into_iter()
             .filter(|solve| solve.puzzle_key == puzzle_key && solve.session_id == session_id)
             .collect::<Vec<_>>();
         entries.sort_by_key(|solve| (solve.timestamp_ms, solve.id));
@@ -1955,7 +2224,9 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
         let puzzle_key = selected_puzzle.get().key;
         let active_session_id = preferences.get().active_session_id;
         let include_all_sessions = stats_scope.get() == "all";
-        let mut entries = solves.get().into_iter()
+        let mut entries = solves
+            .get()
+            .into_iter()
             .filter(|solve| {
                 solve.puzzle_key == puzzle_key
                     && (include_all_sessions || solve.session_id == active_session_id)
@@ -2011,8 +2282,7 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
                 } else {
                     entries.retain(|solve| {
                         let day = local_day_index(solve.timestamp_ms);
-                        from.is_none_or(|start| day >= start)
-                            && to.is_none_or(|end| day <= end)
+                        from.is_none_or(|start| day >= start) && to.is_none_or(|end| day <= end)
                     });
                 }
             }
@@ -2021,7 +2291,9 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
         match solve_sort.get().as_str() {
             "oldest" => entries.sort_by_key(|solve| solve.timestamp_ms),
             "fastest" => entries.sort_by_key(|solve| solve.effective_time_ms().unwrap_or(u64::MAX)),
-            "slowest" => entries.sort_by_key(|solve| std::cmp::Reverse(solve.effective_time_ms().unwrap_or(u64::MAX))),
+            "slowest" => entries.sort_by_key(|solve| {
+                std::cmp::Reverse(solve.effective_time_ms().unwrap_or(u64::MAX))
+            }),
             _ => entries.sort_by_key(|solve| std::cmp::Reverse(solve.timestamp_ms)),
         }
         entries
@@ -2053,7 +2325,9 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
         let current = preferences.get();
         let puzzle_key = selected_puzzle.get().key;
         let selected = selected_solve_ids.get();
-        solves.get().iter()
+        solves
+            .get()
+            .iter()
             .filter(|solve| {
                 solve.session_id == current.active_session_id
                     && solve.puzzle_key == puzzle_key
@@ -2062,7 +2336,10 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             .count()
     };
     let delete_single_solve = move |solve_id: u64| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中は記録を削除できません".to_string());
             return;
         }
@@ -2104,7 +2381,9 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
         let selected = selected_solve_ids.get_untracked();
         let current = preferences.get_untracked();
         let puzzle_key = selected_puzzle.get_untracked().key;
-        let entries = solves.get_untracked().into_iter()
+        let entries = solves
+            .get_untracked()
+            .into_iter()
             .filter(|solve| {
                 solve.session_id == current.active_session_id
                     && solve.puzzle_key == puzzle_key
@@ -2115,23 +2394,26 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             set_status_message.set("CSVに保存する記録が選択されていません".to_string());
             return;
         }
-        let session_name = current.sessions.iter()
+        let session_name = current
+            .sessions
+            .iter()
             .find(|session| session.id == current.active_session_id)
             .map(|session| session.name.as_str())
             .unwrap_or("Sora");
         let csv = export::csv_document(&entries, session_name);
-        match export::download_text(
-            "sora-selected-solves.csv",
-            "text/csv;charset=utf-8",
-            &csv,
-        ) {
-            Ok(()) => set_status_message.set(format!("選択した{}件をCSVに保存しました", entries.len())),
+        match export::download_text("sora-selected-solves.csv", "text/csv;charset=utf-8", &csv) {
+            Ok(()) => {
+                set_status_message.set(format!("選択した{}件をCSVに保存しました", entries.len()))
+            }
             Err(error) => set_status_message.set(error),
         }
     };
 
     let apply_selected_penalty = std::sync::Arc::new(move |penalty: Penalty| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中はペナルティを一括変更できません".to_string());
             return;
         }
@@ -2140,7 +2422,8 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
         let current = preferences.get_untracked();
         let puzzle_key = selected_puzzle.get_untracked().key;
         let mut entries = solves.get_untracked();
-        let ids_to_update = entries.iter()
+        let ids_to_update = entries
+            .iter()
             .filter(|solve| {
                 solve.session_id == current.active_session_id
                     && solve.puzzle_key == puzzle_key
@@ -2158,10 +2441,13 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             Penalty::PlusTwo => "+2",
             Penalty::Dnf => "DNF",
         };
-        let Some(window) = web_sys::window() else { return; };
+        let Some(window) = web_sys::window() else {
+            return;
+        };
         let confirmation = format!(
             "現在のセッションで選択した{}件を{}に変更します。続行しますか？",
-            ids_to_update.len(), label
+            ids_to_update.len(),
+            label
         );
         if !window.confirm_with_message(&confirmation).unwrap_or(false) {
             return;
@@ -2174,7 +2460,11 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
         }
         set_solves.set(entries.clone());
         save_snapshot(entries, set_solve_storage_error);
-        set_status_message.set(format!("選択した{}件を{}に変更しました", ids_to_update.len(), label));
+        set_status_message.set(format!(
+            "選択した{}件を{}に変更しました",
+            ids_to_update.len(),
+            label
+        ));
     });
     let bulk_penalty_ok = {
         let apply = apply_selected_penalty.clone();
@@ -2190,7 +2480,10 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
     };
 
     let move_selected_solves = move |_: web_sys::MouseEvent| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中は記録を別セッションへ移動できません".to_string());
             return;
         }
@@ -2203,7 +2496,9 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             set_status_message.set("移動先のセッションを選択してください".to_string());
             return;
         }
-        let Some(target_name) = current.sessions.iter()
+        let Some(target_name) = current
+            .sessions
+            .iter()
             .find(|session| session.id == target_id)
             .map(|session| session.name.clone())
         else {
@@ -2212,7 +2507,8 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
         };
 
         let mut entries = solves.get_untracked();
-        let ids_to_move = entries.iter()
+        let ids_to_move = entries
+            .iter()
             .filter(|solve| {
                 solve.session_id == current.active_session_id
                     && solve.puzzle_key == puzzle_key
@@ -2225,7 +2521,9 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             return;
         }
 
-        let Some(window) = web_sys::window() else { return; };
+        let Some(window) = web_sys::window() else {
+            return;
+        };
         let confirmation = format!(
             "選択した{}件を「{}」へ移動します。タイム・スクランブル・ペナルティ・コメントは保持されます。続行しますか？",
             ids_to_move.len(), target_name
@@ -2248,7 +2546,10 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
     };
 
     let restore_deleted_solves = move |_: web_sys::MouseEvent| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中は記録を復元できません".to_string());
             return;
         }
@@ -2259,17 +2560,17 @@ if imported_sessions.is_empty() || imported_sessions.len() > 50
             return;
         }
         let current = preferences.get_untracked();
-        if deleted.iter().any(|solve| {
-            !current.sessions.iter().any(|session| session.id == solve.session_id)
-        }) {
+        if deleted
+            .iter()
+            .any(|solve| !current.sessions.iter().any(|session| session.id == solve.session_id))
+        {
             set_status_message.set("元のセッションが削除されているため復元できません".to_string());
             return;
         }
 
         let mut entries = solves.get_untracked();
-let mut existing_ids = entries.iter()
-            .map(|solve| solve.id)
-            .collect::<std::collections::HashSet<_>>();
+        let mut existing_ids =
+            entries.iter().map(|solve| solve.id).collect::<std::collections::HashSet<_>>();
         let mut next_id = wall_clock_ms().saturating_mul(1_000);
         let mut restored_count = 0_usize;
         for mut solve in deleted {
@@ -2292,7 +2593,10 @@ let mut existing_ids = entries.iter()
     };
 
     let delete_selected_solves = move |_: web_sys::MouseEvent| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中は記録を一括削除できません".to_string());
             return;
         }
@@ -2301,7 +2605,8 @@ let mut existing_ids = entries.iter()
         let current = preferences.get_untracked();
         let puzzle_key = selected_puzzle.get_untracked().key;
         let mut entries = solves.get_untracked();
-        let ids_to_delete = entries.iter()
+        let ids_to_delete = entries
+            .iter()
             .filter(|solve| {
                 solve.session_id == current.active_session_id
                     && solve.puzzle_key == puzzle_key
@@ -2315,7 +2620,9 @@ let mut existing_ids = entries.iter()
             return;
         }
 
-        let Some(window) = web_sys::window() else { return; };
+        let Some(window) = web_sys::window() else {
+            return;
+        };
         let confirmation = format!(
             "現在のセッションから選択した{}件の記録を削除します。この操作は元に戻せません。続行しますか？",
             ids_to_delete.len()
@@ -2324,7 +2631,8 @@ let mut existing_ids = entries.iter()
             return;
         }
 
-        let deleted_entries = entries.iter()
+        let deleted_entries = entries
+            .iter()
             .filter(|solve| ids_to_delete.contains(&solve.id))
             .cloned()
             .collect::<Vec<_>>();
@@ -2350,31 +2658,45 @@ let mut existing_ids = entries.iter()
 
     let current_session_name = move || {
         let current = preferences.get();
-        current.sessions.iter()
+        current
+            .sessions
+            .iter()
             .find(|session| session.id == current.active_session_id)
             .map(|session| session.name.clone())
             .unwrap_or_else(|| "メイン".to_string())
     };
 
     let select_session = move |session_id: String| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中はセッションを変更できません".to_string());
             return;
         }
-        let exists = preferences.get_untracked().sessions.iter().any(|session| session.id == session_id);
+        let exists =
+            preferences.get_untracked().sessions.iter().any(|session| session.id == session_id);
         if !exists {
             set_status_message.set("セッションが見つかりません".to_string());
             return;
         }
         set_selected_solve_ids.set(std::collections::HashSet::new());
         set_bulk_target_session_id.set(String::new());
-        update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.active_session_id = session_id);
+        update_preferences(
+            preferences,
+            set_preferences,
+            set_preferences_storage_error,
+            |current| current.active_session_id = session_id,
+        );
         set_status_message.set("セッションを切り替えました".to_string());
         set_active_page.set(Page::Timer);
     };
 
     let create_session = move |_| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中は新しいセッションを作成できません".to_string());
             return;
         }
@@ -2403,7 +2725,10 @@ let mut existing_ids = entries.iter()
     };
 
     let merge_session = move |_| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中はセッションを統合できません".to_string());
             return;
         }
@@ -2416,22 +2741,27 @@ let mut existing_ids = entries.iter()
             return;
         }
 
-        let Some(source_name) = current.sessions.iter()
+        let Some(source_name) = current
+            .sessions
+            .iter()
             .find(|session| session.id == source_id)
             .map(|session| session.name.clone())
         else {
             set_status_message.set("統合元のセッションが見つかりません".to_string());
             return;
         };
-        let target_name = current.sessions.iter()
+        let target_name = current
+            .sessions
+            .iter()
             .find(|session| session.id == target_id)
             .map(|session| session.name.clone())
             .unwrap_or_else(|| "現在のセッション".to_string());
-        let existing_count = solves.get_untracked().iter()
-            .filter(|solve| solve.session_id == source_id)
-            .count();
+        let existing_count =
+            solves.get_untracked().iter().filter(|solve| solve.session_id == source_id).count();
 
-        let Some(window) = web_sys::window() else { return; };
+        let Some(window) = web_sys::window() else {
+            return;
+        };
         let confirmation = format!(
             "「{}」を「{}」に統合します。{}件の記録を移動し、統合元セッションを削除します。続行しますか？",
             source_name, target_name, existing_count
@@ -2454,11 +2784,15 @@ let mut existing_ids = entries.iter()
         set_preferences.set(current.clone());
         persist_preferences(&current, set_preferences_storage_error);
         set_merge_source_session_id.set(String::new());
-        set_status_message.set(format!("{}件の記録を「{}」へ統合しました", moved_count, target_name));
+        set_status_message
+            .set(format!("{}件の記録を「{}」へ統合しました", moved_count, target_name));
     };
 
     let split_session = move |_| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中はセッションを分割できません".to_string());
             return;
         }
@@ -2471,13 +2805,16 @@ let mut existing_ids = entries.iter()
         let split_count = match split_session_count.get_untracked().trim().parse::<usize>() {
             Ok(count) if (1..=2_000).contains(&count) => count,
             _ => {
-                set_status_message.set("分割する件数は1〜2,000の範囲で入力してください".to_string());
+                set_status_message
+                    .set("分割する件数は1〜2,000の範囲で入力してください".to_string());
                 return;
             }
         };
 
         let source_id = current.active_session_id.clone();
-        let source_name = current.sessions.iter()
+        let source_name = current
+            .sessions
+            .iter()
             .find(|session| session.id == source_id)
             .map(|session| session.name.clone())
             .unwrap_or_else(|| "セッション".to_string());
@@ -2489,30 +2826,29 @@ let mut existing_ids = entries.iter()
         };
 
         let mut entries = solves.get_untracked();
-        let mut candidates = entries.iter()
+        let mut candidates = entries
+            .iter()
             .enumerate()
             .filter(|(_, solve)| solve.session_id == source_id)
             .map(|(index, solve)| (solve.timestamp_ms, solve.id, index))
             .collect::<Vec<_>>();
         candidates.sort_by_key(|(timestamp, id, index)| (*timestamp, *id, *index));
         if candidates.len() < split_count {
-            set_status_message.set(format!(
-                "現在のセッションには{}件しか記録がありません",
-                candidates.len()
-            ));
+            set_status_message
+                .set(format!("現在のセッションには{}件しか記録がありません", candidates.len()));
             return;
         }
 
-        let selected_indices: std::collections::HashSet<usize> = candidates
-            .into_iter()
-            .rev()
-            .take(split_count)
-            .map(|(_, _, index)| index)
-            .collect();
-        let Some(window) = web_sys::window() else { return; };
+        let selected_indices: std::collections::HashSet<usize> =
+            candidates.into_iter().rev().take(split_count).map(|(_, _, index)| index).collect();
+        let Some(window) = web_sys::window() else {
+            return;
+        };
         let confirmation = format!(
             "「{}」から新しいセッション「{}」へ、最新の{}件を移動します。続行しますか？",
-            source_name, destination_name, selected_indices.len()
+            source_name,
+            destination_name,
+            selected_indices.len()
         );
         if !window.confirm_with_message(&confirmation).unwrap_or(false) {
             return;
@@ -2546,7 +2882,8 @@ let mut existing_ids = entries.iter()
         persist_preferences(&current, set_preferences_storage_error);
         set_split_session_name.set(String::new());
         set_split_session_count.set("20".to_string());
-        set_status_message.set(format!("最新の{}件を「{}」へ移動しました", moved_count, destination_name));
+        set_status_message
+            .set(format!("最新の{}件を「{}」へ移動しました", moved_count, destination_name));
     };
 
     let rename_session = move |_| {
@@ -2556,7 +2893,9 @@ let mut existing_ids = entries.iter()
             return;
         }
         let mut current = preferences.get_untracked();
-        if let Some(session) = current.sessions.iter_mut().find(|session| session.id == current.active_session_id) {
+        if let Some(session) =
+            current.sessions.iter_mut().find(|session| session.id == current.active_session_id)
+        {
             session.name = new_name.clone();
             set_preferences.set(current.clone());
             persist_preferences(&current, set_preferences_storage_error);
@@ -2568,7 +2907,10 @@ let mut existing_ids = entries.iter()
     };
 
     let delete_session = move |_| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中はセッションを削除できません".to_string());
             return;
         }
@@ -2577,8 +2919,12 @@ let mut existing_ids = entries.iter()
             set_status_message.set("最後のセッションは削除できません".to_string());
             return;
         }
-        let Some(window) = web_sys::window() else { return; };
-        let confirmed = window.confirm_with_message("現在のセッションと、その中の記録を削除します。続行しますか？").unwrap_or(false);
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let confirmed = window
+            .confirm_with_message("現在のセッションと、その中の記録を削除します。続行しますか？")
+            .unwrap_or(false);
         if !confirmed {
             return;
         }
@@ -2607,7 +2953,10 @@ let mut existing_ids = entries.iter()
     };
 
     let add_manual_time = move |_| {
-        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
             set_status_message.set("計測中は手動タイムを追加できません".to_string());
             return;
         }
@@ -2618,14 +2967,23 @@ let mut existing_ids = entries.iter()
                     return;
                 }
                 if let Some(solve_id) = editing_solve_id.get_untracked() {
-                    if update_solve_time(solves, set_solves, set_solve_storage_error, solve_id, duration_ms) {
+                    if update_solve_time(
+                        solves,
+                        set_solves,
+                        set_solve_storage_error,
+                        solve_id,
+                        duration_ms,
+                    ) {
                         set_status_message.set("タイムを更新しました".to_string());
                     } else {
                         set_status_message.set("編集対象の記録が見つかりません".to_string());
                     }
                     set_editing_solve_id.set(None);
                 } else {
-                    let is_new_personal_best = append_solve(solves, set_solves, set_solve_storage_error,
+                    let is_new_personal_best = append_solve(
+                        solves,
+                        set_solves,
+                        set_solve_storage_error,
                         duration_ms,
                         "手動入力".to_string(),
                         selected_puzzle.get_untracked().key.to_string(),
@@ -2655,36 +3013,25 @@ let mut existing_ids = entries.iter()
     let download_csv = move |_| {
         let entries = selected_solves();
         let csv = export::csv_document(&entries, &current_session_name());
-        match export::download_text(
-            "sora-times.csv",
-            "text/csv;charset=utf-8",
-            &csv,
-        ) {
+        match export::download_text("sora-times.csv", "text/csv;charset=utf-8", &csv) {
             Ok(()) => set_status_message.set("CSVファイルを保存しました".to_string()),
             Err(error) => set_status_message.set(error),
         }
     };
-    let best_display = move || {
-        stat()
-            .best_single_ms
-            .map(timer::format_time_ms)
-            .unwrap_or_else(|| "—".to_string())
-    };
-    let ao5_display = move || {
-        stat()
-            .ao5_ms
-            .map(timer::format_time_ms)
-            .unwrap_or_else(|| "—".to_string())
-    };
-    let ao12_display = move || {
-        stat()
-            .ao12_ms
-            .map(timer::format_time_ms)
-            .unwrap_or_else(|| "—".to_string())
-    };
-    let distribution = move || stats::time_distribution(&analysis_solves(), distribution_bucket_ms.get());
+    let best_display =
+        move || stat().best_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+    let ao5_display =
+        move || stat().ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+    let ao12_display =
+        move || stat().ao12_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+    let distribution =
+        move || stats::time_distribution(&analysis_solves(), distribution_bucket_ms.get());
     let practice_activity = move || {
-        stats::practice_activity(&analysis_solves(), local_day_index(wall_clock_ms()), local_day_index)
+        stats::practice_activity(
+            &analysis_solves(),
+            local_day_index(wall_clock_ms()),
+            local_day_index,
+        )
     };
     let rolling_ao5 = move || stats::rolling_averages(&analysis_solves(), 5, 20);
     let rolling_ao12 = move || stats::rolling_averages(&analysis_solves(), 12, 20);
@@ -2697,18 +3044,22 @@ let mut existing_ids = entries.iter()
     let next_single_pb_target = move || stats::next_single_pb_target(&analysis_solves());
     let next_ao5_pb_target = move || stats::next_ao5_target(&analysis_solves());
 
-    let mean_display = move || {
-        stat()
-            .mean_ms
-            .map(timer::format_time_ms)
-            .unwrap_or_else(|| "—".to_string())
-    };
+    let mean_display =
+        move || stat().mean_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
 
     let clear_solve_history = move |_: web_sys::MouseEvent| {
         let confirmed = web_sys::window()
-            .and_then(|window| window.confirm_with_message("タイム履歴だけを削除します。設定とアルゴリズムは残ります。続行しますか？").ok())
+            .and_then(|window| {
+                window
+                    .confirm_with_message(
+                        "タイム履歴だけを削除します。設定とアルゴリズムは残ります。続行しますか？",
+                    )
+                    .ok()
+            })
             .unwrap_or(false);
-        if !confirmed { return; }
+        if !confirmed {
+            return;
+        }
         let set_history = set_solves;
         let clear_undo_history = set_last_deleted_solves;
         let clear_selection = set_selected_solve_ids;
@@ -2734,7 +3085,9 @@ let mut existing_ids = entries.iter()
         let confirmed = web_sys::window()
             .and_then(|window| window.confirm_with_message("履歴・設定・保存スクランブル・アルゴリズムをすべて削除します。バックアップがないデータは復元できません。続行しますか？").ok())
             .unwrap_or(false);
-        if !confirmed { return; }
+        if !confirmed {
+            return;
+        }
         let set_status = set_status_message;
         wasm_bindgen_futures::spawn_local(async move {
             match storage::clear_all_data().await {
@@ -2760,7 +3113,12 @@ let mut existing_ids = entries.iter()
     };
 
     let apply_color_preset = move |preset: &'static str| {
-        update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| apply_palette(current, preset));
+        update_preferences(
+            preferences,
+            set_preferences,
+            set_preferences_storage_error,
+            |current| apply_palette(current, preset),
+        );
     };
 
     let theme_style = move || {
@@ -2794,11 +3152,15 @@ let mut existing_ids = entries.iter()
     };
 
     let preview_style = move || {
-        let window_size = web_sys::window().map(|window| {
-            let width = window.inner_width().ok().and_then(|value| value.as_f64()).unwrap_or(16.0);
-            let height = window.inner_height().ok().and_then(|value| value.as_f64()).unwrap_or(9.0);
-            (width / height).max(0.35).min(3.0)
-        }).unwrap_or(16.0 / 9.0);
+        let window_size = web_sys::window()
+            .map(|window| {
+                let width =
+                    window.inner_width().ok().and_then(|value| value.as_f64()).unwrap_or(16.0);
+                let height =
+                    window.inner_height().ok().and_then(|value| value.as_f64()).unwrap_or(9.0);
+                (width / height).max(0.35).min(3.0)
+            })
+            .unwrap_or(16.0 / 9.0);
         let position = match preview_position.get() {
             Some((left, top)) => format!("left:{left}px;top:{top}px;right:auto;"),
             None => "right:22px;top:86px;".to_string(),

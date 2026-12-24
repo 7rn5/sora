@@ -196,21 +196,20 @@ impl TryFrom<&Preferences> for CompactPreferences {
     type Error = String;
 
     fn try_from(preferences: &Preferences) -> Result<Self, Self::Error> {
-        let saved_scrambles = preferences.saved_scrambles.iter()
+        let saved_scrambles = preferences
+            .saved_scrambles
+            .iter()
             .map(CompactSavedScramble::try_from)
             .collect::<Result<Vec<_>, _>>()?;
-        let saved_algorithms = preferences.saved_algorithms.iter()
+        let saved_algorithms = preferences
+            .saved_algorithms
+            .iter()
             .map(CompactSavedAlgorithm::try_from)
             .collect::<Result<Vec<_>, _>>()?;
         let mut preferences = preferences.clone();
         preferences.saved_scrambles.clear();
         preferences.saved_algorithms.clear();
-        Ok(Self {
-            version: STORAGE_FORMAT_VERSION,
-            preferences,
-            saved_scrambles,
-            saved_algorithms,
-        })
+        Ok(Self { version: STORAGE_FORMAT_VERSION, preferences, saved_scrambles, saved_algorithms })
     }
 }
 
@@ -222,10 +221,14 @@ impl TryFrom<CompactPreferences> for Preferences {
             return Err(format!("未対応の設定保存形式です: {}", compact.version));
         }
         let mut preferences = compact.preferences;
-        preferences.saved_scrambles = compact.saved_scrambles.into_iter()
+        preferences.saved_scrambles = compact
+            .saved_scrambles
+            .into_iter()
             .map(SavedScramble::try_from)
             .collect::<Result<Vec<_>, _>>()?;
-        preferences.saved_algorithms = compact.saved_algorithms.into_iter()
+        preferences.saved_algorithms = compact
+            .saved_algorithms
+            .into_iter()
             .map(SavedAlgorithm::try_from)
             .collect::<Result<Vec<_>, _>>()?;
         Ok(preferences)
@@ -253,7 +256,8 @@ fn decode_legacy_base64(value: &str) -> Result<Vec<u8>, String> {
 }
 
 fn read_legacy_json<T: for<'de> Deserialize<'de>>(key: &str) -> Result<Option<T>, String> {
-    let Some(raw) = browser_storage()?.get_item(key)
+    let Some(raw) = browser_storage()?
+        .get_item(key)
         .map_err(|error| format!("旧JSONデータを読み込めません: {error:?}"))?
     else {
         return Ok(None);
@@ -415,9 +419,8 @@ extern "C" {
 }
 
 async fn read_idb_bytes(key: &str) -> Result<Option<Vec<u8>>, String> {
-    let value = idb_get(key)
-        .await
-        .map_err(|error| format!("IndexedDBを読み込めません: {error:?}"))?;
+    let value =
+        idb_get(key).await.map_err(|error| format!("IndexedDBを読み込めません: {error:?}"))?;
     if value.is_null() || value.is_undefined() {
         return Ok(None);
     }
@@ -426,9 +429,7 @@ async fn read_idb_bytes(key: &str) -> Result<Option<Vec<u8>>, String> {
 
 async fn write_idb_bytes(key: &str, bytes: Vec<u8>) -> Result<(), String> {
     let array = js_sys::Uint8Array::from(bytes.as_slice());
-    idb_set(key, &array)
-        .await
-        .map_err(|error| format!("IndexedDBへ保存できません: {error:?}"))?;
+    idb_set(key, &array).await.map_err(|error| format!("IndexedDBへ保存できません: {error:?}"))?;
     Ok(())
 }
 
@@ -452,7 +453,8 @@ async fn migrate_old_postcard<T: for<'de> Deserialize<'de> + Serialize>(
     new_key: &str,
 ) -> Result<Option<T>, String> {
     let storage = browser_storage()?;
-    let Some(encoded) = storage.get_item(old_key)
+    let Some(encoded) = storage
+        .get_item(old_key)
         .map_err(|error| format!("旧Postcardデータを読み込めません: {error:?}"))?
     else {
         return Ok(None);
@@ -494,7 +496,9 @@ async fn load_solves_async() -> Vec<Solve> {
     match migrate_old_postcard::<CompactSolveHistory>(
         "sora.solves.postcard.v1",
         SOLVES_POSTCARD_KEY,
-    ).await {
+    )
+    .await
+    {
         Ok(Some(history)) => match decode_solves(history) {
             Ok(solves) => {
                 remove_legacy_keys("sora.solves.postcard.v1", SOLVES_KEY);
@@ -525,12 +529,10 @@ async fn load_solves_async() -> Vec<Solve> {
 
 async fn load_preferences_async() -> Preferences {
     match load_postcard::<CompactPreferences>(PREFERENCES_POSTCARD_KEY).await {
-        Ok(Some(compact)) => match Preferences::try_from(compact)
-            .and_then(|preferences| {
-                preferences.validate_for_storage()?;
-                Ok(preferences)
-            })
-        {
+        Ok(Some(compact)) => match Preferences::try_from(compact).and_then(|preferences| {
+            preferences.validate_for_storage()?;
+            Ok(preferences)
+        }) {
             Ok(preferences) => {
                 remove_legacy_keys(PREFERENCES_POSTCARD_KEY, PREFERENCES_KEY);
                 return preferences;
@@ -544,13 +546,13 @@ async fn load_preferences_async() -> Preferences {
     match migrate_old_postcard::<CompactPreferences>(
         "sora.preferences.postcard.v1",
         PREFERENCES_POSTCARD_KEY,
-    ).await {
-        Ok(Some(compact)) => match Preferences::try_from(compact)
-            .and_then(|preferences| {
-                preferences.validate_for_storage()?;
-                Ok(preferences)
-            })
-        {
+    )
+    .await
+    {
+        Ok(Some(compact)) => match Preferences::try_from(compact).and_then(|preferences| {
+            preferences.validate_for_storage()?;
+            Ok(preferences)
+        }) {
             Ok(preferences) => {
                 remove_legacy_keys("sora.preferences.postcard.v1", PREFERENCES_KEY);
                 return preferences;
@@ -587,13 +589,13 @@ async fn load_preferences_async() -> Preferences {
 }
 
 async fn save_solves_async(solves: &[Solve]) -> Result<(), String> {
-    let compact_solves = solves.iter()
-        .map(CompactSolve::try_from)
-        .collect::<Result<Vec<_>, _>>()?;
-    save_postcard(SOLVES_POSTCARD_KEY, &CompactSolveHistory {
-        version: STORAGE_FORMAT_VERSION,
-        solves: compact_solves,
-    }).await
+    let compact_solves =
+        solves.iter().map(CompactSolve::try_from).collect::<Result<Vec<_>, _>>()?;
+    save_postcard(
+        SOLVES_POSTCARD_KEY,
+        &CompactSolveHistory { version: STORAGE_FORMAT_VERSION, solves: compact_solves },
+    )
+    .await
 }
 
 async fn save_preferences_async(preferences: &Preferences) -> Result<(), String> {
@@ -606,14 +608,10 @@ pub async fn load_initial_data() -> (Vec<Solve>, Preferences) {
 }
 
 pub async fn save_solves(solves: Vec<Solve>) -> Result<(), String> {
-    let compact_solves = solves.iter()
-        .map(CompactSolve::try_from)
-        .collect::<Result<Vec<_>, _>>()?;
+    let compact_solves =
+        solves.iter().map(CompactSolve::try_from).collect::<Result<Vec<_>, _>>()?;
     drop(solves);
-    let value = CompactSolveHistory {
-        version: STORAGE_FORMAT_VERSION,
-        solves: compact_solves,
-    };
+    let value = CompactSolveHistory { version: STORAGE_FORMAT_VERSION, solves: compact_solves };
     save_postcard(SOLVES_POSTCARD_KEY, &value).await
 }
 
@@ -636,17 +634,11 @@ pub async fn clear_solves() -> Result<(), String> {
 
 /// Clears all sora records in IndexedDB and removes legacy LocalStorage records.
 pub async fn clear_all_data() -> Result<(), String> {
-    idb_clear()
-        .await
-        .map_err(|error| format!("保存データをすべて削除できません: {error:?}"))?;
+    idb_clear().await.map_err(|error| format!("保存データをすべて削除できません: {error:?}"))?;
     if let Ok(storage) = browser_storage() {
-        for key in [
-            SOLVES_KEY,
-            PREFERENCES_KEY,
-            SOLVES_POSTCARD_KEY,
-            PREFERENCES_POSTCARD_KEY,
-        ] {
-            storage.remove_item(key)
+        for key in [SOLVES_KEY, PREFERENCES_KEY, SOLVES_POSTCARD_KEY, PREFERENCES_POSTCARD_KEY] {
+            storage
+                .remove_item(key)
                 .map_err(|error| format!("旧保存データを削除できません: {error:?}"))?;
         }
     }
@@ -655,9 +647,8 @@ pub async fn clear_all_data() -> Result<(), String> {
 
 /// Returns sora's stored payload size and the browser's origin quota in bytes.
 pub async fn estimate_storage() -> Result<Option<(u64, u64)>, String> {
-    let estimate = idb_estimate()
-        .await
-        .map_err(|error| format!("保存容量を取得できません: {error:?}"))?;
+    let estimate =
+        idb_estimate().await.map_err(|error| format!("保存容量を取得できません: {error:?}"))?;
     if estimate.is_null() || estimate.is_undefined() {
         return Ok(None);
     }

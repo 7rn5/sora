@@ -23,17 +23,19 @@ pub fn fixture(name: &str) -> Value {
 }
 
 pub fn as_str(v: &Value) -> &str {
-    v.as_str()
-        .unwrap_or_else(|| panic!("expected a string, got {v}"))
+    v.as_str().unwrap_or_else(|| panic!("expected a string, got {v}"))
 }
 
 pub fn opt_str(v: &Value) -> Option<&str> {
-    if v.is_null() { None } else { Some(as_str(v)) }
+    if v.is_null() {
+        None
+    } else {
+        Some(as_str(v))
+    }
 }
 
 pub fn as_i64(v: &Value) -> i64 {
-    v.as_i64()
-        .unwrap_or_else(|| panic!("expected an integer, got {v}"))
+    v.as_i64().unwrap_or_else(|| panic!("expected an integer, got {v}"))
 }
 
 pub fn as_i32(v: &Value) -> i32 {
@@ -41,8 +43,7 @@ pub fn as_i32(v: &Value) -> i32 {
 }
 
 pub fn as_array(v: &Value) -> &Vec<Value> {
-    v.as_array()
-        .unwrap_or_else(|| panic!("expected an array, got {v}"))
+    v.as_array().unwrap_or_else(|| panic!("expected an array, got {v}"))
 }
 
 pub fn strings(v: &Value) -> Vec<String> {

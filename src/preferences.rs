@@ -1,4 +1,6 @@
-use crate::models::{BackupPalette, BackupPreferences, RgbColor, SavedAlgorithm, SavedScramble, Session};
+use crate::models::{
+    BackupPalette, BackupPreferences, RgbColor, SavedAlgorithm, SavedScramble, Session,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -42,7 +44,9 @@ impl Preferences {
         let value = value.strip_prefix('#').unwrap_or(value);
         let fallback = fallback.strip_prefix('#').unwrap_or(fallback);
         let parsed = |raw: &str| -> Option<RgbColor> {
-            if raw.len() != 6 || !raw.is_ascii() { return None; }
+            if raw.len() != 6 || !raw.is_ascii() {
+                return None;
+            }
             Some(RgbColor {
                 r: u8::from_str_radix(&raw[0..2], 16).ok()?,
                 g: u8::from_str_radix(&raw[2..4], 16).ok()?,
@@ -69,7 +73,10 @@ impl Preferences {
                 border: Self::rgb_color(&self.border_color, &defaults.border_color),
                 timer: Self::rgb_color(&self.timer_color, &defaults.timer_color),
                 scramble: Self::rgb_color(&self.scramble_color, &defaults.scramble_color),
-                timer_surface: Self::rgb_color(&self.timer_surface_color, &defaults.timer_surface_color),
+                timer_surface: Self::rgb_color(
+                    &self.timer_surface_color,
+                    &defaults.timer_surface_color,
+                ),
                 button: Self::rgb_color(&self.button_color, &defaults.button_color),
                 button_text: Self::rgb_color(&self.button_text_color, &defaults.button_text_color),
                 selection: Self::rgb_color(&self.selection_color, &defaults.selection_color),
@@ -133,18 +140,17 @@ impl Preferences {
         let session_ids: std::collections::HashSet<&str> =
             self.sessions.iter().map(|session| session.id.as_str()).collect();
         if session_ids.len() != self.sessions.len()
-            || self.sessions.iter().any(|session| {
-                session.id.trim().is_empty() || session.name.trim().is_empty()
-            })
+            || self
+                .sessions
+                .iter()
+                .any(|session| session.id.trim().is_empty() || session.name.trim().is_empty())
         {
             return Err("セッション情報が正しくありません".to_string());
         }
         if !session_ids.contains(self.active_session_id.as_str()) {
             return Err("選択中セッションが見つかりません".to_string());
         }
-        if !crate::scramble::PUZZLES.iter()
-            .any(|puzzle| puzzle.key == self.active_puzzle_key)
-        {
+        if !crate::scramble::PUZZLES.iter().any(|puzzle| puzzle.key == self.active_puzzle_key) {
             return Err("選択中の種目が見つかりません".to_string());
         }
 
@@ -160,7 +166,8 @@ impl Preferences {
             if saved.id.trim().is_empty() || saved.name.trim().is_empty() {
                 return Err("保存スクランブルの情報が正しくありません".to_string());
             }
-            let choice = crate::scramble::PUZZLES.iter()
+            let choice = crate::scramble::PUZZLES
+                .iter()
                 .find(|puzzle| puzzle.key == saved.puzzle_key)
                 .copied()
                 .ok_or_else(|| "保存スクランブルに未対応の種目があります".to_string())?;
@@ -199,7 +206,8 @@ impl Preferences {
                 return Err("アルゴリズムライブラリのデータが正しくありません".to_string());
             }
 
-            let choice = crate::scramble::PUZZLES.iter()
+            let choice = crate::scramble::PUZZLES
+                .iter()
                 .find(|puzzle| puzzle.key == algorithm.puzzle_key)
                 .copied()
                 .ok_or_else(|| "アルゴリズムに未対応の種目があります".to_string())?;
@@ -214,8 +222,7 @@ impl Preferences {
     /// User-selected palettes and custom colors are preserved.
     pub fn migrate_legacy_light_palette(&mut self) -> bool {
         let defaults = Self::default();
-        let is_legacy_default =
-            self.background_color == "#ffffff"
+        let is_legacy_default = self.background_color == "#ffffff"
             && self.surface_color == "#f4f4f4"
             && self.text_color == "#111111"
             && self.muted_color == "#666666"
@@ -230,8 +237,7 @@ impl Preferences {
             && self.success_color == "#111111"
             && self.warning_color == "#9a6700"
             && self.danger_color == "#c23a3a";
-        let is_legacy_partial_background =
-            self.background_color == "#ffffff"
+        let is_legacy_partial_background = self.background_color == "#ffffff"
             && self.surface_color == defaults.surface_color
             && self.text_color == defaults.text_color
             && self.muted_color == defaults.muted_color
@@ -295,7 +301,11 @@ impl Default for Preferences {
             show_scramble_diagram: false,
             timer_background: None,
             image_orientation: "landscape".to_string(),
-            sessions: vec![Session { id: "default".to_string(), name: "メイン".to_string(), created_at_ms: 0 }],
+            sessions: vec![Session {
+                id: "default".to_string(),
+                name: "メイン".to_string(),
+                created_at_ms: 0,
+            }],
             saved_scrambles: Vec::new(),
             saved_algorithms: Vec::new(),
             active_session_id: "default".to_string(),
@@ -306,7 +316,6 @@ impl Default for Preferences {
         }
     }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -455,7 +464,8 @@ mod tests {
     #[test]
     fn legacy_preferences_receive_default_session_and_palette() {
         let json = r##"{"background_color":"#ffffff"}"##;
-        let mut preferences: Preferences = serde_json::from_str(json).expect("legacy preferences should deserialize");
+        let mut preferences: Preferences =
+            serde_json::from_str(json).expect("legacy preferences should deserialize");
         assert!(preferences.migrate_legacy_light_palette());
         assert_eq!(preferences.background_color, "#000000");
         assert_eq!(preferences.text_color, "#ffffff");

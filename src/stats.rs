@@ -90,13 +90,9 @@ fn rounded_average_ms(sum_ms: u128, samples: usize) -> Option<u64> {
     }
 
     let sample_count = samples as u128;
-    let divisor = if sum_ms >= u128::from(TEN_MINUTES_MS) * sample_count {
-        1_000_u128
-    } else {
-        10_u128
-    };
-    let rounded_units = (sum_ms + (divisor * sample_count) / 2)
-        / (divisor * sample_count);
+    let divisor =
+        if sum_ms >= u128::from(TEN_MINUTES_MS) * sample_count { 1_000_u128 } else { 10_u128 };
+    let rounded_units = (sum_ms + (divisor * sample_count) / 2) / (divisor * sample_count);
     Some((rounded_units * divisor) as u64)
 }
 
@@ -105,10 +101,8 @@ pub fn trimmed_average(solves: &[Solve], count: usize) -> Option<u64> {
         return None;
     }
 
-    let mut values: Vec<Option<u64>> = solves[solves.len() - count..]
-        .iter()
-        .map(measured_time_ms)
-        .collect();
+    let mut values: Vec<Option<u64>> =
+        solves[solves.len() - count..].iter().map(measured_time_ms).collect();
 
     values.sort_by_key(|value| value.unwrap_or(u64::MAX));
     values.remove(0);
@@ -127,10 +121,8 @@ pub fn mean_of(solves: &[Solve], count: usize) -> Option<u64> {
         return None;
     }
 
-    let values: Vec<u64> = solves[solves.len() - count..]
-        .iter()
-        .map(measured_time_ms)
-        .collect::<Option<Vec<_>>>()?;
+    let values: Vec<u64> =
+        solves[solves.len() - count..].iter().map(measured_time_ms).collect::<Option<Vec<_>>>()?;
     let sum = values.iter().map(|value| u128::from(*value)).sum();
     rounded_average_ms(sum, values.len())
 }
@@ -139,18 +131,14 @@ pub fn best_mean(solves: &[Solve], count: usize) -> Option<u64> {
     if count == 0 || solves.len() < count {
         return None;
     }
-    solves.windows(count)
-        .filter_map(|window| mean_of(window, count))
-        .min()
+    solves.windows(count).filter_map(|window| mean_of(window, count)).min()
 }
 
 pub fn worst_mean(solves: &[Solve], count: usize) -> Option<u64> {
     if count == 0 || solves.len() < count {
         return None;
     }
-    solves.windows(count)
-        .filter_map(|window| mean_of(window, count))
-        .max()
+    solves.windows(count).filter_map(|window| mean_of(window, count)).max()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -195,10 +183,7 @@ pub fn next_ao5_target(solves: &[Solve]) -> Option<NextAo5Target> {
 }
 
 pub fn next_single_pb_target(solves: &[Solve]) -> Option<u64> {
-    solves.iter()
-        .filter_map(measured_time_ms)
-        .min()?
-        .checked_sub(1)
+    solves.iter().filter_map(measured_time_ms).min()?.checked_sub(1)
 }
 
 fn update_trimmed_window(
@@ -268,7 +253,13 @@ fn rolling_trimmed_averages(solves: &[Solve], count: usize) -> Vec<Option<u64>> 
         averages.push(trimmed_average_from_window(&values, sum_ms, count, dnf_count));
         if start + count < solves.len() {
             update_trimmed_window(&solves[start], &mut values, &mut sum_ms, &mut dnf_count, false);
-            update_trimmed_window(&solves[start + count], &mut values, &mut sum_ms, &mut dnf_count, true);
+            update_trimmed_window(
+                &solves[start + count],
+                &mut values,
+                &mut sum_ms,
+                &mut dnf_count,
+                true,
+            );
         }
     }
     averages
@@ -317,10 +308,8 @@ pub fn practice_activity(
         .map(|day| (day, counts.get(&day).copied().unwrap_or(0)))
         .collect();
 
-    let last_7_solves: usize = counts
-        .range(today_day.saturating_sub(6)..=today_day)
-        .map(|(_, count)| *count)
-        .sum();
+    let last_7_solves: usize =
+        counts.range(today_day.saturating_sub(6)..=today_day).map(|(_, count)| *count).sum();
     let last_7_time_ms = durations
         .range(today_day.saturating_sub(6)..=today_day)
         .map(|(_, duration)| *duration)
@@ -339,17 +328,11 @@ pub fn practice_activity(
     let active_days_30 = recent_30.len();
 
     let today_solves = counts.get(&today_day).copied().unwrap_or(0);
-    let today_time_ms = durations
-        .get(&today_day)
-        .copied()
-        .unwrap_or(0)
-        .min(u128::from(u64::MAX)) as u64;
+    let today_time_ms =
+        durations.get(&today_day).copied().unwrap_or(0).min(u128::from(u64::MAX)) as u64;
 
-    let mut streak_cursor = if counts.contains_key(&today_day) {
-        today_day
-    } else {
-        today_day.saturating_sub(1)
-    };
+    let mut streak_cursor =
+        if counts.contains_key(&today_day) { today_day } else { today_day.saturating_sub(1) };
     let mut current_streak_days = 0;
     while counts.contains_key(&streak_cursor) {
         current_streak_days += 1;
@@ -423,9 +406,7 @@ pub fn compare_sessions(
         .map(|session| {
             let mut session_solves: Vec<Solve> = solves
                 .iter()
-                .filter(|solve| {
-                    solve.session_id == session.id && solve.puzzle_key == puzzle_key
-                })
+                .filter(|solve| solve.session_id == session.id && solve.puzzle_key == puzzle_key)
                 .cloned()
                 .collect();
             session_solves.sort_by_key(|solve| (solve.timestamp_ms, solve.id));
@@ -531,51 +512,56 @@ pub fn phase_statistics(solves: &[Solve]) -> Vec<PhaseStatistics> {
         }
     }
 
-    phases.into_iter().enumerate().map(|(index, mut values)| {
-        values.sort_unstable();
-        let samples = values.len();
-        let sum = values.iter().map(|value| u128::from(*value)).sum::<u128>();
-        let mean_ms = (samples > 0).then(|| (sum / samples as u128) as u64);
-        let median_ms = match samples {
-            0 => None,
-            length if length % 2 == 1 => Some(values[length / 2]),
-            length => Some(((u128::from(values[length / 2 - 1])
-                + u128::from(values[length / 2])) / 2) as u64),
-        };
-        let stddev_ms = mean_ms.map(|mean| {
-            let variance = values.iter().map(|value| {
-                let difference = *value as f64 - mean as f64;
-                difference * difference
-            }).sum::<f64>() / samples as f64;
-            variance.sqrt().round() as u64
-        });
+    phases
+        .into_iter()
+        .enumerate()
+        .map(|(index, mut values)| {
+            values.sort_unstable();
+            let samples = values.len();
+            let sum = values.iter().map(|value| u128::from(*value)).sum::<u128>();
+            let mean_ms = (samples > 0).then(|| (sum / samples as u128) as u64);
+            let median_ms = match samples {
+                0 => None,
+                length if length % 2 == 1 => Some(values[length / 2]),
+                length => Some(
+                    ((u128::from(values[length / 2 - 1]) + u128::from(values[length / 2])) / 2)
+                        as u64,
+                ),
+            };
+            let stddev_ms = mean_ms.map(|mean| {
+                let variance = values
+                    .iter()
+                    .map(|value| {
+                        let difference = *value as f64 - mean as f64;
+                        difference * difference
+                    })
+                    .sum::<f64>()
+                    / samples as f64;
+                variance.sqrt().round() as u64
+            });
 
-        PhaseStatistics {
-            phase_number: index + 1,
-            samples,
-            mean_ms,
-            best_ms: values.first().copied(),
-            worst_ms: values.last().copied(),
-            median_ms,
-            stddev_ms,
-        }
-    }).collect()
+            PhaseStatistics {
+                phase_number: index + 1,
+                samples,
+                mean_ms,
+                best_ms: values.first().copied(),
+                worst_ms: values.last().copied(),
+                median_ms,
+                stddev_ms,
+            }
+        })
+        .collect()
 }
 
 pub fn calculate(solves: &[Solve]) -> SessionStats {
     let valid: Vec<u64> = solves.iter().filter_map(measured_time_ms).collect();
-    let total_time_sum = solves.iter()
-        .map(|solve| u128::from(solve.time_ms))
-        .sum::<u128>();
+    let total_time_sum = solves.iter().map(|solve| u128::from(solve.time_ms)).sum::<u128>();
     let total_time_ms = total_time_sum.min(u128::from(u64::MAX)) as u64;
     let dnf_count = solves.iter().filter(|solve| solve.penalty == Penalty::Dnf).count();
     let dnf_rate_tenths_percent = (!solves.is_empty()).then(|| {
-        ((dnf_count as u128 * 1_000 + solves.len() as u128 / 2)
-            / solves.len() as u128) as u16
+        ((dnf_count as u128 * 1_000 + solves.len() as u128 / 2) / solves.len() as u128) as u16
     });
-    let tps_values = solves.iter()
-        .filter_map(turns_per_second_hundredths)
-        .collect::<Vec<_>>();
+    let tps_values = solves.iter().filter_map(turns_per_second_hundredths).collect::<Vec<_>>();
     let mean_tps_hundredths = (!tps_values.is_empty()).then(|| {
         ((tps_values.iter().map(|value| u128::from(*value)).sum::<u128>()
             + tps_values.len() as u128 / 2)
@@ -589,10 +575,14 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
         None
     } else {
         let mean = valid.iter().map(|value| *value as f64).sum::<f64>() / valid.len() as f64;
-        let variance = valid.iter().map(|value| {
-            let difference = *value as f64 - mean;
-            difference * difference
-        }).sum::<f64>() / valid.len() as f64;
+        let variance = valid
+            .iter()
+            .map(|value| {
+                let difference = *value as f64 - mean;
+                difference * difference
+            })
+            .sum::<f64>()
+            / valid.len() as f64;
         Some(variance.sqrt().round() as u64)
     };
     let mut ordered = valid.clone();
@@ -646,7 +636,17 @@ mod tests {
     use super::*;
 
     fn solve(id: u64, time_ms: u64, penalty: Penalty) -> Solve {
-        Solve { id, time_ms, scramble: String::new(), puzzle_key: "333".to_string(), session_id: "default".to_string(), comment: String::new(), penalty, timestamp_ms: id, split_times_ms: Vec::new() }
+        Solve {
+            id,
+            time_ms,
+            scramble: String::new(),
+            puzzle_key: "333".to_string(),
+            session_id: "default".to_string(),
+            comment: String::new(),
+            penalty,
+            timestamp_ms: id,
+            split_times_ms: Vec::new(),
+        }
     }
 
     #[test]
@@ -911,8 +911,7 @@ mod tests {
         candidate.time_ms = target_ms.saturating_add(1);
         let mut slower_window = solves[solves.len() - 4..].to_vec();
         slower_window.push(candidate);
-        assert!(trimmed_average(&slower_window, 5).unwrap()
-            >= best_average(&solves, 5).unwrap());
+        assert!(trimmed_average(&slower_window, 5).unwrap() >= best_average(&solves, 5).unwrap());
     }
 
     #[test]
@@ -990,9 +989,7 @@ mod tests {
             entry.timestamp_ms = day * DAY_MS;
         }
 
-        let activity = practice_activity(&solves, 100, |timestamp| {
-            (timestamp / DAY_MS) as i64
-        });
+        let activity = practice_activity(&solves, 100, |timestamp| (timestamp / DAY_MS) as i64);
 
         assert_eq!(activity.daily_counts.len(), 42);
         assert_eq!(activity.today_solves, 2);
@@ -1025,10 +1022,7 @@ mod tests {
 
     #[test]
     fn practice_activity_streaks_do_not_overflow_at_day_boundaries() {
-        let mut solves = vec![
-            solve(1, 10_000, Penalty::None),
-            solve(2, 10_000, Penalty::None),
-        ];
+        let mut solves = vec![solve(1, 10_000, Penalty::None), solve(2, 10_000, Penalty::None)];
         solves[0].timestamp_ms = 1;
         solves[1].timestamp_ms = 2;
 
@@ -1037,7 +1031,11 @@ mod tests {
         assert_eq!(minimum_streak.longest_streak_days, 1);
 
         let maximum_streak = practice_activity(&solves, i64::MAX, |timestamp| {
-            if timestamp == 1 { i64::MAX - 1 } else { i64::MAX }
+            if timestamp == 1 {
+                i64::MAX - 1
+            } else {
+                i64::MAX
+            }
         });
         assert_eq!(maximum_streak.current_streak_days, 2);
         assert_eq!(maximum_streak.longest_streak_days, 2);
@@ -1056,12 +1054,15 @@ mod tests {
             (9_000, Penalty::PlusTwo),
             (17_000, Penalty::None),
         ];
-        let solves = source.iter().enumerate()
+        let solves = source
+            .iter()
+            .enumerate()
             .map(|(index, (time, penalty))| solve(index as u64 + 1, *time, *penalty))
             .collect::<Vec<_>>();
 
         for count in 3..=solves.len() {
-            let expected = solves.windows(count)
+            let expected = solves
+                .windows(count)
                 .map(|window| trimmed_average(window, count))
                 .collect::<Vec<_>>();
             assert_eq!(rolling_trimmed_averages(&solves, count), expected);
@@ -1077,10 +1078,7 @@ mod tests {
             solve(4, 13_000, Penalty::None),
             solve(5, 14_000, Penalty::None),
         ];
-        assert_eq!(
-            rolling_trimmed_averages(&one_dnf, 5),
-            vec![trimmed_average(&one_dnf, 5)]
-        );
+        assert_eq!(rolling_trimmed_averages(&one_dnf, 5), vec![trimmed_average(&one_dnf, 5)]);
 
         let two_dnf = vec![
             solve(1, 10_000, Penalty::None),
@@ -1094,9 +1092,8 @@ mod tests {
 
     #[test]
     fn calculates_best_and_worst_rolling_averages() {
-        let solves = (1..=7)
-            .map(|id| solve(id, id * 1_000 + 9_000, Penalty::None))
-            .collect::<Vec<_>>();
+        let solves =
+            (1..=7).map(|id| solve(id, id * 1_000 + 9_000, Penalty::None)).collect::<Vec<_>>();
         let result = calculate(&solves);
 
         assert_eq!(result.best_ao5_ms, Some(12_000));
@@ -1107,14 +1104,10 @@ mod tests {
 
     #[test]
     fn rolling_averages_returns_the_latest_windows_in_order() {
-        let solves = (1..=7)
-            .map(|id| solve(id, id * 1_000 + 9_000, Penalty::None))
-            .collect::<Vec<_>>();
+        let solves =
+            (1..=7).map(|id| solve(id, id * 1_000 + 9_000, Penalty::None)).collect::<Vec<_>>();
 
-        assert_eq!(
-            rolling_averages(&solves, 5, 2),
-            vec![Some(13_000), Some(14_000)]
-        );
+        assert_eq!(rolling_averages(&solves, 5, 2), vec![Some(13_000), Some(14_000)]);
         assert!(rolling_averages(&solves, 12, 20).is_empty());
         assert!(rolling_averages(&solves, 5, 0).is_empty());
         assert!(rolling_averages(&solves, 2, 10).is_empty());
@@ -1136,12 +1129,15 @@ mod tests {
             (0, Penalty::Dnf),
             (18_000, Penalty::None),
         ];
-        let solves = source.iter().enumerate()
+        let solves = source
+            .iter()
+            .enumerate()
             .map(|(index, (time, penalty))| solve(index as u64 + 1, *time, *penalty))
             .collect::<Vec<_>>();
 
         for count in 3..=solves.len() {
-            let all_windows = solves.windows(count)
+            let all_windows = solves
+                .windows(count)
                 .map(|window| trimmed_average(window, count))
                 .collect::<Vec<_>>();
 
@@ -1159,16 +1155,8 @@ mod tests {
     #[test]
     fn session_comparison_is_scoped_to_the_selected_puzzle() {
         let sessions = vec![
-            Session {
-                id: "morning".to_string(),
-                name: "朝練".to_string(),
-                created_at_ms: 0,
-            },
-            Session {
-                id: "evening".to_string(),
-                name: "夜練".to_string(),
-                created_at_ms: 0,
-            },
+            Session { id: "morning".to_string(), name: "朝練".to_string(), created_at_ms: 0 },
+            Session { id: "evening".to_string(), name: "夜練".to_string(), created_at_ms: 0 },
         ];
         let mut solves = vec![
             solve(1, 10_000, Penalty::None),
@@ -1209,11 +1197,8 @@ mod tests {
 
     #[test]
     fn session_comparison_uses_timestamp_order_after_imports() {
-        let sessions = vec![Session {
-            id: "default".to_string(),
-            name: "Main".to_string(),
-            created_at_ms: 0,
-        }];
+        let sessions =
+            vec![Session { id: "default".to_string(), name: "Main".to_string(), created_at_ms: 0 }];
         let mut solves = vec![
             solve(6, 14_000, Penalty::None),
             solve(1, 90_000, Penalty::None),

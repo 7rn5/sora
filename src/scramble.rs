@@ -37,7 +37,10 @@ pub const PUZZLES: [PuzzleChoice; 17] = [
     PuzzleChoice { key: "555ni", label: "5×5 BLD", family: "Blind" },
 ];
 
-fn generate_from_official_puzzle(choice: PuzzleChoice, count: usize) -> Result<Vec<String>, String> {
+fn generate_from_official_puzzle(
+    choice: PuzzleChoice,
+    count: usize,
+) -> Result<Vec<String>, String> {
     if !(1..=MAX_SCRAMBLE_BATCH_SIZE).contains(&count) {
         return Err(format!("生成数は1〜{}の範囲で指定してください。", MAX_SCRAMBLE_BATCH_SIZE));
     }
@@ -123,7 +126,6 @@ pub fn generate_seeded_many(
     Ok(results)
 }
 
-
 pub fn validate_scramble(choice: PuzzleChoice, scramble: &str) -> Result<(), String> {
     let normalized = scramble.trim();
     if normalized.is_empty() {
@@ -141,20 +143,14 @@ pub fn validate_many(
     scrambles: &[String],
 ) -> Result<Vec<ScrambleValidation>, String> {
     if !(1..=MAX_SCRAMBLE_BATCH_SIZE).contains(&scrambles.len()) {
-        return Err(format!(
-            "検証数は1〜{}の範囲で指定してください。",
-            MAX_SCRAMBLE_BATCH_SIZE
-        ));
+        return Err(format!("検証数は1〜{}の範囲で指定してください。", MAX_SCRAMBLE_BATCH_SIZE));
     }
 
     Ok(scrambles
         .iter()
         .enumerate()
         .map(|(index, scramble)| match validate_scramble(choice, scramble) {
-            Ok(()) => ScrambleValidation {
-                valid: true,
-                error: None,
-            },
+            Ok(()) => ScrambleValidation { valid: true, error: None },
             Err(error) => ScrambleValidation {
                 valid: false,
                 error: Some(format!("{}件目: {}", index + 1, error)),
@@ -175,11 +171,8 @@ pub fn draw_svg(choice: PuzzleChoice, scramble: &str) -> Result<String, String> 
         }
     };
 
-    drawing
-        .map(|svg| svg.to_string())
-        .map_err(|error| format!("SVG描画に失敗しました: {error}"))
+    drawing.map(|svg| svg.to_string()).map_err(|error| format!("SVG描画に失敗しました: {error}"))
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -252,12 +245,8 @@ mod tests {
     #[test]
     fn validates_batches_independently_and_preserves_item_order() {
         let choice = PUZZLES.iter().find(|puzzle| puzzle.key == "333").copied().unwrap();
-        let scrambles = vec![
-            "R U R'".to_string(),
-            "R X R".to_string(),
-            String::new(),
-            "F2 U2".to_string(),
-        ];
+        let scrambles =
+            vec!["R U R'".to_string(), "R X R".to_string(), String::new(), "F2 U2".to_string()];
 
         let results = validate_many(choice, &scrambles).expect("batch validation should succeed");
         assert_eq!(results.len(), 4);
