@@ -999,6 +999,8 @@ impl SearchWca {
         first_axis_restriction: Option<&str>,
         last_axis_restriction: Option<&str>,
     ) -> String {
+        // The searcher's constructor has already initialized the shared lookup tables.
+        // Start the WCA time budget only after validating the optional axis restrictions.
         let mut wca = WcaState {
             first_move_filter: [0; 6],
             last_move_filter: [0; 6],
@@ -1027,8 +1029,6 @@ impl SearchWca {
             }
             wca.is_axis_restricted = true;
         }
-        Search::init();
-        wca.start_time = SearchClock::start();
         self.search.wca = Some(wca);
         self.search
             .solution(facelets, max_depth, probe_max, probe_min, verbose)
