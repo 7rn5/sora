@@ -699,9 +699,9 @@ mod tests {
 
         impossible.extend([
             solve(6, 10_000, Penalty::None),
-            solve(7, 100_000, Penalty::None),
-            solve(8, 110_000, Penalty::None),
-            solve(9, 120_000, Penalty::None),
+            solve(7, 40_000, Penalty::None),
+            solve(8, 50_000, Penalty::None),
+            solve(9, 60_000, Penalty::None),
         ]);
         assert_eq!(next_ao5_target(&impossible), Some(NextAo5Target::Any));
         assert_eq!(next_ao5_target(&impossible[..3]), None);
