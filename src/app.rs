@@ -1665,6 +1665,36 @@ pub fn App() -> impl IntoView {
     let clear_solve_selection = move |_: web_sys::MouseEvent| {
         set_selected_solve_ids.set(std::collections::HashSet::new());
     };
+    let download_selected_csv = move |_: web_sys::MouseEvent| {
+        let selected = selected_solve_ids.get_untracked();
+        let current = preferences.get_untracked();
+        let puzzle_key = selected_puzzle.get_untracked().key;
+        let entries = solves.get_untracked().into_iter()
+            .filter(|solve| {
+                solve.session_id == current.active_session_id
+                    && solve.puzzle_key == puzzle_key
+                    && selected.contains(&solve.id)
+            })
+            .collect::<Vec<_>>();
+        if entries.is_empty() {
+            set_status_message.set("CSVに保存する記録が選択されていません".to_string());
+            return;
+        }
+        let session_name = current.sessions.iter()
+            .find(|session| session.id == current.active_session_id)
+            .map(|session| session.name.as_str())
+            .unwrap_or("Sora");
+        let csv = export::csv_document(&entries, session_name);
+        match export::download_text(
+            "sora-selected-solves.csv",
+            "text/csv;charset=utf-8",
+            &csv,
+        ) {
+            Ok(()) => set_status_message.set(format!("選択した{}件をCSVに保存しました", entries.len())),
+            Err(error) => set_status_message.set(error),
+        }
+    };
+
     let apply_selected_penalty = move |penalty: Penalty| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             set_status_message.set("計測中はペナルティを一括変更できません".to_string());
@@ -2571,6 +2601,7 @@ pub fn App() -> impl IntoView {
                                     <span>{selected_solve_count}" 件選択"</span>
                                     <button class="secondary-button" disabled=move || visible_history_count() == 0 on:click=select_visible_solves>"表示中をすべて選択"</button>
                                     <button class="secondary-button" disabled=move || selected_solve_count() == 0 on:click=clear_solve_selection>"選択解除"</button>
+                                    <button class="secondary-button" disabled=move || selected_solve_count() == 0 on:click=download_selected_csv>"選択した記録をCSV保存"</button>
                                     <button class="secondary-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=bulk_penalty_ok>"OK"</button>
                                     <button class="secondary-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=bulk_penalty_plus_two>"+2"</button>
                                     <button class="secondary-button bulk-dnf-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=bulk_penalty_dnf>"DNF"</button>
