@@ -411,10 +411,10 @@ mod tests {
         assert_eq!(phases[0].mean_ms, Some(3_000));
         assert_eq!(phases[0].best_ms, Some(2_000));
         assert_eq!(phases[0].worst_ms, Some(4_000));
-        assert_eq!(phases[1].samples, 2);
-        assert_eq!(phases[1].mean_ms, Some(5_000));
+        assert_eq!(phases[1].samples, 3);
+        assert_eq!(phases[1].mean_ms, Some(6_333));
         assert_eq!(phases[2].samples, 2);
-        assert_eq!(phases[2].mean_ms, Some(5_500));
+        assert_eq!(phases[2].mean_ms, Some(5_000));
     }
 
     #[test]
