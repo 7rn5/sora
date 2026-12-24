@@ -3271,7 +3271,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             <div class="scramble-tools">
                                                 <span class="scramble-index">"履歴"</span>
                                                 <button class="icon-button" aria-label="前のスクランブル" title="前のスクランブル" disabled=move || scramble_history_index.get() == 0 on:click=previous_scramble>"‹"</button>
-                                                <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || scramble_history_index.get() + 1 >= scramble_history.get().len() on:click=move |_: web_sys::MouseEvent| {
+                                                <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || { scramble_history_index.get() + 1 >= scramble_history.get().len() } on:click=move |_: web_sys::MouseEvent| {
                                                     if !matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
                                                         let history = scramble_history.get_untracked();
                                                         let index = scramble_history_index.get_untracked();
