@@ -1699,7 +1699,7 @@ pub fn App() -> impl IntoView {
         }
     };
 
-    let apply_selected_penalty = move |penalty: Penalty| {
+    let apply_selected_penalty = std::rc::Rc::new(move |penalty: Penalty| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             set_status_message.set("計測中はペナルティを一括変更できません".to_string());
             return;
@@ -1744,10 +1744,19 @@ pub fn App() -> impl IntoView {
         set_solves.set(entries.clone());
         save_snapshot(&entries);
         set_status_message.set(format!("選択した{}件を{}に変更しました", ids_to_update.len(), label));
+    });
+    let bulk_penalty_ok = {
+        let apply = apply_selected_penalty.clone();
+        move |_: web_sys::MouseEvent| apply(Penalty::None)
     };
-    let bulk_penalty_ok = move |_: web_sys::MouseEvent| apply_selected_penalty(Penalty::None);
-    let bulk_penalty_plus_two = move |_: web_sys::MouseEvent| apply_selected_penalty(Penalty::PlusTwo);
-    let bulk_penalty_dnf = move |_: web_sys::MouseEvent| apply_selected_penalty(Penalty::Dnf);
+    let bulk_penalty_plus_two = {
+        let apply = apply_selected_penalty.clone();
+        move |_: web_sys::MouseEvent| apply(Penalty::PlusTwo)
+    };
+    let bulk_penalty_dnf = {
+        let apply = apply_selected_penalty.clone();
+        move |_: web_sys::MouseEvent| apply(Penalty::Dnf)
+    };
 
     let delete_selected_solves = move |_: web_sys::MouseEvent| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
