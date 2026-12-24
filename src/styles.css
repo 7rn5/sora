@@ -672,3 +672,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 .solve-tps{display:block;margin-top:2px;color:var(--muted);font:10px var(--mono);font-variant-numeric:tabular-nums}
 @media(max-width:560px){.solve-tps{font-size:9px}}
+
+
+.sb-tag{display:inline-flex;align-items:center;justify-content:center;min-height:17px;padding:1px 5px;border:1px solid var(--muted);border-radius:4px;color:var(--muted);font:700 7px var(--mono);letter-spacing:.04em}
