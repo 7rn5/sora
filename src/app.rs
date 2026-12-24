@@ -12,6 +12,12 @@ use crate::timer::{self, TimerPhase};
 use leptos::prelude::*;
 use wasm_bindgen::{closure::Closure, JsCast};
 use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, PointerEvent};
+ 
+thread_local! {
+    static TIMER_TICK_CALLBACK: std::cell::RefCell<Option<Closure<dyn FnMut()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 
 
 
@@ -392,15 +398,33 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 tick_set_metronome_beat.set(0);
             }
         }
+        if let Some(window) = web_sys::window() {
+            let next_delay = timer::refresh_interval_ms(tick_phase.get_untracked());
+            TIMER_TICK_CALLBACK.with(|stored| {
+                if let Some(callback) = stored.borrow().as_ref() {
+                    let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(
+                        callback.as_ref().unchecked_ref(),
+                        next_delay,
+                    );
+                }
+            });
+        }
     }) as Box<dyn FnMut()>);
 
+    TIMER_TICK_CALLBACK.with(|stored| {
+        *stored.borrow_mut() = Some(interval_callback);
+    });
     if let Some(window) = web_sys::window() {
-        let _ = window.set_interval_with_callback_and_timeout_and_arguments_0(
-            interval_callback.as_ref().unchecked_ref(),
-            16,
-        );
+        let initial_delay = timer::refresh_interval_ms(phase.get_untracked());
+        TIMER_TICK_CALLBACK.with(|stored| {
+            if let Some(callback) = stored.borrow().as_ref() {
+                let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(
+                    callback.as_ref().unchecked_ref(),
+                    initial_delay,
+                );
+            }
+        });
     }
-    interval_callback.forget();
 
     {
         let initial_puzzle = selected_puzzle.get_untracked();
@@ -3112,7 +3136,7 @@ let mut existing_ids = entries.iter()
                                         <div class="scramble-text">{scramble}</div>
                                         {move || storage_error.get().map(|message| view! {
                                             <small class="storage-save-error" role="status">{message}</small>
-                                        }).unwrap_or_else(|| view! {}.into_any())}
+                                        }.into_any()).unwrap_or_else(|| view! {}.into_any())}
                                         {scramble_diagram}
                                         <div class="timer-stage">
                                             <div class="timer-status">

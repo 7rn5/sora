@@ -10,6 +10,15 @@ pub enum TimerPhase {
     Stopped,
 }
 
+/// Refreshes the display at 60 FPS while timing and four times per second while idle.
+/// The recorded duration is always derived from performance.now(), never from this interval.
+pub fn refresh_interval_ms(phase: TimerPhase) -> i32 {
+    match phase {
+        TimerPhase::Running | TimerPhase::Inspection => 16,
+        TimerPhase::Idle | TimerPhase::Armed | TimerPhase::Stopped => 250,
+    }
+}
+
 /// Returns a finite, non-negative elapsed duration from two monotonic timestamps.
 pub fn elapsed_since(started_at_ms: f64, now_ms: f64) -> f64 {
     if !started_at_ms.is_finite() || !now_ms.is_finite() || now_ms <= started_at_ms {
@@ -133,6 +142,15 @@ pub fn inspection_penalty(elapsed_ms: f64) -> Penalty {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refresh_interval_is_fast_only_while_timing() {
+        assert_eq!(refresh_interval_ms(TimerPhase::Running), 16);
+        assert_eq!(refresh_interval_ms(TimerPhase::Inspection), 16);
+        assert_eq!(refresh_interval_ms(TimerPhase::Idle), 250);
+        assert_eq!(refresh_interval_ms(TimerPhase::Armed), 250);
+        assert_eq!(refresh_interval_ms(TimerPhase::Stopped), 250);
+    }
 
     #[test]
     fn elapsed_time_is_finite_non_negative_and_monotonic() {
