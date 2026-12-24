@@ -19,17 +19,69 @@ use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, Point
 #[component]
 fn RailIcon(name: &'static str) -> impl IntoView {
     let icon = match name {
-        "timer" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 9v4l2.5 1.5M9 2h6M12 2v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> }.into_any(),
-        "scramble" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3c4 0 6 10 10 10h3M17 14l3 3-3 3M4 17h3c1.7 0 2.8-1.7 4-3.5M15 7h2M17 4l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> }.into_any(),
-        "library" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.3 5.9.9-4.3 4.2 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.2 5.9-.9L12 3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg> }.into_any(),
-        "algorithm" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 8h8M8 12h8M8 16h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg> }.into_any(),
-        "times" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="5" r="1.5" fill="currentColor"/><circle cx="15" cy="12" r="1.5" fill="currentColor"/><circle cx="11" cy="19" r="1.5" fill="currentColor"/></svg> }.into_any(),
-        "sessions" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 8h8v8H8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg> }.into_any(),
-        "statistics" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="7" y="12" width="3" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="13" y="8" width="3" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="19" y="5" width="2" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/></svg> }.into_any(),
-        "api" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> }.into_any(),
-        "tools" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6a5 5 0 0 0-6.6 6.6L3.5 16.5a2.1 2.1 0 0 0 3 3l3.9-3.9A5 5 0 0 0 17 9l-3 3-3-3 3-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> }.into_any(),
-        "settings" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m19.4 15 .1.1 1.1.9-1.5 2.6-1.4-.6a8 8 0 0 1-1.5.9L16 20.5h-3l-.3-1.6a8 8 0 0 1-1.5-.9l-1.4.6-1.5-2.6 1.1-.9a7 7 0 0 1 0-1.8l-1.1-.9 1.5-2.6 1.4.6a8 8 0 0 1 1.5-.9L13 7.9h3l.3 1.6a8 8 0 0 1 1.5.9l1.4-.6 1.5 2.6-1.1.9a7 7 0 0 1-.2 1.7Z" transform="translate(-1 -2)" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> }.into_any(),
-        _ => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg> }.into_any(),
+        "timer" => view! {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2" />
+                <path d="M12 9v4l2.5 1.5M9.5 2.5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+        }.into_any(),
+        "scramble" => view! {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h3c4 0 6 10 10 10h3M16.5 14.5 20 17l-3.5 2.5M4 17h3c1.5 0 2.5-1.2 3.5-2.5M16.5 4.5 20 7l-3.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+        }.into_any(),
+        "library" => view! {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 4.5h12v15H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2ZM8 8h8M8 12h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+        }.into_any(),
+        "algorithm" => view! {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 5h12M6 12h12M6 19h8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+            </svg>
+        }.into_any(),
+        "times" => view! {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 6h14M5 12h14M5 18h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                <circle cx="9" cy="6" r="2" fill="currentColor" />
+                <circle cx="15" cy="12" r="2" fill="currentColor" />
+                <circle cx="11" cy="18" r="2" fill="currentColor" />
+            </svg>
+        }.into_any(),
+        "sessions" => view! {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2" />
+                <path d="M8 9h8M8 15h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+        }.into_any(),
+        "statistics" => view! {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="5" y="13" width="3.5" height="6" rx="1.5" fill="currentColor" />
+                <rect x="10.25" y="9" width="3.5" height="10" rx="1.5" fill="currentColor" />
+                <rect x="15.5" y="5" width="3.5" height="14" rx="1.5" fill="currentColor" />
+            </svg>
+        }.into_any(),
+        "api" => view! {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m8 6-6 6 6 6M16 6l6 6-6 6M14 4l-4 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+        }.into_any(),
+        "tools" => view! {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M14.5 6a5 5 0 0 0-6.8 6.8l-4.2 4.1a2 2 0 0 0 2.8 2.8l4.2-4.1A5 5 0 0 0 17.5 9l-3 3-3-3 3-3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+        }.into_any(),
+        "settings" => view! {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" />
+                <circle cx="12" cy="12" r="2.5" fill="currentColor" />
+            </svg>
+        }.into_any(),
+        _ => view! {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" />
+            </svg>
+        }.into_any(),
     };
     icon
 }
