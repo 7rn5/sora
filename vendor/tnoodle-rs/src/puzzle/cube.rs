@@ -165,6 +165,7 @@ pub struct CubePuzzle {
     wca_min_scramble_distance: i32,
     min_search_time: Duration,
     four_searchers: PerThread<threephase::Search>,
+    three_searchers: PerThread<SearchWca>,
 }
 
 impl CubePuzzle {
@@ -198,6 +199,7 @@ impl CubePuzzle {
             wca_min_scramble_distance,
             min_search_time: Duration::ZERO,
             four_searchers: PerThread::default(),
+            three_searchers: PerThread::default(),
         }
     }
 
@@ -357,8 +359,8 @@ impl CubePuzzle {
         last: Option<&str>,
     ) -> PuzzleStateAndGenerator<CubeState> {
         let random_state = min2phase_tools::random_cube(r);
-        let scramble = SearchWca::new()
-            .solution(
+        let scramble = self.three_searchers.with(SearchWca::new, |searcher| {
+            searcher.solution(
                 &random_state,
                 THREE_BY_THREE_MAX_SCRAMBLE_LENGTH,
                 THREE_BY_THREE_TIMEOUT_MS,
@@ -367,8 +369,7 @@ impl CubePuzzle {
                 first,
                 last,
             )
-            .trim()
-            .to_owned();
+        }).trim().to_owned();
         self.canonicalized(&scramble)
     }
 
