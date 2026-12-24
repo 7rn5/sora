@@ -10,7 +10,7 @@ use leptos::prelude::*;
 use wasm_bindgen::{closure::Closure, JsCast};
 use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, PointerEvent};
 
-const MAX_TIMER_PHASES: usize = 20;
+const MAX_TIMER_PHASES: usize = crate::models::MAX_SOLVE_PHASES;
 const HISTORY_PAGE_SIZE: usize = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1579,10 +1579,11 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 set_status_message.set("未対応の種目を含むバックアップです".to_string());
                 return;
             }
-            if imported_solves.iter().any(|solve| {
-                !solve.split_times_ms.is_empty()
-                    && stats::phase_durations_ms(solve).len() != solve.split_times_ms.len() + 1
-            }) {
+            if !crate::models::has_valid_solve_times(&imported_solves) {
+                set_status_message.set("0ミリ秒の記録はDNFとして保存されている必要があります".to_string());
+                return;
+            }
+            if !crate::models::has_valid_solve_splits(&imported_solves) {
                 set_status_message.set("区間タイムのデータが正しくありません".to_string());
                 return;
             }

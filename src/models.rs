@@ -112,10 +112,36 @@ pub struct BackupDocument {
     pub saved_algorithms: Vec<SavedAlgorithm>,
 }
 
+/// Maximum number of phases supported by the timer.
+pub const MAX_SOLVE_PHASES: usize = 20;
+
 /// Returns whether every solve has a distinct identifier.
 pub fn has_unique_solve_ids(solves: &[Solve]) -> bool {
     let mut identifiers = std::collections::HashSet::with_capacity(solves.len());
     solves.iter().all(|solve| identifiers.insert(solve.id))
+}
+
+/// Rejects zero-duration solves unless they are recorded as DNF.
+pub fn has_valid_solve_times(solves: &[Solve]) -> bool {
+    solves.iter().all(|solve| {
+        solve.time_ms > 0 || solve.penalty == Penalty::Dnf
+    })
+}
+
+/// Checks that split times are increasing, within the solve, and within timer limits.
+pub fn has_valid_solve_splits(solves: &[Solve]) -> bool {
+    solves.iter().all(|solve| {
+        if solve.split_times_ms.len() >= MAX_SOLVE_PHASES {
+            return false;
+        }
+
+        let mut previous_split_ms = 0;
+        solve.split_times_ms.iter().all(|&split_ms| {
+            let is_valid = split_ms > previous_split_ms && split_ms < solve.time_ms;
+            previous_split_ms = split_ms;
+            is_valid
+        })
+    })
 }
 
 impl Solve {
@@ -152,6 +178,48 @@ mod tests {
         assert!(has_unique_solve_ids(&[]));
         assert!(has_unique_solve_ids(&[sample_solve(1), sample_solve(2)]));
         assert!(!has_unique_solve_ids(&[sample_solve(1), sample_solve(1)]));
+    }
+
+    #[test]
+    fn zero_duration_is_only_valid_for_dnf() {
+        let normal = sample_solve(1);
+        assert!(has_valid_solve_times(&[normal.clone()]));
+
+        let mut zero_normal = normal.clone();
+        zero_normal.time_ms = 0;
+        assert!(!has_valid_solve_times(&[zero_normal]));
+
+        let mut zero_dnf = normal;
+        zero_dnf.time_ms = 0;
+        zero_dnf.penalty = Penalty::Dnf;
+        assert!(has_valid_solve_times(&[zero_dnf]));
+    }
+
+    #[test]
+    fn split_times_must_be_ordered_and_inside_the_solve() {
+        let mut solve = sample_solve(1);
+        solve.time_ms = 10_000;
+        solve.split_times_ms = vec![3_000, 7_000];
+        assert!(has_valid_solve_splits(&[solve.clone()]));
+
+        solve.split_times_ms = vec![7_000, 3_000];
+        assert!(!has_valid_solve_splits(&[solve.clone()]));
+
+        solve.split_times_ms = vec![3_000, 10_000];
+        assert!(!has_valid_solve_splits(&[solve]));
+    }
+
+    #[test]
+    fn split_times_cannot_exceed_the_supported_phase_count() {
+        let mut solve = sample_solve(1);
+        solve.time_ms = 25_000;
+        solve.split_times_ms = (1..MAX_SOLVE_PHASES)
+            .map(|phase| phase as u64 * 1_000)
+            .collect();
+        assert!(has_valid_solve_splits(&[solve.clone()]));
+
+        solve.split_times_ms.push(20_000);
+        assert!(!has_valid_solve_splits(&[solve]));
     }
 
     #[test]
