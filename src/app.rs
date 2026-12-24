@@ -1683,8 +1683,16 @@ pub fn App() -> impl IntoView {
         let mut entries = selected_solves();
         if !query.is_empty() {
             entries.retain(|solve| {
+                let time = solve_label(solve).to_lowercase();
+                let date = local_datetime_label(solve.timestamp_ms).to_lowercase();
+                let tps = stats::turns_per_second_hundredths(solve)
+                    .map(|value| format!("tps {:.2}", value as f64 / 100.0).to_lowercase())
+                    .unwrap_or_default();
                 solve.scramble.to_lowercase().contains(&query)
                     || solve.comment.to_lowercase().contains(&query)
+                    || time.contains(&query)
+                    || date.contains(&query)
+                    || tps.contains(&query)
             });
         }
         match penalty_filter.as_str() {
@@ -2833,7 +2841,7 @@ pub fn App() -> impl IntoView {
                                     <input
                                         class="session-name-input"
                                         type="search"
-                                        placeholder="スクランブル・コメントを検索"
+                                        placeholder="タイム・日時・TPS・スクランブル・コメントを検索"
                                         aria-label="記録を検索"
                                         prop:value=move || solve_search.get()
                                         on:input=move |event| {
