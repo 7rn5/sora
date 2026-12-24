@@ -654,3 +654,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .undo-deletion-banner .secondary-button{min-height:38px;flex:0 0 auto;border-color:var(--warning);color:var(--text)}
 .undo-deletion-banner .secondary-button:hover{background:var(--warning);border-color:var(--warning);color:#000}
 @media(max-width:560px){.undo-deletion-banner{gap:8px;padding:10px}.undo-deletion-banner>span{font-size:11px}.undo-deletion-banner .secondary-button{min-height:36px;font-size:10px}}
+
+
+/* Paged history navigation. */
+.history-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 13px;margin:10px 0;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.history-pagination>span{color:var(--muted);font:11px var(--mono);font-variant-numeric:tabular-nums}
+.history-pagination>div{display:flex;gap:7px}
+.history-pagination button{min-width:72px;min-height:38px}
+.history-pagination button:disabled{opacity:.35;cursor:not-allowed}
+@media(max-width:560px){.history-pagination{padding:9px 10px;gap:8px}.history-pagination>span{font-size:9px}.history-pagination>div{gap:5px}.history-pagination button{min-width:58px;min-height:36px;padding:6px 8px;font-size:10px}}
