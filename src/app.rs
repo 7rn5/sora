@@ -316,6 +316,8 @@ pub fn App() -> impl IntoView {
     let (editing_solve_id, set_editing_solve_id) = signal(None::<u64>);
     let (solve_search, set_solve_search) = signal(String::new());
     let (solve_sort, set_solve_sort) = signal("newest".to_string());
+    let (selected_solve_ids, set_selected_solve_ids) =
+        signal(std::collections::HashSet::<u64>::new());
     let (distribution_bucket_ms, set_distribution_bucket_ms) = signal(5_000_u64);
     let (scramble_diagram_visible, set_scramble_diagram_visible) = signal(preferences.get_untracked().show_scramble_diagram);
     let (target_single_input, set_target_single_input) = signal(initial_single_goal);
@@ -1633,6 +1635,77 @@ pub fn App() -> impl IntoView {
         entries
     };
     let visible_history_count = move || filtered_solves().len();
+    let selected_solve_count = move || {
+        let current = preferences.get();
+        let puzzle_key = selected_puzzle.get().key;
+        let selected = selected_solve_ids.get();
+        solves.get().iter()
+            .filter(|solve| {
+                solve.session_id == current.active_session_id
+                    && solve.puzzle_key == puzzle_key
+                    && selected.contains(&solve.id)
+            })
+            .count()
+    };
+    let toggle_solve_selection = move |solve_id: u64| {
+        let mut selected = selected_solve_ids.get_untracked();
+        if !selected.insert(solve_id) {
+            selected.remove(&solve_id);
+        }
+        set_selected_solve_ids.set(selected);
+    };
+    let select_visible_solves = move |_| {
+        let mut selected = selected_solve_ids.get_untracked();
+        for solve in filtered_solves() {
+            selected.insert(solve.id);
+        }
+        set_selected_solve_ids.set(selected);
+        set_status_message.set("表示中の記録を選択しました".to_string());
+    };
+    let clear_solve_selection = move |_| {
+        set_selected_solve_ids.set(std::collections::HashSet::new());
+    };
+    let delete_selected_solves = move |_| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中は記録を一括削除できません".to_string());
+            return;
+        }
+
+        let selected = selected_solve_ids.get_untracked();
+        let current = preferences.get_untracked();
+        let puzzle_key = selected_puzzle.get_untracked().key;
+        let mut entries = solves.get_untracked();
+        let ids_to_delete = entries.iter()
+            .filter(|solve| {
+                solve.session_id == current.active_session_id
+                    && solve.puzzle_key == puzzle_key
+                    && selected.contains(&solve.id)
+            })
+            .map(|solve| solve.id)
+            .collect::<std::collections::HashSet<_>>();
+        if ids_to_delete.is_empty() {
+            set_selected_solve_ids.set(std::collections::HashSet::new());
+            set_status_message.set("削除する記録が選択されていません".to_string());
+            return;
+        }
+
+        let Some(window) = web_sys::window() else { return; };
+        let confirmation = format!(
+            "現在のセッションから選択した{}件の記録を削除します。この操作は元に戻せません。続行しますか？",
+            ids_to_delete.len()
+        );
+        if !window.confirm_with_message(&confirmation).unwrap_or(false) {
+            return;
+        }
+
+        let before_count = entries.len();
+        entries.retain(|solve| !ids_to_delete.contains(&solve.id));
+        let deleted_count = before_count - entries.len();
+        set_solves.set(entries.clone());
+        save_snapshot(&entries);
+        set_selected_solve_ids.set(std::collections::HashSet::new());
+        set_status_message.set(format!("{}件の記録を削除しました", deleted_count));
+    };
 
     let stat = move || stats::calculate(&selected_solves());
     let history_count = move || selected_solves().len();
@@ -2444,8 +2517,14 @@ pub fn App() -> impl IntoView {
                                     </select>
                                     <button class="secondary-button" disabled=move || solve_search.get().is_empty() on:click=move |_| set_solve_search.set(String::new())>"検索解除"</button>
                                 </div>
+                                <div class="bulk-selection-toolbar">
+                                    <span>{selected_solve_count}" 件選択"</span>
+                                    <button class="secondary-button" disabled=move || visible_history_count() == 0 on:click=select_visible_solves>"表示中をすべて選択"</button>
+                                    <button class="secondary-button" disabled=move || selected_solve_count() == 0 on:click=clear_solve_selection>"選択解除"</button>
+                                    <button class="danger-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=delete_selected_solves>"選択した記録を削除"</button>
+                                </div>
                                 <section class="panel times-panel">
-                                    <div class="times-header"><span>"番号"</span><span>"タイム"</span><span>"スクランブル"</span><span>"操作"</span></div>
+                                    <div class="times-header"><span>"選択 / 番号"</span><span>"タイム"</span><span>"スクランブル"</span><span>"操作"</span></div>
                                     {move || {
                                         let entries = filtered_solves();
                                         let personal_best_ms = selected_solves().iter().filter_map(Solve::effective_time_ms).min();
@@ -2469,7 +2548,16 @@ pub fn App() -> impl IntoView {
                                                 let is_personal_best = solve.effective_time_ms().is_some_and(|time| Some(time) == personal_best_ms);
                                                 view! {
                                                     <div class="times-row">
-                                                        <span class="row-number">{format!("{:03}", solve_number)}</span>
+                                                        <div class="row-number-cell">
+                                                            <button
+                                                                class="row-select"
+                                                                class:chosen=move || selected_solve_ids.get().contains(&solve_id)
+                                                                title="記録を選択 / 解除"
+                                                                aria-label="記録を選択または解除"
+                                                                on:click=move |_| toggle_solve_selection(solve_id)
+                                                            >{move || if selected_solve_ids.get().contains(&solve_id) { "✓".to_string() } else { "□".to_string() }}</button>
+                                                            <span class="row-number">{format!("{:03}", solve_number)}</span>
+                                                        </div>
                                                         <div class="row-time-cell">
                                                             <strong class="row-time">{time_text}</strong>
                                                             {if !phase_summary.is_empty() {
