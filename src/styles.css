@@ -696,3 +696,36 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .metronome-beats span.active{background:var(--accent);border-color:var(--accent);transform:scale(1.25)}
 .metronome-indicator small{font:10px var(--mono);font-variant-numeric:tabular-nums}
 @media(max-width:560px){.metronome-indicator{min-height:22px}.metronome-beats{gap:5px}.metronome-beats span{width:7px;height:7px}.metronome-indicator small{font-size:9px}}
+
+
+/* Mobile solve history uses readable stacked cards rather than a wide table. */
+@media(max-width:560px){
+  .times-panel{display:flex;flex-direction:column;gap:8px;overflow:visible;padding:8px;background:transparent;border:0;box-shadow:none}
+  .times-header{display:none}
+  .times-row{
+    display:grid;
+    grid-template-columns:38px minmax(0,1fr);
+    grid-template-rows:auto auto auto;
+    min-width:0;
+    min-height:0;
+    gap:8px 10px;
+    margin:0;
+    padding:12px 10px;
+    border:1px solid var(--line);
+    border-radius:10px;
+    background:var(--surface);
+  }
+  .row-number-cell{grid-column:1;grid-row:1 / span 2;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:7px;padding-top:2px}
+  .row-number-cell .row-number{font-size:10px}
+  .row-select{flex:0 0 28px;width:28px;height:28px;font-size:13px}
+  .row-time-cell{grid-column:2;grid-row:1;display:flex;align-items:center;flex-wrap:wrap;gap:5px 7px;min-width:0}
+  .row-time{font-size:15px}
+  .row-scramble-cell{grid-column:2;grid-row:2;display:flex;flex-direction:column;gap:6px;min-width:0;padding:0}
+  .row-scramble{display:block;white-space:normal;overflow-wrap:anywhere;font-size:11px;line-height:1.65}
+  .solve-comment-input{width:100%;min-width:0;min-height:36px;font-size:11px}
+  .solve-timestamp,.solve-tps{font-size:10px}
+  .row-actions{grid-column:1/-1;grid-row:3;display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:6px;margin-top:3px}
+  .row-actions button{min-width:36px;min-height:36px;padding:6px 8px;font-size:10px}
+  .row-actions .row-edit,.row-actions .row-replay{min-width:36px;min-height:36px;font-size:14px}
+  .row-actions .row-delete{min-width:36px;min-height:36px;font-size:16px}
+}
