@@ -152,13 +152,17 @@ fn append_solve(
     session_id: String,
     penalty: Penalty,
     split_times_ms: Vec<u64>,
-) {
+) -> bool {
     let mut entries = solves.get_untracked();
+    let previous_best = entries.iter()
+        .filter(|solve| solve.session_id == session_id && solve.puzzle_key == puzzle_key)
+        .filter_map(stats::normalized_time_ms)
+        .min();
     let now = wall_clock_ms();
     let id = now
         .saturating_mul(1_000)
         .saturating_add(entries.len() as u64);
-    entries.push(Solve {
+    let new_solve = Solve {
         id,
         time_ms: duration_ms,
         scramble,
@@ -168,13 +172,17 @@ fn append_solve(
         penalty,
         timestamp_ms: now,
         split_times_ms,
-    });
+    };
+    let is_new_personal_best = stats::normalized_time_ms(&new_solve)
+        .is_some_and(|time| previous_best.is_none_or(|best| time < best));
+    entries.push(new_solve);
     if entries.len() > 2_000 {
         let excess = entries.len() - 2_000;
         entries.drain(0..excess);
     }
     set_solves.set(entries.clone());
     save_snapshot(&entries);
+    is_new_personal_best
 }
 
 fn start_timer(
