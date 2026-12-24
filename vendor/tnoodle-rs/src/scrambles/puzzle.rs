@@ -108,6 +108,17 @@ pub trait PuzzleState: Clone + Eq + Hash + Debug + Send + Sync {
             .collect()
     }
 
+    /// The same successor names as owned or static borrowed strings.
+    ///
+    /// Random-turn generators use this to avoid cloning static move names on every turn.
+    /// The default preserves the existing behaviour for puzzles with dynamically built names.
+    fn scramble_successor_names_cow(&self) -> Vec<Cow<'static, str>> {
+        self.scramble_successor_names()
+            .into_iter()
+            .map(Cow::Owned)
+            .collect()
+    }
+
     /// Applies one move.
     fn apply(&self, mv: &str) -> Result<Self, InvalidMoveError> {
         self.successors_by_name()
@@ -366,20 +377,22 @@ pub(crate) fn generate_random_turns<S: PuzzleState>(
 ) -> PuzzleStateAndGenerator<S> {
     let mut ab = AlgorithmBuilder::with_state(MergingMode::NoMerging, solved);
     while ab.total_cost() < move_count {
-        let mut successors = ab.state().scramble_successor_names();
+        let mut successors = ab.state().scramble_successor_names_cow();
         let mv = loop {
-            let mv = choose(r, successors.iter().cloned())
+            let (index, mv) = choose(r, successors.iter().enumerate())
                 .expect("a puzzle state always has a non-redundant move");
-            // If this move happens to be redundant, there is no reason to try it again.
-            successors.retain(|m| *m != mv);
+            let mv = mv.clone();
             if !ab
-                .is_redundant(&mv)
+                .is_redundant(mv.as_ref())
                 .expect("scramble successors are valid moves")
             {
                 break mv;
             }
+            // Preserve the original candidate order and remove every duplicate name.
+            successors.retain(|candidate| candidate.as_ref() != mv.as_ref());
+            debug_assert!(index < successors.len() + 1);
         };
-        ab.append_move(&mv)
+        ab.append_move(mv.as_ref())
             .expect("scramble successors are valid moves");
     }
     ab.state_and_generator()
