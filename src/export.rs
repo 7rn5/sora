@@ -271,6 +271,153 @@ pub fn parse_csv_document(raw: &str) -> Result<CsvImportDocument, String> {
     })
 }
 
+const ALGORITHM_CSV_HEADER: [&str; 15] = [
+    "Name", "Category", "Puzzle", "Algorithm", "Notes",
+    "Created At (ms)", "Last Practiced At (ms)", "Due At (ms)",
+    "Repetitions", "Interval Days", "Review Count", "Again Count",
+    "Hard Count", "Good Count", "Easy Count",
+];
+
+pub fn algorithm_csv_document(algorithms: &[SavedAlgorithm]) -> String {
+    let mut csv = String::from("\u{FEFF}");
+    csv.push_str(&ALGORITHM_CSV_HEADER.join(","));
+    csv.push_str("\r\n");
+
+    for algorithm in algorithms {
+        let fields = [
+            algorithm.name.clone(),
+            algorithm.category.clone(),
+            algorithm.puzzle_key.clone(),
+            algorithm.algorithm.clone(),
+            algorithm.notes.clone(),
+            algorithm.created_at_ms.to_string(),
+            algorithm.last_practiced_at_ms.map(|value| value.to_string()).unwrap_or_default(),
+            algorithm.due_at_ms.to_string(),
+            algorithm.repetitions.to_string(),
+            algorithm.interval_days.to_string(),
+            algorithm.review_count.to_string(),
+            algorithm.again_count.to_string(),
+            algorithm.hard_count.to_string(),
+            algorithm.good_count.to_string(),
+            algorithm.easy_count.to_string(),
+        ];
+        csv.push_str(&fields.iter().map(|field| csv_escape(field)).collect::<Vec<_>>().join(","));
+        csv.push_str("\r\n");
+    }
+    csv
+}
+
+/// Parses a Sora algorithm library CSV. IDs are regenerated to avoid collisions.
+pub fn parse_algorithm_csv_document(raw: &str, imported_at_ms: u64) -> Result<Vec<SavedAlgorithm>, String> {
+    if raw.len() > 5 * 1024 * 1024 {
+        return Err("アルゴリズムCSVは5MB以下にしてください".to_string());
+    }
+
+    let mut rows = parse_delimited_rows(raw, ',')?;
+    if rows.is_empty() {
+        return Err("アルゴリズムCSVにデータがありません".to_string());
+    }
+    if rows.remove(0).iter().map(String::as_str).collect::<Vec<_>>() != ALGORITHM_CSV_HEADER {
+        return Err("SoraのアルゴリズムCSV形式ではありません。ヘッダーを確認してください".to_string());
+    }
+    if rows.is_empty() {
+        return Err("アルゴリズムCSVにケースがありません".to_string());
+    }
+    if rows.len() > 500 {
+        return Err("一度に読み込めるアルゴリズムは500件までです".to_string());
+    }
+
+    let mut algorithms = Vec::with_capacity(rows.len());
+    let mut seen = std::collections::HashSet::<(String, String, String, String)>::new();
+
+    for (index, fields) in rows.into_iter().enumerate() {
+        let row_number = index + 2;
+        if fields.len() != ALGORITHM_CSV_HEADER.len() {
+            return Err(format!("{}行目の列数が正しくありません", row_number));
+        }
+        let name = csv_unescape_formula_prefix(&fields[0]).trim().to_string();
+        let category = csv_unescape_formula_prefix(&fields[1]).trim().to_string();
+        let puzzle_key = fields[2].trim().to_string();
+        let algorithm = csv_unescape_formula_prefix(&fields[3]).trim().to_string();
+        let notes = csv_unescape_formula_prefix(&fields[4]).to_string();
+
+        if name.is_empty() || name.chars().count() > 48 {
+            return Err(format!("{}行目のケース名が正しくありません", row_number));
+        }
+        if !matches!(category.as_str(), "OLL" | "PLL" | "F2L" | "ZBLL" | "CLL" | "Other") {
+            return Err(format!("{}行目のカテゴリが正しくありません", row_number));
+        }
+        if notes.chars().count() > 500 || algorithm.is_empty() || algorithm.chars().count() > 256 {
+            return Err(format!("{}行目のメモまたは手順が長すぎます", row_number));
+        }
+        let Some(puzzle) = crate::scramble::PUZZLES.iter().find(|puzzle| puzzle.key == puzzle_key).copied() else {
+            return Err(format!("{}行目の種目「{}」には対応していません", row_number, puzzle_key));
+        };
+        crate::scramble::validate_scramble(puzzle, &algorithm)
+            .map_err(|error| format!("{}行目の手順が正しくありません: {}", row_number, error))?;
+
+        let created_at_ms = fields[5].trim().parse::<u64>()
+            .map_err(|_| format!("{}行目の作成日時が正しくありません", row_number))?;
+        let last_practiced_at_ms = if fields[6].trim().is_empty() {
+            None
+        } else {
+            Some(fields[6].trim().parse::<u64>()
+                .map_err(|_| format!("{}行目の最終練習日時が正しくありません", row_number))?)
+        };
+        let due_at_ms = fields[7].trim().parse::<u64>()
+            .map_err(|_| format!("{}行目の復習予定日時が正しくありません", row_number))?;
+        let parse_counter = |field: &str, label: &str| {
+            field.trim().parse::<u32>()
+                .map_err(|_| format!("{}行目の{}が正しくありません", row_number, label))
+        };
+        let repetitions = parse_counter(&fields[8], "連続成功数")?;
+        let interval_days = parse_counter(&fields[9], "復習間隔")?;
+        let review_count = parse_counter(&fields[10], "レビュー数")?;
+        let again_count = parse_counter(&fields[11], "Again数")?;
+        let hard_count = parse_counter(&fields[12], "Hard数")?;
+        let good_count = parse_counter(&fields[13], "Good数")?;
+        let easy_count = parse_counter(&fields[14], "Easy数")?;
+        let grade_total = u64::from(again_count)
+            + u64::from(hard_count)
+            + u64::from(good_count)
+            + u64::from(easy_count);
+        if review_count != u32::MAX && grade_total > u64::from(review_count) {
+            return Err(format!("{}行目の評価履歴がレビュー数を超えています", row_number));
+        }
+        if repetitions > review_count {
+            return Err(format!("{}行目の連続成功数がレビュー数を超えています", row_number));
+        }
+
+        let duplicate_key = (name.to_lowercase(), category.clone(), puzzle_key.clone(), algorithm.clone());
+        if !seen.insert(duplicate_key) {
+            continue;
+        }
+        algorithms.push(SavedAlgorithm {
+            id: format!("algorithm-import-{}-{}", imported_at_ms, index),
+            name,
+            category,
+            puzzle_key,
+            algorithm,
+            notes,
+            created_at_ms,
+            last_practiced_at_ms,
+            due_at_ms,
+            repetitions,
+            interval_days,
+            review_count,
+            again_count,
+            hard_count,
+            good_count,
+            easy_count,
+        });
+    }
+
+    if algorithms.is_empty() {
+        return Err("新しく読み込めるアルゴリズムはありません".to_string());
+    }
+    Ok(algorithms)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TimerHistoryImportDocument {
     pub sessions: Vec<Session>,
@@ -815,6 +962,54 @@ mod tests {
             "properties": {"sessionData": "{\"1\":{\"name\":\"PLL\",\"opt\":{\"scrType\":\"pll\"}}}"}
         }"#;
         assert!(parse_cstimer_json(raw, 1_800_000_000_000).is_err());
+    }
+
+    #[test]
+    fn algorithm_csv_round_trip_preserves_notes_and_review_history() {
+        let algorithms = vec![SavedAlgorithm {
+            id: "algorithm-1".to_string(),
+            name: "Sune, right".to_string(),
+            category: "OLL".to_string(),
+            puzzle_key: "333".to_string(),
+            algorithm: "R U R' U R U2 R'".to_string(),
+            notes: "line one, \"quoted\"\nline two".to_string(),
+            created_at_ms: 1_700_000_000_000,
+            last_practiced_at_ms: Some(1_700_000_100_000),
+            due_at_ms: 1_700_086_500_000,
+            repetitions: 3,
+            interval_days: 8,
+            review_count: 5,
+            again_count: 2,
+            hard_count: 1,
+            good_count: 1,
+            easy_count: 1,
+        }];
+        let csv = algorithm_csv_document(&algorithms);
+        let imported = parse_algorithm_csv_document(&csv, 1_800_000_000_000)
+            .expect("algorithm CSV should parse");
+        assert_eq!(imported.len(), 1);
+        assert_eq!(imported[0].name, algorithms[0].name);
+        assert_eq!(imported[0].notes, algorithms[0].notes);
+        assert_eq!(imported[0].review_count, 5);
+        assert_eq!(imported[0].again_count, 2);
+        assert_eq!(imported[0].easy_count, 1);
+        assert_eq!(imported[0].last_practiced_at_ms, algorithms[0].last_practiced_at_ms);
+        assert_ne!(imported[0].id, algorithms[0].id);
+    }
+
+    #[test]
+    fn algorithm_csv_rejects_invalid_algorithms_and_inconsistent_review_counts() {
+        let invalid = concat!(
+            "Name,Category,Puzzle,Algorithm,Notes,Created At (ms),Last Practiced At (ms),Due At (ms),Repetitions,Interval Days,Review Count,Again Count,Hard Count,Good Count,Easy Count\n",
+            "\"Bad\",\"OLL\",\"333\",\"not-a-move\",\"\",\"1700000000000\",\"\",\"1700000000000\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\",\"0\"\n"
+        );
+        assert!(parse_algorithm_csv_document(invalid, 1_800_000_000_000).is_err());
+
+        let inconsistent = concat!(
+            "Name,Category,Puzzle,Algorithm,Notes,Created At (ms),Last Practiced At (ms),Due At (ms),Repetitions,Interval Days,Review Count,Again Count,Hard Count,Good Count,Easy Count\n",
+            "\"Sune\",\"OLL\",\"333\",\"R U R' U R U2 R'\",\"\",\"1700000000000\",\"\",\"1700000000000\",\"0\",\"0\",\"1\",\"2\",\"0\",\"0\",\"0\"\n"
+        );
+        assert!(parse_algorithm_csv_document(inconsistent, 1_800_000_000_000).is_err());
     }
 
     #[test]
