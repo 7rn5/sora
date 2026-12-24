@@ -206,6 +206,11 @@ impl SkewbSolver {
         Self
     }
 
+    /// Builds the lookup tables now instead of on the first solve.
+    pub fn init() {
+        let _ = &*TABLES;
+    }
+
     /// A uniformly random Skewb position.
     pub fn random_state(&self, r: &mut dyn RandomSource) -> SkewbSolverState {
         let perm = r.next_int_bounded(SKEWB_PERMUTATIONS as i32);
