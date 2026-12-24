@@ -1654,7 +1654,7 @@ pub fn App() -> impl IntoView {
         }
         set_selected_solve_ids.set(selected);
     };
-    let select_visible_solves = move |_| {
+    let select_visible_solves = move |_: web_sys::MouseEvent| {
         let mut selected = selected_solve_ids.get_untracked();
         for solve in filtered_solves() {
             selected.insert(solve.id);
@@ -1662,10 +1662,10 @@ pub fn App() -> impl IntoView {
         set_selected_solve_ids.set(selected);
         set_status_message.set("表示中の記録を選択しました".to_string());
     };
-    let clear_solve_selection = move |_| {
+    let clear_solve_selection = move |_: web_sys::MouseEvent| {
         set_selected_solve_ids.set(std::collections::HashSet::new());
     };
-    let delete_selected_solves = move |_| {
+    let delete_selected_solves = move |_: web_sys::MouseEvent| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             set_status_message.set("計測中は記録を一括削除できません".to_string());
             return;
