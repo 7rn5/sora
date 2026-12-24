@@ -61,7 +61,7 @@ fn RailIcon(name: &'static str) -> impl IntoView {
                 <rect x="15.5" y="5" width="3.5" height="14" rx="1.5" fill="currentColor" />
             </svg>
         }.into_any(),
-        "scramble" => view! {
+        "generator" => view! {
             <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="m8 6-6 6 6 6M16 6l6 6-6 6M14 4l-4 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
@@ -3275,7 +3275,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                             <span class="rail-icon"><RailIcon name="statistics"/></span><span class="rail-text">"統計"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::ScrambleGenerator on:click=move |_| navigate(Page::ScrambleGenerator) title="スクランブル生成">
-                            <span class="rail-icon"><RailIcon name="scramble"/></span><span class="rail-text">"スクランブル生成"</span>
+                            <span class="rail-icon"><RailIcon name="generator"/></span><span class="rail-text">"スクランブル生成"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::Tools on:click=move |_| navigate(Page::Tools) title="ツール">
                             <span class="rail-icon"><RailIcon name="tools"/></span><span class="rail-text">"ツール"</span>
