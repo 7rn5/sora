@@ -231,6 +231,9 @@ impl TryFrom<CompactPreferences> for Preferences {
     }
 }
 
+use wasm_bindgen::prelude::*;
+
+
 fn browser_storage() -> Result<web_sys::Storage, String> {
     web_sys::window()
         .ok_or_else(|| "ブラウザーのウィンドウを取得できません。".to_string())?
@@ -239,46 +242,16 @@ fn browser_storage() -> Result<web_sys::Storage, String> {
         .ok_or_else(|| "LocalStorageを利用できません。".to_string())
 }
 
-fn encode_base64(bytes: &[u8]) -> Result<String, String> {
-    let binary = bytes.iter().map(|byte| char::from(*byte)).collect::<String>();
-    web_sys::window()
-        .ok_or_else(|| "ブラウザーのウィンドウを取得できません。".to_string())?
-        .btoa(&binary)
-        .map_err(|error| format!("バイナリデータを符号化できません: {error:?}"))
+fn log_storage_error(message: &str, error: &str) {
+    web_sys::console::error_1(&format!("sora: {message}: {error}").into());
 }
 
-fn decode_base64(value: &str) -> Result<Vec<u8>, String> {
+fn decode_legacy_base64(value: &str) -> Result<Vec<u8>, String> {
     let binary = web_sys::window()
         .ok_or_else(|| "ブラウザーのウィンドウを取得できません。".to_string())?
         .atob(value)
-        .map_err(|error| format!("保存データのBase64が不正です: {error:?}"))?;
+        .map_err(|error| format!("旧PostcardデータのBase64が不正です: {error:?}"))?;
     Ok(binary.chars().map(|character| character as u8).collect())
-}
-
-fn load_postcard<T: for<'de> Deserialize<'de>>(key: &str) -> Result<Option<T>, String> {
-    let storage = browser_storage()?;
-    let Some(encoded) = storage.get_item(key)
-        .map_err(|error| format!("保存データを読み込めません: {error:?}"))?
-    else {
-        return Ok(None);
-    };
-    let bytes = decode_base64(&encoded)?;
-    postcard::from_bytes(&bytes)
-        .map(Some)
-        .map_err(|error| format!("Postcardデータを読み込めません: {error}"))
-}
-
-fn save_postcard<T: Serialize>(key: &str, value: &T) -> Result<(), String> {
-    let bytes = postcard::to_allocvec(value)
-        .map_err(|error| format!("Postcardデータを生成できません: {error}"))?;
-    let encoded = encode_base64(&bytes)?;
-    browser_storage()?
-        .set_item(key, &encoded)
-        .map_err(|error| format!("Postcardデータを保存できません: {error:?}"))
-}
-
-fn log_storage_error(message: &str, error: &str) {
-    web_sys::console::error_1(&format!("sora: {message}: {error}").into());
 }
 
 fn read_legacy_json<T: for<'de> Deserialize<'de>>(key: &str) -> Result<Option<T>, String> {
@@ -292,35 +265,153 @@ fn read_legacy_json<T: for<'de> Deserialize<'de>>(key: &str) -> Result<Option<T>
         .map_err(|error| format!("旧JSONデータを解析できません: {error}"))
 }
 
-pub fn load_solves() -> Vec<Solve> {
-    match load_postcard::<CompactSolveHistory>(SOLVES_POSTCARD_KEY) {
-        Ok(Some(history)) if history.version == STORAGE_FORMAT_VERSION => {
-            let mut solves = Vec::with_capacity(history.solves.len());
-            for compact in history.solves {
-                match Solve::try_from(compact) {
-                    Ok(solve) => solves.push(solve),
-                    Err(error) => {
-                        log_storage_error("solve履歴の復元に失敗しました", &error);
-                        return Vec::new();
-                    }
+#[wasm_bindgen(inline_js = r#"
+let soraDbPromise;
+function soraOpenDb() {
+    if (!soraDbPromise) {
+        soraDbPromise = new Promise((resolve, reject) => {
+            const request = indexedDB.open("sora-binary-storage", 1);
+            request.onupgradeneeded = () => {
+                const db = request.result;
+                if (!db.objectStoreNames.contains("records")) {
+                    db.createObjectStore("records");
                 }
+            };
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error || new Error("IndexedDBを開けません"));
+            request.onblocked = () => reject(new Error("IndexedDBの更新がブロックされました"));
+        });
+    }
+    return soraDbPromise;
+}
+export async function soraIdbGet(key) {
+    const db = await soraOpenDb();
+    return await new Promise((resolve, reject) => {
+        const transaction = db.transaction("records", "readonly");
+        const request = transaction.objectStore("records").get(key);
+        request.onsuccess = () => resolve(request.result === undefined ? null : request.result);
+        request.onerror = () => reject(request.error || new Error("IndexedDBの読み込みに失敗しました"));
+        transaction.onabort = () => reject(transaction.error || new Error("IndexedDBの読み込みが中断されました"));
+    });
+}
+export async function soraIdbSet(key, bytes) {
+    const db = await soraOpenDb();
+    await new Promise((resolve, reject) => {
+        const transaction = db.transaction("records", "readwrite");
+        transaction.objectStore("records").put(bytes, key);
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error || new Error("IndexedDBの保存に失敗しました"));
+        transaction.onabort = () => reject(transaction.error || new Error("IndexedDBの保存が中断されました"));
+    });
+}
+"#)]
+extern "C" {
+    #[wasm_bindgen(catch, js_name = soraIdbGet)]
+    async fn idb_get(key: &str) -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>;
+
+    #[wasm_bindgen(catch, js_name = soraIdbSet)]
+    async fn idb_set(key: &str, bytes: &js_sys::Uint8Array) -> Result<(), wasm_bindgen::JsValue>;
+}
+
+async fn read_idb_bytes(key: &str) -> Result<Option<Vec<u8>>, String> {
+    use wasm_bindgen_futures::JsFuture;
+    let value = JsFuture::from(idb_get(key))
+        .await
+        .map_err(|error| format!("IndexedDBを読み込めません: {error:?}"))?;
+    if value.is_null() || value.is_undefined() {
+        return Ok(None);
+    }
+    Ok(Some(js_sys::Uint8Array::new(&value).to_vec()))
+}
+
+async fn write_idb_bytes(key: &str, bytes: Vec<u8>) -> Result<(), String> {
+    use wasm_bindgen_futures::JsFuture;
+    let array = js_sys::Uint8Array::from(bytes.as_slice());
+    JsFuture::from(idb_set(key, &array))
+        .await
+        .map_err(|error| format!("IndexedDBへ保存できません: {error:?}"))?;
+    Ok(())
+}
+
+async fn load_postcard<T: for<'de> Deserialize<'de>>(key: &str) -> Result<Option<T>, String> {
+    let Some(bytes) = read_idb_bytes(key).await? else {
+        return Ok(None);
+    };
+    postcard::from_bytes(&bytes)
+        .map(Some)
+        .map_err(|error| format!("IndexedDBのPostcardデータを読み込めません: {error}"))
+}
+
+async fn save_postcard<T: Serialize>(key: &str, value: &T) -> Result<(), String> {
+    let bytes = postcard::to_allocvec(value)
+        .map_err(|error| format!("Postcardデータを生成できません: {error}"))?;
+    write_idb_bytes(key, bytes).await
+}
+
+async fn migrate_old_postcard<T: for<'de> Deserialize<'de> + Serialize>(
+    old_key: &str,
+    new_key: &str,
+) -> Result<Option<T>, String> {
+    let storage = browser_storage()?;
+    let Some(encoded) = storage.get_item(old_key)
+        .map_err(|error| format!("旧Postcardデータを読み込めません: {error:?}"))?
+    else {
+        return Ok(None);
+    };
+    let bytes = decode_legacy_base64(&encoded)?;
+    let value: T = postcard::from_bytes(&bytes)
+        .map_err(|error| format!("旧Postcardデータを解析できません: {error}"))?;
+    save_postcard(new_key, &value).await?;
+    storage.remove_item(old_key)
+        .map_err(|error| format!("旧Postcardデータを削除できません: {error:?}"))?;
+    Ok(Some(value))
+}
+
+fn remove_legacy_keys(postcard_key: &str, json_key: &str) {
+    if let Ok(storage) = browser_storage() {
+        let _ = storage.remove_item(postcard_key);
+        let _ = storage.remove_item(json_key);
+    }
+}
+
+fn decode_solves(history: CompactSolveHistory) -> Result<Vec<Solve>, String> {
+    if history.version != STORAGE_FORMAT_VERSION {
+        return Err(format!("未対応のsolve保存形式です: {}", history.version));
+    }
+    history.solves.into_iter().map(Solve::try_from).collect()
+}
+
+async fn load_solves_async() -> Vec<Solve> {
+    match load_postcard::<CompactSolveHistory>(SOLVES_POSTCARD_KEY).await {
+        Ok(Some(history)) => match decode_solves(history) {
+            Ok(solves) => {
+                remove_legacy_keys(SOLVES_POSTCARD_KEY, SOLVES_KEY);
+                return solves;
             }
-            return solves;
-        }
-        Ok(Some(history)) => log_storage_error(
-            "未対応のsolve保存形式です",
-            &format!("version={}", history.version),
-        ),
+            Err(error) => log_storage_error("IndexedDB履歴を復元できません", &error),
+        },
         Ok(None) => {}
-        Err(error) => log_storage_error("Postcard履歴を読み込めません", &error),
+        Err(error) => log_storage_error("IndexedDB履歴を読み込めません", &error),
+    }
+
+    match migrate_old_postcard::<CompactSolveHistory>(
+        "sora.solves.postcard.v1",
+        SOLVES_POSTCARD_KEY,
+    ).await {
+        Ok(Some(history)) => match decode_solves(history) {
+            Ok(solves) => return solves,
+            Err(error) => log_storage_error("旧Postcard履歴を復元できません", &error),
+        },
+        Ok(None) => {}
+        Err(error) => log_storage_error("旧Postcard履歴の移行に失敗しました", &error),
     }
 
     match read_legacy_json::<Vec<Solve>>(SOLVES_KEY) {
         Ok(Some(solves)) => {
-            if let Err(error) = save_solves(&solves) {
-                log_storage_error("旧JSON履歴のPostcard移行に失敗しました", &error);
-            } else if let Ok(storage) = browser_storage() {
-                let _ = storage.remove_item(SOLVES_KEY);
+            if let Err(error) = save_solves_async(&solves).await {
+                log_storage_error("旧JSON履歴のIndexedDB移行に失敗しました", &error);
+            } else {
+                remove_legacy_keys("sora.solves.postcard.v1", SOLVES_KEY);
             }
             solves
         }
@@ -332,24 +423,29 @@ pub fn load_solves() -> Vec<Solve> {
     }
 }
 
-pub fn save_solves(solves: &[Solve]) -> Result<(), String> {
-    let compact_solves = solves.iter()
-        .map(CompactSolve::try_from)
-        .collect::<Result<Vec<_>, _>>()?;
-    save_postcard(SOLVES_POSTCARD_KEY, &CompactSolveHistory {
-        version: STORAGE_FORMAT_VERSION,
-        solves: compact_solves,
-    })
-}
-
-pub fn load_preferences() -> Preferences {
-    match load_postcard::<CompactPreferences>(PREFERENCES_POSTCARD_KEY) {
-        Ok(Some(preferences)) => match Preferences::try_from(preferences) {
-            Ok(preferences) => return preferences,
-            Err(error) => log_storage_error("Postcard設定を復元できません", &error),
+async fn load_preferences_async() -> Preferences {
+    match load_postcard::<CompactPreferences>(PREFERENCES_POSTCARD_KEY).await {
+        Ok(Some(compact)) => match Preferences::try_from(compact) {
+            Ok(preferences) => {
+                remove_legacy_keys(PREFERENCES_POSTCARD_KEY, PREFERENCES_KEY);
+                return preferences;
+            }
+            Err(error) => log_storage_error("IndexedDB設定を復元できません", &error),
         },
         Ok(None) => {}
-        Err(error) => log_storage_error("Postcard設定を読み込めません", &error),
+        Err(error) => log_storage_error("IndexedDB設定を読み込めません", &error),
+    }
+
+    match migrate_old_postcard::<CompactPreferences>(
+        "sora.preferences.postcard.v1",
+        PREFERENCES_POSTCARD_KEY,
+    ).await {
+        Ok(Some(compact)) => match Preferences::try_from(compact) {
+            Ok(preferences) => return preferences,
+            Err(error) => log_storage_error("旧Postcard設定を復元できません", &error),
+        },
+        Ok(None) => {}
+        Err(error) => log_storage_error("旧Postcard設定の移行に失敗しました", &error),
     }
 
     let mut preferences = match read_legacy_json::<Preferences>(PREFERENCES_KEY) {
@@ -365,15 +461,55 @@ pub fn load_preferences() -> Preferences {
         web_sys::console::info_1(&"sora: legacy palette migrated".into());
     }
 
-    if let Err(error) = save_preferences(&preferences) {
-        log_storage_error("旧JSON設定のPostcard移行に失敗しました", &error);
-    } else if let Ok(storage) = browser_storage() {
-        let _ = storage.remove_item(PREFERENCES_KEY);
+    if let Err(error) = save_preferences_async(&preferences).await {
+        log_storage_error("旧JSON設定のIndexedDB移行に失敗しました", &error);
+    } else {
+        remove_legacy_keys("sora.preferences.postcard.v1", PREFERENCES_KEY);
     }
     preferences
 }
 
+async fn save_solves_async(solves: &[Solve]) -> Result<(), String> {
+    let compact_solves = solves.iter()
+        .map(CompactSolve::try_from)
+        .collect::<Result<Vec<_>, _>>()?;
+    save_postcard(SOLVES_POSTCARD_KEY, &CompactSolveHistory {
+        version: STORAGE_FORMAT_VERSION,
+        solves: compact_solves,
+    }).await
+}
+
+async fn save_preferences_async(preferences: &Preferences) -> Result<(), String> {
+    let compact = CompactPreferences::try_from(preferences)?;
+    save_postcard(PREFERENCES_POSTCARD_KEY, &compact).await
+}
+
+pub async fn load_initial_data() -> (Vec<Solve>, Preferences) {
+    futures_util::future::join(load_solves_async(), load_preferences_async()).await
+}
+
+pub fn save_solves(solves: &[Solve]) -> Result<(), String> {
+    let compact_solves = solves.iter()
+        .map(CompactSolve::try_from)
+        .collect::<Result<Vec<_>, _>>()?;
+    let value = CompactSolveHistory {
+        version: STORAGE_FORMAT_VERSION,
+        solves: compact_solves,
+    };
+    wasm_bindgen_futures::spawn_local(async move {
+        if let Err(error) = save_postcard(SOLVES_POSTCARD_KEY, &value).await {
+            log_storage_error("solve履歴をIndexedDBへ保存できません", &error);
+        }
+    });
+    Ok(())
+}
+
 pub fn save_preferences(preferences: &Preferences) -> Result<(), String> {
     let compact = CompactPreferences::try_from(preferences)?;
-    save_postcard(PREFERENCES_POSTCARD_KEY, &compact)
+    wasm_bindgen_futures::spawn_local(async move {
+        if let Err(error) = save_postcard(PREFERENCES_POSTCARD_KEY, &compact).await {
+            log_storage_error("設定をIndexedDBへ保存できません", &error);
+        }
+    });
+    Ok(())
 }

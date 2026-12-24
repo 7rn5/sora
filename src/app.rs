@@ -305,10 +305,9 @@ fn apply_palette(current: &mut Preferences, preset: &str) {
 }
 
 #[component]
-pub fn App() -> impl IntoView {
+pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl IntoView {
     crate::api::install_global_api();
-    let (solves, set_solves) = signal(storage::load_solves());
-    let loaded_preferences = storage::load_preferences();
+    let (solves, set_solves) = signal(initial_solves);
     let initial_puzzle = PUZZLES.iter().copied()
         .find(|puzzle| puzzle.key == loaded_preferences.active_puzzle_key)
         .unwrap_or(PUZZLES[1]);
