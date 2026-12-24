@@ -20,6 +20,7 @@ pub struct Preferences {
     pub warning_color: String,
     pub danger_color: String,
     pub inspection_enabled: bool,
+    pub inspection_vibration_enabled: bool,
     pub compact_mode: bool,
     pub show_scramble_diagram: bool,
     pub timer_background: Option<String>,
@@ -52,6 +53,7 @@ impl Default for Preferences {
             warning_color: "#9a6700".to_string(),
             danger_color: "#c23a3a".to_string(),
             inspection_enabled: false,
+            inspection_vibration_enabled: false,
             compact_mode: false,
             show_scramble_diagram: false,
             timer_background: None,
@@ -85,6 +87,7 @@ mod tests {
         assert_eq!(preferences.target_single_ms, None);
         assert_eq!(preferences.target_ao5_ms, None);
         assert_eq!(preferences.daily_solve_goal, 0);
+        assert!(!preferences.inspection_vibration_enabled);
         assert!(!preferences.show_scramble_diagram);
     }
 }
