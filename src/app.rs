@@ -2329,6 +2329,9 @@ pub fn App() -> impl IntoView {
                                         let last_7 = activity.last_7_solves;
                                         let last_30 = activity.last_30_solves;
                                         let today_solves = activity.today_solves;
+                                        let today_time = timer::format_time_ms(activity.today_time_ms);
+                                        let last_7_time = timer::format_time_ms(activity.last_7_time_ms);
+                                        let last_30_time = timer::format_time_ms(activity.last_30_time_ms);
                                         let daily_goal = preferences.get().daily_solve_goal;
                                         let daily_goal_label = if daily_goal == 0 { "—".to_string() } else { daily_goal.to_string() };
                                         let daily_goal_progress = if daily_goal == 0 {
@@ -2370,6 +2373,9 @@ pub fn App() -> impl IntoView {
                                                 <div class="activity-metric"><small>"活動日数 / 30日"</small><strong>{active_days}" 日"</strong></div>
                                                 <div class="activity-metric"><small>"現在の連続日数"</small><strong>{current_streak}" 日"</strong></div>
                                                 <div class="activity-metric"><small>"最長連続日数"</small><strong>{longest_streak}" 日"</strong></div>
+                                                <div class="activity-metric"><small>"今日の計測時間"</small><strong>{today_time}</strong></div>
+                                                <div class="activity-metric"><small>"直近7日の計測時間"</small><strong>{last_7_time}</strong></div>
+                                                <div class="activity-metric"><small>"直近30日の計測時間"</small><strong>{last_30_time}</strong></div>
                                                 <div class="activity-metric activity-goal-metric">
                                                     <small>"今日 / 目標試技数"</small>
                                                     <strong>{format!("{} / {}", today_solves, daily_goal_label)}</strong>
