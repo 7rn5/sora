@@ -3232,10 +3232,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                         Page::Timer => view! {
                             <section class="timer-view">
                                 <div class="timer-page-heading">
-                                    <div>
-                                        <div class="eyebrow">"計測 / タイマー"</div>
-                                        <h1>"タイマー"</h1>
-                                    </div>
                                     <div class="timer-heading-actions">
                                         <span class="session-pill timer-session-pill">
                                             <span class="pulse-dot"></span>
