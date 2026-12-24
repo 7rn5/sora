@@ -1435,7 +1435,7 @@ pub fn App() -> impl IntoView {
                                             <div class="scramble-tools">
                                                 <span class="scramble-index">"次の問題"</span>
                                                 <button class="icon-button" aria-label="前のスクランブル" title="前のスクランブル" disabled=move || scramble_history_index.get() == 0 on:click=previous_scramble>"‹"</button>
-                                                <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || scramble_history_index.get() + 1 >= scramble_history.get().len() on:click=next_scramble>"›"</button>
+                                                <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || scramble_history_index.get() + 1 >= scramble_history.get().len() on:click=move |event: web_sys::MouseEvent| next_scramble(event)>"›"</button>
                                                 <button class="icon-button" aria-label="スクランブル図の表示切り替え" title="スクランブル図" class:icon-active=move || scramble_diagram_visible.get() on:click=move |_| {
                                                     let visible = !scramble_diagram_visible.get_untracked();
                                                     set_scramble_diagram_visible.set(visible);
