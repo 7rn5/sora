@@ -1348,6 +1348,10 @@ pub fn App() -> impl IntoView {
     };
     let rolling_ao5 = move || stats::rolling_averages(&selected_solves(), 5, 20);
     let rolling_ao12 = move || stats::rolling_averages(&selected_solves(), 12, 20);
+    let session_comparison = move || {
+        let current = preferences.get();
+        stats::compare_sessions(&solves.get(), &current.sessions, selected_puzzle.get().key)
+    };
 
     let mean_display = move || {
         stat()
@@ -2192,6 +2196,52 @@ pub fn App() -> impl IntoView {
                                         <div class="chart-caption"><span>"速い"</span><span>"古い → 新しい"</span><span>"遅い"</span></div>
                                     </section>
                                 </div>
+                                <section class="panel comparison-panel">
+                                    <div class="side-heading">
+                                        <span>"セッション比較"</span>
+                                        <span class="muted-count">"同じ種目 · 全セッション"</span>
+                                    </div>
+                                    <p class="comparison-description">"セッションを切り替えずに、練習ごとの記録を比較できます。"</p>
+                                    {move || {
+                                        let entries = session_comparison()
+                                            .into_iter()
+                                            .filter(|entry| entry.solve_count > 0)
+                                            .collect::<Vec<_>>();
+                                        if entries.is_empty() {
+                                            view! { <div class="empty-state"><span>"比較できる記録がありません。"</span></div> }.into_any()
+                                        } else {
+                                            let rows = entries.into_iter().map(|entry| {
+                                                let best = entry.best_single_ms
+                                                    .map(timer::format_time_ms)
+                                                    .unwrap_or_else(|| "—".to_string());
+                                                let mean = entry.mean_ms
+                                                    .map(timer::format_time_ms)
+                                                    .unwrap_or_else(|| "—".to_string());
+                                                let ao5 = entry.ao5_ms
+                                                    .map(timer::format_time_ms)
+                                                    .unwrap_or_else(|| "—".to_string());
+                                                view! {
+                                                    <div class="comparison-row">
+                                                        <strong class="comparison-session-name">{entry.session_name}</strong>
+                                                        <span><small>"試技"</small>{entry.solve_count}</span>
+                                                        <span><small>"Best"</small>{best}</span>
+                                                        <span><small>"Mean"</small>{mean}</span>
+                                                        <span><small>"AO5"</small>{ao5}</span>
+                                                        <span><small>"DNF"</small>{entry.dnf_count}</span>
+                                                    </div>
+                                                }
+                                            }).collect_view();
+                                            view! {
+                                                <div class="session-comparison-table">
+                                                    <div class="comparison-header">
+                                                        <span>"セッション"</span><span>"試技"</span><span>"Best"</span><span>"Mean"</span><span>"AO5"</span><span>"DNF"</span>
+                                                    </div>
+                                                    {rows}
+                                                </div>
+                                            }.into_any()
+                                        }
+                                    }}
+                                </section>
                                 <button class="secondary-button" on:click=move |_| navigate(Page::Times)>"タイム詳細を開く"</button>
                             </section>
                         }.into_any(),
