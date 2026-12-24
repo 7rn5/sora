@@ -346,7 +346,17 @@ async fn generate_many_via_worker(
         .map_err(|error| format!("Workerを起動できません: {error:?}"))?;
     let value = JsFuture::from(promise)
         .await
-        .map_err(|error| format!("Worker実行エラー: {error:?}"))?;
+        .map_err(|error| {
+            let message = error
+                .as_string()
+                .or_else(|| {
+                    Reflect::get(&error, &JsValue::from_str("message"))
+                        .ok()
+                        .and_then(|value| value.as_string())
+                })
+                .unwrap_or_else(|| format!("{error:?}"));
+            format!("Worker実行エラー: {message}")
+        })?;
     let json = value
         .as_string()
         .ok_or_else(|| "Workerから不正な応答が返されました".to_string())?;
