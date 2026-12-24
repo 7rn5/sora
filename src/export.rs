@@ -1,4 +1,4 @@
-use crate::models::{BackupDocument, Penalty, SavedScramble, Session, Solve};
+use crate::models::{BackupDocument, Penalty, SavedAlgorithm, SavedScramble, Session, Solve};
 use crate::timer;
 
 /// Builds a versioned JSON backup containing every event and practice session.
@@ -8,6 +8,7 @@ pub fn backup_json(
     active_session_id: &str,
     active_puzzle_key: &str,
     saved_scrambles: &[SavedScramble],
+    saved_algorithms: &[SavedAlgorithm],
 ) -> Result<String, String> {
     let backup = BackupDocument {
         version: 1,
@@ -16,6 +17,7 @@ pub fn backup_json(
         active_session_id: active_session_id.to_string(),
         active_puzzle_key: active_puzzle_key.to_string(),
         saved_scrambles: saved_scrambles.to_vec(),
+        saved_algorithms: saved_algorithms.to_vec(),
     };
 
     serde_json::to_string_pretty(&backup).map_err(|error| error.to_string())
@@ -829,7 +831,20 @@ mod tests {
             algorithm: "R U R'".to_string(),
             created_at_ms: 10,
         }];
-        let json = backup_json(&[sample_solve("")], &sessions, "default", "333", &saved)
+        let algorithms = vec![SavedAlgorithm {
+            id: "algorithm-1".to_string(),
+            name: "Sune".to_string(),
+            category: "OLL".to_string(),
+            puzzle_key: "333".to_string(),
+            algorithm: "R U R' U R U2 R'".to_string(),
+            notes: "右前にケースを置く".to_string(),
+            created_at_ms: 20,
+            last_practiced_at_ms: None,
+            due_at_ms: 20,
+            repetitions: 0,
+            interval_days: 0,
+        }];
+        let json = backup_json(&[sample_solve("")], &sessions, "default", "333", &saved, &algorithms)
             .expect("backup should serialize");
         let restored: BackupDocument =
             serde_json::from_str(&json).expect("backup should deserialize");
@@ -837,5 +852,6 @@ mod tests {
         assert_eq!(restored.active_puzzle_key, "333");
         assert_eq!(restored.solves.len(), 1);
         assert_eq!(restored.saved_scrambles, saved);
+        assert_eq!(restored.saved_algorithms, algorithms);
     }
 }
