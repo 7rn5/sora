@@ -1586,10 +1586,11 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     }
                 });
             }
+            let imported_solve_count = imported_solves.len();
             set_solves.set(imported_solves.clone());
             save_snapshot(imported_solves, set_solve_storage_error);
             set_status_message
-                .set(format!("{}件の記録とセッションを復元しました", imported_solves.len()));
+                .set(format!("{}件の記録とセッションを復元しました", imported_solve_count));
         }) as Box<dyn FnMut(Event)>);
         reader.set_onload(Some(onload.as_ref().unchecked_ref()));
         if let Err(error) = reader.read_as_text(&file) {
@@ -3898,8 +3899,14 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                                 set_practice_algorithm_id.set(Some(practice_id.clone()));
                                                                 set_practice_algorithm_revealed.set(false);
                                                             }>"このケースを練習"</button>
-                                                            <button class="secondary-button" on:click=move |_| edit_algorithm(algorithm_id.clone())>"編集"</button>
-                                                            <button class="secondary-button danger-button" on:click=move |_| remove_algorithm(algorithm_id.clone())>"削除"</button>
+                                                            {
+                                                                let edit_algorithm_id = algorithm_id.clone();
+                                                                let remove_algorithm_id = algorithm_id.clone();
+                                                                view! {
+                                                                    <button class="secondary-button" on:click=move |_| edit_algorithm(edit_algorithm_id.clone())>"編集"</button>
+                                                                    <button class="secondary-button danger-button" on:click=move |_| remove_algorithm(remove_algorithm_id.clone())>"削除"</button>
+                                                                }
+                                                            }
                                                         </div>
                                                     </article>
                                                 }
