@@ -20,6 +20,13 @@ fn multiply_ceil(value: u32, numerator: u32, denominator: u32) -> u32 {
 
 pub fn apply_review(algorithm: &mut SavedAlgorithm, grade: ReviewGrade, now_ms: u64) {
     algorithm.last_practiced_at_ms = Some(now_ms);
+    algorithm.review_count = algorithm.review_count.saturating_add(1);
+    match grade {
+        ReviewGrade::Again => algorithm.again_count = algorithm.again_count.saturating_add(1),
+        ReviewGrade::Hard => algorithm.hard_count = algorithm.hard_count.saturating_add(1),
+        ReviewGrade::Good => algorithm.good_count = algorithm.good_count.saturating_add(1),
+        ReviewGrade::Easy => algorithm.easy_count = algorithm.easy_count.saturating_add(1),
+    }
 
     if grade == ReviewGrade::Again {
         algorithm.repetitions = 0;
@@ -73,6 +80,11 @@ mod tests {
             due_at_ms: 0,
             repetitions: 0,
             interval_days: 0,
+            review_count: 0,
+            again_count: 0,
+            hard_count: 0,
+            good_count: 0,
+            easy_count: 0,
         }
     }
 
@@ -91,6 +103,22 @@ mod tests {
         apply_review(&mut card, ReviewGrade::Good, 3_000);
         assert_eq!(card.repetitions, 3);
         assert_eq!(card.interval_days, 8);
+    }
+
+    #[test]
+    fn review_grades_are_accumulated_without_losing_total_history() {
+        let mut card = algorithm();
+        apply_review(&mut card, ReviewGrade::Again, 1_000);
+        apply_review(&mut card, ReviewGrade::Hard, 2_000);
+        apply_review(&mut card, ReviewGrade::Good, 3_000);
+        apply_review(&mut card, ReviewGrade::Easy, 4_000);
+
+        assert_eq!(card.review_count, 4);
+        assert_eq!(card.again_count, 1);
+        assert_eq!(card.hard_count, 1);
+        assert_eq!(card.good_count, 1);
+        assert_eq!(card.easy_count, 1);
+        assert_eq!(card.repetitions, 3);
     }
 
     #[test]
