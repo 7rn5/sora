@@ -17,9 +17,24 @@ let soraScrambleRequestId = 0;
 const soraScrambleRequests = new Map();
 
 function getSoraWasmModuleUrl() {
-    return import.meta.url;
-}
+    // Trunk injects a modulepreload link for the hashed wasm-bindgen loader.
+    // The import.meta.url inside this inline_js snippet points to inline0.js,
+    // not to the main sora-<hash>.js loader.
+    const moduleLink = Array.from(
+        document.querySelectorAll('link[rel="modulepreload"][href]')
+    ).find(link => {
+        const pathname = new URL(link.href, document.baseURI).pathname;
+        return /\\/sora(?:-[^/]+)?\\.js$/i.test(pathname);
+    });
 
+    if (!moduleLink) {
+        throw new Error("Trunkが生成したsora WASMモジュールのURLを確認できません");
+    }
+
+    const moduleUrl = moduleLink.href;
+    console.info("[sora Worker] WASMモジュールURL:", moduleUrl);
+    return moduleUrl;
+}
 function getSoraScrambleWorker() {
     if (soraScrambleWorker) return soraScrambleWorker;
 
