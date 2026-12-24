@@ -597,22 +597,23 @@ mod tests {
             solve(2, 10_000, Penalty::None),
             solve(3, 11_000, Penalty::None),
             solve(4, 8_000, Penalty::Dnf),
-            solve(5, 9_000, Penalty::PlusTwo),
+            solve(5, 6_000, Penalty::PlusTwo),
         ];
-        for (entry, timestamp) in solves.iter_mut().zip([3_u64, 1, 2, 4, 5]) {
+        for (entry, timestamp) in solves.iter_mut().zip([1_u64, 2, 3, 4, 5]) {
             entry.timestamp_ms = timestamp;
         }
 
         let progress = personal_best_progress(&solves);
         assert_eq!(progress.len(), 3);
         assert_eq!(progress[0].timestamp_ms, 1);
-        assert_eq!(progress[0].time_ms, 10_000);
+        assert_eq!(progress[0].time_ms, 12_000);
         assert_eq!(progress[0].improvement_ms, None);
-        assert_eq!(progress[1].timestamp_ms, 3);
-        assert_eq!(progress[1].time_ms, 12_000);
+        assert_eq!(progress[1].timestamp_ms, 2);
+        assert_eq!(progress[1].time_ms, 10_000);
+        assert_eq!(progress[1].improvement_ms, Some(2_000));
         assert_eq!(progress[2].timestamp_ms, 5);
-        assert_eq!(progress[2].time_ms, 11_000);
-        assert_eq!(progress[2].improvement_ms, Some(1_000));
+        assert_eq!(progress[2].time_ms, 8_000);
+        assert_eq!(progress[2].improvement_ms, Some(2_000));
     }
 
     #[test]
