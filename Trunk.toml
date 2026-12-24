@@ -4,4 +4,4 @@ dist = "dist"
 public_url = "/"
 
 [watch]
-watch = ["src", "index.html", "Trunk.toml"]
+watch = ["src", "public", "index.html", "Trunk.toml"]
