@@ -3274,8 +3274,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                         <button class:rail-active=move || active_page.get() == Page::Statistics on:click=move |_| navigate(Page::Statistics) title="統計">
                             <span class="rail-icon"><RailIcon name="statistics"/></span><span class="rail-text">"統計"</span>
                         </button>
-                        <button class:rail-active=move || active_page.get() == Page::ScrambleApi on:click=move |_| navigate(Page::ScrambleApi) title="スクランブル生成">
-                            <span class="rail-icon"><RailIcon name="api"/></span><span class="rail-text">"スクランブルAPI"</span>
+                        <button class:rail-active=move || active_page.get() == Page::ScrambleGenerator on:click=move |_| navigate(Page::ScrambleGenerator) title="スクランブル生成">
+                            <span class="rail-icon"><RailIcon name="shuffle"/></span><span class="rail-text">"スクランブル生成"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::Tools on:click=move |_| navigate(Page::Tools) title="ツール">
                             <span class="rail-icon"><RailIcon name="tools"/></span><span class="rail-text">"ツール"</span>
@@ -4850,11 +4850,11 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                             </section>
                         }.into_any(),
 
-                        Page::ScrambleApi => view! {
+                        Page::ScrambleGenerator => view! {
                             <section class="content-page">
                                 <div class="page-heading">
-                                    <div><div class="eyebrow">"開発者向け / RUST WASM"</div><h1>"スクランブルAPI"</h1><p>"Rustで生成したスクランブルを1〜50件まとめて取得できます。"</p></div>
-                                    <span class="session-pill">"WASM API"</span>
+                                    <div><div class="eyebrow">"サイト内ツール / RUST"</div><h1>"スクランブルAPI"</h1><p>"Rustで生成したスクランブルを1〜50件まとめて取得できます。"</p></div>
+                                    <span class="session-pill">"RUST ENGINE"</span>
                                 </div>
                                 <section class="panel api-controls">
                                     <div class="section-kicker">"生成条件"</div>
@@ -4942,7 +4942,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <section class="panel tool-card">
                                         <div class="tool-icon">"⌘"</div><h2>"スクランブル一括生成"</h2>
                                         <p>"指定した種目のスクランブルを最大50件生成できます。サイト内のRust処理でスクランブルを生成します。"</p>
-                                        <button class="secondary-button" on:click=move |_| navigate(Page::ScrambleApi)>"生成画面を開く"</button>
+                                        <button class="secondary-button" on:click=move |_| navigate(Page::ScrambleGenerator)>"生成画面を開く"</button>
                                     </section>
                                     <section class="panel tool-card">
                                         <div class="tool-icon">"⇩"</div><h2>"履歴バックアップ"</h2>
