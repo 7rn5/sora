@@ -1,4 +1,4 @@
-use crate::models::{BackupDocument, Penalty, SavedScramble, Session, Solve};
+use crate::models::{BackupDocument, Penalty, SavedAlgorithm, SavedScramble, Session, Solve};
 use crate::export;
 use crate::preferences::Preferences;
 use crate::scramble::{self, PuzzleChoice, PUZZLES};
@@ -1084,6 +1084,7 @@ pub fn App() -> impl IntoView {
             &current.active_session_id,
             &current.active_puzzle_key,
             &current.saved_scrambles,
+            &current.saved_algorithms,
         ) {
             Ok(json) => {
                 copy_text(&json);
@@ -1104,6 +1105,7 @@ pub fn App() -> impl IntoView {
             &current.active_session_id,
             &current.active_puzzle_key,
             &current.saved_scrambles,
+            &current.saved_algorithms,
         ) {
             Ok(json) => match export::download_text(
                 "sora-backup.json",
@@ -1135,7 +1137,7 @@ pub fn App() -> impl IntoView {
                 return;
             };
 
-            let (imported_solves, imported_sessions, active_session_id, active_puzzle_key, imported_saved_scrambles) =
+            let (imported_solves, imported_sessions, active_session_id, active_puzzle_key, imported_saved_scrambles, imported_saved_algorithms) =
                 match serde_json::from_str::<BackupDocument>(&raw) {
                     Ok(backup) => {
                         if backup.version != 1 {
@@ -1158,7 +1160,7 @@ pub fn App() -> impl IntoView {
                             set_status_message.set("選択中セッションが見つかりません".to_string());
                             return;
                         }
-                        (backup.solves, backup.sessions, backup.active_session_id, backup.active_puzzle_key, backup.saved_scrambles)
+                        (backup.solves, backup.sessions, backup.active_session_id, backup.active_puzzle_key, backup.saved_scrambles, backup.saved_algorithms)
                     }
                     Err(_) => {
                         match serde_json::from_str::<Vec<Solve>>(&raw) {
@@ -1181,7 +1183,7 @@ pub fn App() -> impl IntoView {
                                 for solve in &mut legacy_solves {
                                     solve.session_id = legacy_session_id.clone();
                                 }
-                                (legacy_solves, current.sessions, legacy_session_id, current.active_puzzle_key, current.saved_scrambles)
+                                (legacy_solves, current.sessions, legacy_session_id, current.active_puzzle_key, current.saved_scrambles, current.saved_algorithms)
                             }
                             Err(error) => {
                                 web_sys::console::error_1(&error.to_string().into());
@@ -1210,6 +1212,34 @@ pub fn App() -> impl IntoView {
                 })
             {
                 set_status_message.set("保存スクランブルのデータが正しくありません".to_string());
+                return;
+            }
+
+            if imported_saved_algorithms.len() > 500 {
+                set_status_message.set("アルゴリズムは500件まで読み込めます".to_string());
+                return;
+            }
+            let algorithm_ids: std::collections::HashSet<&str> = imported_saved_algorithms
+                .iter()
+                .map(|algorithm| algorithm.id.as_str())
+                .collect();
+            if algorithm_ids.len() != imported_saved_algorithms.len()
+                || imported_saved_algorithms.iter().any(|algorithm| {
+                    algorithm.id.is_empty()
+                        || algorithm.name.trim().is_empty()
+                        || algorithm.name.chars().count() > 48
+                        || algorithm.category.trim().is_empty()
+                        || algorithm.category.chars().count() > 16
+                        || algorithm.notes.chars().count() > 500
+                        || algorithm.algorithm.trim().is_empty()
+                        || algorithm.algorithm.chars().count() > 256
+                        || !PUZZLES.iter().any(|puzzle| puzzle.key == algorithm.puzzle_key)
+                        || PUZZLES.iter()
+                            .find(|puzzle| puzzle.key == algorithm.puzzle_key)
+                            .is_none_or(|puzzle| scramble::validate_scramble(*puzzle, &algorithm.algorithm).is_err())
+                })
+            {
+                set_status_message.set("アルゴリズムライブラリのデータが正しくありません".to_string());
                 return;
             }
 
@@ -1252,6 +1282,7 @@ pub fn App() -> impl IntoView {
             current_preferences.active_session_id = active_session_id;
             current_preferences.active_puzzle_key = active_puzzle_key.clone();
             current_preferences.saved_scrambles = imported_saved_scrambles;
+            current_preferences.saved_algorithms = imported_saved_algorithms;
             set_preferences.set(current_preferences.clone());
             persist_preferences(&current_preferences);
             if let Some(choice) = PUZZLES.iter().copied().find(|puzzle| puzzle.key == active_puzzle_key) {
