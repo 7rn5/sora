@@ -47,6 +47,97 @@ pub fn best_average(solves: &[Solve], count: usize) -> Option<u64> {
     solves.windows(count).filter_map(|window| trimmed_average(window, count)).min()
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PracticeActivity {
+    pub today_day: i64,
+    pub daily_counts: Vec<(i64, usize)>,
+    pub last_7_solves: usize,
+    pub last_30_solves: usize,
+    pub active_days_30: usize,
+    pub current_streak_days: usize,
+    pub longest_streak_days: usize,
+}
+
+pub fn practice_activity(
+    solves: &[Solve],
+    today_day: i64,
+    local_day_key: impl Fn(u64) -> i64,
+) -> PracticeActivity {
+    const DISPLAY_DAYS: i64 = 42;
+
+    let mut counts = std::collections::BTreeMap::<i64, usize>::new();
+    for solve in solves {
+        *counts.entry(local_day_key(solve.timestamp_ms)).or_insert(0) += 1;
+    }
+
+    let first_display_day = today_day - (DISPLAY_DAYS - 1);
+    let daily_counts = (first_display_day..=today_day)
+        .map(|day| (day, counts.get(&day).copied().unwrap_or(0)))
+        .collect();
+
+    let last_7_solves = counts
+        .range((today_day - 6)..=today_day)
+        .map(|(_, count)| *count)
+        .sum();
+    let recent_30: Vec<(i64, usize)> = counts
+        .range((today_day - 29)..=today_day)
+        .map(|(day, count)| (*day, *count))
+        .collect();
+    let last_30_solves = recent_30.iter().map(|(_, count)| *count).sum();
+    let active_days_30 = recent_30.len();
+
+    let mut streak_cursor = if counts.contains_key(&today_day) {
+        today_day
+    } else {
+        today_day - 1
+    };
+    let mut current_streak_days = 0;
+    while counts.contains_key(&streak_cursor) {
+        current_streak_days += 1;
+        streak_cursor -= 1;
+    }
+
+    let mut longest_streak_days = 0;
+    let mut running_streak = 0;
+    let mut previous_day = None;
+    for day in counts.keys().copied() {
+        if previous_day.is_some_and(|previous| day == previous + 1) {
+            running_streak += 1;
+        } else {
+            running_streak = 1;
+        }
+        longest_streak_days = longest_streak_days.max(running_streak);
+        previous_day = Some(day);
+    }
+
+    PracticeActivity {
+        today_day,
+        daily_counts,
+        last_7_solves,
+        last_30_solves,
+        active_days_30,
+        current_streak_days,
+        longest_streak_days,
+    }
+}
+
+/// Returns the latest rolling trimmed averages in chronological order.
+/// A missing value represents a window whose trimmed average is DNF.
+pub fn rolling_averages(solves: &[Solve], count: usize, limit: usize) -> Vec<Option<u64>> {
+    if count < 3 || limit == 0 || solves.len() < count {
+        return Vec::new();
+    }
+
+    let total_windows = solves.len() - count + 1;
+    let desired_windows = total_windows.min(limit);
+    let first_solve = solves.len() - (desired_windows + count - 1);
+
+    solves[first_solve..]
+        .windows(count)
+        .map(|window| trimmed_average(window, count))
+        .collect()
+}
+
 pub fn time_distribution(solves: &[Solve], bucket_size_ms: u64) -> Vec<(u64, usize)> {
     if bucket_size_ms == 0 {
         return Vec::new();
@@ -193,6 +284,50 @@ mod tests {
         let mut dnf_entry = solve(2, 12_340, Penalty::Dnf);
         dnf_entry.split_times_ms = vec![3_000, 8_000];
         assert_eq!(phase_durations_ms(&dnf_entry), vec![3_000, 5_000, 4_340]);
+    }
+
+    #[test]
+    fn practice_activity_counts_local_days_and_streaks() {
+        const DAY_MS: u64 = 86_400_000;
+        let mut solves = vec![
+            solve(1, 10_000, Penalty::None),
+            solve(2, 10_000, Penalty::None),
+            solve(3, 10_000, Penalty::None),
+            solve(4, 10_000, Penalty::None),
+            solve(5, 10_000, Penalty::None),
+            solve(6, 10_000, Penalty::None),
+        ];
+        for (entry, day) in solves.iter_mut().zip([95_u64, 96, 97, 99, 100, 100]) {
+            entry.timestamp_ms = day * DAY_MS;
+        }
+
+        let activity = practice_activity(&solves, 100, |timestamp| {
+            (timestamp / DAY_MS) as i64
+        });
+
+        assert_eq!(activity.daily_counts.len(), 42);
+        assert_eq!(activity.daily_counts.first(), Some(&(59, 0)));
+        assert_eq!(activity.daily_counts.last(), Some(&(100, 2)));
+        assert_eq!(activity.last_7_solves, 6);
+        assert_eq!(activity.last_30_solves, 6);
+        assert_eq!(activity.active_days_30, 5);
+        assert_eq!(activity.current_streak_days, 2);
+        assert_eq!(activity.longest_streak_days, 3);
+    }
+
+    #[test]
+    fn rolling_averages_returns_the_latest_windows_in_order() {
+        let solves = (1..=7)
+            .map(|id| solve(id, id * 1_000 + 9_000, Penalty::None))
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            rolling_averages(&solves, 5, 2),
+            vec![Some(13_000), Some(14_000)]
+        );
+        assert!(rolling_averages(&solves, 12, 20).is_empty());
+        assert!(rolling_averages(&solves, 5, 0).is_empty());
+        assert!(rolling_averages(&solves, 2, 10).is_empty());
     }
 
     #[test]
