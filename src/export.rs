@@ -114,7 +114,7 @@ fn parse_delimited_rows(raw: &str, delimiter: char) -> Result<Vec<Vec<String>>, 
             continue;
         }
 
-        if quote_closed && !matches!(character, ',' | '\r' | '\n') {
+        if quote_closed && character != delimiter && !matches!(character, '\r' | '\n') {
             return Err("CSVの引用符の後に不正な文字があります".to_string());
         }
 
@@ -711,7 +711,7 @@ mod tests {
         let second = sample_solve("");
         let mut second_csv = csv_document(&[second], "Main");
         second_csv = second_csv.lines().skip(1).collect::<Vec<_>>().join("\n");
-        second_csv = second_csv.replacen("\\"333\\"", "\\"222\\"", 1);
+        second_csv = second_csv.replacen("\"333\"", "\"222\"", 1);
         mixed.push_str(&second_csv);
         assert!(parse_csv_document(&mixed).is_err());
     }
