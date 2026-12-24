@@ -1187,7 +1187,6 @@ pub fn App() -> impl IntoView {
         input.set_value("");
         if file.size() > 5.0 * 1024.0 * 1024.0 {
             set_status_message.set("CSVファイルは5MB以下にしてください".to_string());
-            input.set_value("");
             return;
         }
         let Ok(reader) = FileReader::new() else {
@@ -1356,10 +1355,11 @@ pub fn App() -> impl IntoView {
                 set_status_message.set("csTimerのJSONファイルの内容を確認してください".to_string());
                 return;
             };
-            let import_result = if raw.trim_start().starts_with('{') {
-                export::parse_cstimer_json(&raw, wall_clock_ms())
+            let normalized_raw = raw.trim_start_matches('\u{FEFF}').trim_start();
+            let import_result = if normalized_raw.starts_with('{') {
+                export::parse_cstimer_json(normalized_raw, wall_clock_ms())
             } else {
-                let csv_text = raw.trim_start_matches('\u{FEFF}').trim_start();
+                let csv_text = normalized_raw;
                 if csv_text.starts_with("Puzzle,Category,Time(millis)")
                     || csv_text.starts_with("Puzzle;Category;Time(millis)")
                 {
