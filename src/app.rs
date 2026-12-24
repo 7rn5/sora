@@ -1524,8 +1524,9 @@ pub fn App() -> impl IntoView {
                     algorithm.id.is_empty()
                         || algorithm.name.trim().is_empty()
                         || algorithm.name.chars().count() > 48
-                        || algorithm.category.trim().is_empty()
+                        || !matches!(algorithm.category.as_str(), "OLL" | "PLL" | "F2L" | "ZBLL" | "CLL" | "Other")
                         || algorithm.category.chars().count() > 16
+                        || algorithm.repetitions > algorithm.review_count
                         || algorithm.notes.chars().count() > 500
                         || algorithm.algorithm.trim().is_empty()
                         || algorithm.algorithm.chars().count() > 256
