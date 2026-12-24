@@ -15,6 +15,25 @@ use leptos::prelude::*;
 use wasm_bindgen::{closure::Closure, JsCast};
 use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, PointerEvent};
 
+
+#[component]
+fn RailIcon(name: &'static str) -> impl IntoView {
+    let icon = match name {
+        "timer" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 9v4l2.5 1.5M9 2h6M12 2v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> }.into_any(),
+        "scramble" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3c4 0 6 10 10 10h3M17 14l3 3-3 3M4 17h3c1.7 0 2.8-1.7 4-3.5M15 7h2M17 4l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> }.into_any(),
+        "library" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.3 5.9.9-4.3 4.2 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.2 5.9-.9L12 3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg> }.into_any(),
+        "algorithm" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 8h8M8 12h8M8 16h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg> }.into_any(),
+        "times" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="5" r="1.5" fill="currentColor"/><circle cx="15" cy="12" r="1.5" fill="currentColor"/><circle cx="11" cy="19" r="1.5" fill="currentColor"/></svg> }.into_any(),
+        "sessions" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 8h8v8H8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg> }.into_any(),
+        "statistics" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="7" y="12" width="3" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="13" y="8" width="3" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="19" y="5" width="2" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/></svg> }.into_any(),
+        "api" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> }.into_any(),
+        "tools" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6a5 5 0 0 0-6.6 6.6L3.5 16.5a2.1 2.1 0 0 0 3 3l3.9-3.9A5 5 0 0 0 17 9l-3 3-3-3 3-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> }.into_any(),
+        "settings" => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m19.4 15 .1.1 1.1.9-1.5 2.6-1.4-.6a8 8 0 0 1-1.5.9L16 20.5h-3l-.3-1.6a8 8 0 0 1-1.5-.9l-1.4.6-1.5-2.6 1.1-.9a7 7 0 0 1 0-1.8l-1.1-.9 1.5-2.6 1.4.6a8 8 0 0 1 1.5-.9L13 7.9h3l.3 1.6a8 8 0 0 1 1.5.9l1.4-.6 1.5 2.6-1.1.9a7 7 0 0 1-.2 1.7Z" transform="translate(-1 -2)" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg> }.into_any(),
+        _ => view! { <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg> }.into_any(),
+    };
+    icon
+}
+
 thread_local! {
     static TIMER_TICK_CALLBACK: std::cell::RefCell<Option<Closure<dyn FnMut()>>> =
         const { std::cell::RefCell::new(None) };
@@ -3193,36 +3212,36 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 <aside class="left-rail">
                     <nav id="primary-navigation" class="rail-scroll" aria-label="ページ">
                         <button class:rail-active=move || active_page.get() == Page::Timer on:click=move |_| navigate(Page::Timer) title="タイマー">
-                            <span class="rail-icon">"◷"</span><span class="rail-text">"タイマー"</span>
+                            <span class="rail-icon"><RailIcon name="timer"/></span><span class="rail-text">"タイマー"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::ScrambleInput on:click=move |_| navigate(Page::ScrambleInput) title="スクランブル入力">
-                            <span class="rail-icon">"⌁"</span><span class="rail-text">"スクランブル入力"</span>
+                            <span class="rail-icon"><RailIcon name="scramble"/></span><span class="rail-text">"スクランブル入力"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::ScrambleLibrary on:click=move |_| navigate(Page::ScrambleLibrary) title="スクランブルライブラリ">
-                            <span class="rail-icon">"☆"</span><span class="rail-text">"スクランブルライブラリ"</span>
+                            <span class="rail-icon"><RailIcon name="library"/></span><span class="rail-text">"スクランブルライブラリ"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::AlgorithmTrainer on:click=move |_| navigate(Page::AlgorithmTrainer) title="アルゴリズム練習">
-                            <span class="rail-icon">"▤"</span><span class="rail-text">"アルゴリズム練習"</span>
+                            <span class="rail-icon"><RailIcon name="algorithm"/></span><span class="rail-text">"アルゴリズム練習"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::Times on:click=move |_| navigate(Page::Times) title="タイム詳細">
-                            <span class="rail-icon">"☷"</span><span class="rail-text">"タイム詳細"</span>
+                            <span class="rail-icon"><RailIcon name="times"/></span><span class="rail-text">"タイム詳細"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::Sessions on:click=move |_| navigate(Page::Sessions) title="セッション">
-                            <span class="rail-icon">"▣"</span><span class="rail-text">"セッション"</span>
+                            <span class="rail-icon"><RailIcon name="sessions"/></span><span class="rail-text">"セッション"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::Statistics on:click=move |_| navigate(Page::Statistics) title="統計">
-                            <span class="rail-icon">"▥"</span><span class="rail-text">"統計"</span>
+                            <span class="rail-icon"><RailIcon name="statistics"/></span><span class="rail-text">"統計"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::ScrambleApi on:click=move |_| navigate(Page::ScrambleApi) title="スクランブルAPI">
-                            <span class="rail-icon">"⌘"</span><span class="rail-text">"スクランブルAPI"</span>
+                            <span class="rail-icon"><RailIcon name="api"/></span><span class="rail-text">"スクランブルAPI"</span>
                         </button>
                         <button class:rail-active=move || active_page.get() == Page::Tools on:click=move |_| navigate(Page::Tools) title="ツール">
-                            <span class="rail-icon">"⚒"</span><span class="rail-text">"ツール"</span>
+                            <span class="rail-icon"><RailIcon name="tools"/></span><span class="rail-text">"ツール"</span>
                         </button>
                     </nav>
                     <div class="rail-bottom">
                         <button class:rail-active=move || active_page.get() == Page::Settings on:click=move |_| navigate(Page::Settings) title="設定">
-                            <span class="rail-icon">"⚙"</span><span class="rail-text">"設定"</span>
+                            <span class="rail-icon"><RailIcon name="settings"/></span><span class="rail-text">"設定"</span>
                         </button>
                     </div>
                 </aside>
