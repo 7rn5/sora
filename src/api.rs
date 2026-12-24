@@ -1,15 +1,73 @@
 use std::cell::RefCell;
+use std::fmt;
 
-use crate::scramble::{self, PUZZLES};
+use crate::scramble::{self, PUZZLES, MAX_SCRAMBLE_BATCH_SIZE};
 use js_sys::{JSON, Object, Reflect};
+use serde::{de::{self, SeqAccess, Visitor}, Deserialize, Deserializer, Serialize};
 use wasm_bindgen::{closure::Closure, prelude::*};
-use serde::Serialize;
 
 type GenerateClosure = Closure<dyn FnMut(String, u32) -> Result<JsValue, JsValue>>;
 type GenerateSeededClosure = Closure<dyn FnMut(String, String, u32) -> Result<JsValue, JsValue>>;
 type DrawClosure = Closure<dyn FnMut(String, String) -> Result<String, JsValue>>;
 type ValidateClosure = Closure<dyn FnMut(String, String) -> Result<bool, JsValue>>;
 type ValidateManyClosure = Closure<dyn FnMut(String, js_sys::Array) -> Result<JsValue, JsValue>>;
+
+/// A bounded JSON input batch. Limits are enforced while deserializing,
+/// before allocating an unbounded vector of user-provided strings.
+struct ScrambleBatch(Vec<String>);
+
+impl<'de> Deserialize<'de> for ScrambleBatch {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct ScrambleBatchVisitor;
+
+        impl<'de> Visitor<'de> for ScrambleBatchVisitor {
+            type Value = ScrambleBatch;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(
+                    formatter,
+                    "an array containing 1 to {} scramble strings",
+                    MAX_SCRAMBLE_BATCH_SIZE
+                )
+            }
+
+            fn visit_seq<A>(self, mut sequence: A) -> Result<Self::Value, A::Error>
+            where
+                A: SeqAccess<'de>,
+            {
+                let mut scrambles = Vec::with_capacity(
+                    sequence.size_hint().unwrap_or(0).min(MAX_SCRAMBLE_BATCH_SIZE),
+                );
+
+                while let Some(scramble) = sequence.next_element::<String>()? {
+                    if scrambles.len() == MAX_SCRAMBLE_BATCH_SIZE {
+                        return Err(de::Error::custom(format!(
+                            "検証数は1〜{}の範囲で指定してください。",
+                            MAX_SCRAMBLE_BATCH_SIZE
+                        )));
+                    }
+                    if scramble.chars().count() > 4_096 {
+                        return Err(de::Error::custom(
+                            "スクランブルは4,096文字以内で入力してください。",
+                        ));
+                    }
+                    scrambles.push(scramble);
+                }
+
+                if scrambles.is_empty() {
+                    return Err(de::Error::custom("スクランブル一覧を1件以上指定してください。"));
+                }
+
+                Ok(ScrambleBatch(scrambles))
+            }
+        }
+
+        deserializer.deserialize_seq(ScrambleBatchVisitor)
+    }
+}
 
 struct GlobalApiClosures {
     _generate: GenerateClosure,
@@ -82,7 +140,10 @@ pub fn sora_validate_scrambles(
     let choice = PUZZLES.iter().copied()
         .find(|puzzle| puzzle.key == puzzle_key)
         .ok_or_else(|| JsValue::from_str("未対応のパズル形式です。"))?;
-    let scrambles: Vec<String> = serde_json::from_str(scrambles_json)
+    let mut deserializer = serde_json::Deserializer::from_str(scrambles_json);
+    let ScrambleBatch(scrambles) = ScrambleBatch::deserialize(&mut deserializer)
+        .map_err(|error| JsValue::from_str(&format!("スクランブル一覧のJSONが正しくありません: {error}")))?;
+    deserializer.end()
         .map_err(|error| JsValue::from_str(&format!("スクランブル一覧のJSONが正しくありません: {error}")))?;
     let validations = scramble::validate_many(choice, &scrambles)
         .map_err(|error| JsValue::from_str(&error))?;
@@ -140,13 +201,26 @@ pub fn install_global_api() {
 
         let validate_many = Closure::wrap(Box::new(
             |puzzle_key: String, scrambles: js_sys::Array| -> Result<JsValue, JsValue> {
-                let values = (0..scrambles.length())
-                    .map(|index| {
-                        scrambles.get(index).as_string().ok_or_else(|| {
-                            JsValue::from_str("スクランブル一覧は文字列の配列で指定してください。")
-                        })
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
+                let count = scrambles.length() as usize;
+                if !(1..=MAX_SCRAMBLE_BATCH_SIZE).contains(&count) {
+                    return Err(JsValue::from_str(&format!(
+                        "検証数は1〜{}の範囲で指定してください。",
+                        MAX_SCRAMBLE_BATCH_SIZE
+                    )));
+                }
+
+                let mut values = Vec::with_capacity(count);
+                for index in 0..scrambles.length() {
+                    let value = scrambles.get(index).as_string().ok_or_else(|| {
+                        JsValue::from_str("スクランブル一覧は文字列の配列で指定してください。")
+                    })?;
+                    if value.chars().count() > 4_096 {
+                        return Err(JsValue::from_str(
+                            "スクランブルは4,096文字以内で入力してください。",
+                        ));
+                    }
+                    values.push(value);
+                }
                 let json = serde_json::to_string(&values)
                     .map_err(|error| JsValue::from_str(&format!("JSON変換に失敗しました: {error}")))?;
                 JSON::parse(&sora_validate_scrambles(&puzzle_key, &json)?)
