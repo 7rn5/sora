@@ -42,6 +42,15 @@ fn local_day_index(timestamp_ms: u64) -> i64 {
     (local_timestamp / 86_400_000.0).floor() as i64
 }
 
+fn local_day_index_from_input(value: &str) -> Option<i64> {
+    if value.is_empty() {
+        return None;
+    }
+    let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_str(&format!("{value}T00:00:00")));
+    let timestamp = date.get_time();
+    timestamp.is_finite().then(|| local_day_index(timestamp.max(0.0) as u64))
+}
+
 fn local_date_label(timestamp_ms: u64) -> String {
     let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(timestamp_ms as f64));
     format!(
@@ -352,6 +361,8 @@ pub fn App() -> impl IntoView {
     let (solve_sort, set_solve_sort) = signal("newest".to_string());
     let (solve_penalty_filter, set_solve_penalty_filter) = signal("all".to_string());
     let (solve_date_filter, set_solve_date_filter) = signal("all".to_string());
+    let (solve_date_from, set_solve_date_from) = signal(String::new());
+    let (solve_date_to, set_solve_date_to) = signal(String::new());
     let (stats_scope, set_stats_scope) = signal("session".to_string());
     let (history_page, set_history_page) = signal(0_usize);
     let (selected_solve_ids, set_selected_solve_ids) =
@@ -1762,6 +1773,19 @@ pub fn App() -> impl IntoView {
                 let day = local_day_index(solve.timestamp_ms);
                 (today_day - 89..=today_day).contains(&day)
             }),
+            "custom" => {
+                let from = local_day_index_from_input(&solve_date_from.get());
+                let to = local_day_index_from_input(&solve_date_to.get());
+                if from.zip(to).is_some_and(|(start, end)| start > end) {
+                    entries.clear();
+                } else {
+                    entries.retain(|solve| {
+                        let day = local_day_index(solve.timestamp_ms);
+                        from.is_none_or(|start| day >= start)
+                            && to.is_none_or(|end| day <= end)
+                    });
+                }
+            }
             _ => {}
         }
         match solve_sort.get().as_str() {
@@ -2959,11 +2983,54 @@ pub fn App() -> impl IntoView {
                                         <option value="7d">"直近7日"</option>
                                         <option value="30d">"直近30日"</option>
                                         <option value="90d">"直近90日"</option>
+                                        <option value="custom">"日付指定"</option>
                                     </select>
-                                    <button class="secondary-button" disabled=move || solve_search.get().is_empty() && solve_penalty_filter.get() == "all" on:click=move |_| {
+                                    {move || if solve_date_filter.get() == "custom" {
+                                        view! {
+                                            <div class="times-date-range">
+                                                <label>
+                                                    <span>"開始日"</span>
+                                                    <input
+                                                        class="session-name-input"
+                                                        type="date"
+                                                        aria-label="記録の開始日"
+                                                        prop:value=move || solve_date_from.get()
+                                                        on:input=move |event| {
+                                                            set_solve_date_from.set(event_target_value(&event));
+                                                            set_history_page.set(0);
+                                                        }
+                                                    />
+                                                </label>
+                                                <label>
+                                                    <span>"終了日"</span>
+                                                    <input
+                                                        class="session-name-input"
+                                                        type="date"
+                                                        aria-label="記録の終了日"
+                                                        prop:value=move || solve_date_to.get()
+                                                        on:input=move |event| {
+                                                            set_solve_date_to.set(event_target_value(&event));
+                                                            set_history_page.set(0);
+                                                        }
+                                                    />
+                                                </label>
+                                            </div>
+                                        }.into_any()
+                                    } else {
+                                        view! {}.into_any()
+                                    }}
+                                    <button class="secondary-button" disabled=move || {
+                                        solve_search.get().is_empty()
+                                            && solve_penalty_filter.get() == "all"
+                                            && solve_date_filter.get() == "all"
+                                            && solve_date_from.get().is_empty()
+                                            && solve_date_to.get().is_empty()
+                                    } on:click=move |_| {
                                         set_solve_search.set(String::new());
                                         set_solve_penalty_filter.set("all".to_string());
                                         set_solve_date_filter.set("all".to_string());
+                                        set_solve_date_from.set(String::new());
+                                        set_solve_date_to.set(String::new());
                                         set_history_page.set(0);
                                     }>"フィルター解除"</button>
                                 </div>
