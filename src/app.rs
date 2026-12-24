@@ -3440,6 +3440,14 @@ pub fn App() -> impl IntoView {
                                                 let formula = algorithm.algorithm.clone();
                                                 let notes = algorithm.notes.clone();
                                                 let interval = algorithm.interval_days;
+                                                let success_rate = if algorithm.review_count == 0 {
+                                                    None
+                                                } else {
+                                                    Some(
+                                                        ((u64::from(algorithm.review_count.saturating_sub(algorithm.again_count)) * 1_000)
+                                                            / u64::from(algorithm.review_count)) as u16
+                                                    )
+                                                };
                                                 let last_practiced = algorithm.last_practiced_at_ms
                                                     .map(local_datetime_label)
                                                     .unwrap_or_else(|| "未練習".to_string());
@@ -3465,6 +3473,16 @@ pub fn App() -> impl IntoView {
                                                             {if notes.is_empty() { view! {}.into_any() } else { view! { <small>{notes}</small> }.into_any() }}
                                                             <small>{format!("レビュー {} 回 · Again {} / Hard {} / Good {} / Easy {}", algorithm.review_count, algorithm.again_count, algorithm.hard_count, algorithm.good_count, algorithm.easy_count)}</small>
                                                             <small>{format!("連続成功 {} 回 · 間隔 {} 日 · 最終練習: {}", algorithm.repetitions, interval, last_practiced)}</small>
+                                                            {if let Some(rate) = success_rate {
+                                                                view! {
+                                                                    <div class="algorithm-success-meter">
+                                                                        <span>{format!("成功率 {:.1}%", rate as f64 / 10.0)}</span>
+                                                                        <div><i style=format!("width:{:.1}%", rate as f64 / 10.0)></i></div>
+                                                                    </div>
+                                                                }.into_any()
+                                                            } else {
+                                                                view! {}.into_any()
+                                                            }}
                                                         </div>
                                                         <div class="algorithm-library-item-actions">
                                                             <button class="secondary-button" on:click=move |_| {
