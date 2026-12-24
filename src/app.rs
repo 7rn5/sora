@@ -51,6 +51,18 @@ fn local_date_label(timestamp_ms: u64) -> String {
     )
 }
 
+fn local_datetime_label(timestamp_ms: u64) -> String {
+    let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(timestamp_ms as f64));
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}",
+        date.get_full_year(),
+        date.get_month() + 1,
+        date.get_date(),
+        date.get_hours(),
+        date.get_minutes()
+    )
+}
+
 fn solve_label(solve: &Solve) -> String {
     match solve.effective_time_ms() {
         Some(milliseconds) => format!(
@@ -2799,6 +2811,7 @@ pub fn App() -> impl IntoView {
                                                 let replay_puzzle_key = puzzle_key.clone();
                                                 let replay_is_available = !replay_scramble.trim().is_empty();
                                                 let time_text = solve_label(solve);
+                                                let timestamp_text = local_datetime_label(solve.timestamp_ms);
                                                 let phase_summary = stats::phase_durations_ms(solve).iter().enumerate()
                                                     .map(|(index, duration)| format!("{}: {}", index + 1, timer::format_time_ms(*duration)))
                                                     .collect::<Vec<_>>().join(" / ");
@@ -2817,6 +2830,7 @@ pub fn App() -> impl IntoView {
                                                         </div>
                                                         <div class="row-time-cell">
                                                             <strong class="row-time">{time_text}</strong>
+                                                            <small class="solve-timestamp">{timestamp_text}</small>
                                                             {if !phase_summary.is_empty() {
                                                                 view! { <small class="phase-split-summary">{format!("区間 {}", phase_summary)}</small> }.into_any()
                                                             } else {
