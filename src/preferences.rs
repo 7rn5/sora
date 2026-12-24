@@ -30,6 +30,7 @@ pub struct Preferences {
     pub active_puzzle_key: String,
     pub target_single_ms: Option<u64>,
     pub target_ao5_ms: Option<u64>,
+    pub daily_solve_goal: u32,
 }
 
 impl Default for Preferences {
@@ -61,6 +62,7 @@ impl Default for Preferences {
             active_puzzle_key: "333".to_string(),
             target_single_ms: None,
             target_ao5_ms: None,
+            daily_solve_goal: 0,
         }
     }
 }
@@ -82,6 +84,7 @@ mod tests {
         assert_eq!(preferences.timer_color, "#111111");
         assert_eq!(preferences.target_single_ms, None);
         assert_eq!(preferences.target_ao5_ms, None);
+        assert_eq!(preferences.daily_solve_goal, 0);
         assert!(!preferences.show_scramble_diagram);
     }
 }
