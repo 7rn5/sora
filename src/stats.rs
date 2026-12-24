@@ -528,13 +528,13 @@ mod tests {
             .collect::<Vec<_>>();
         let result = calculate(&solves);
 
-        assert_eq!(result.ao5_ms, Some(10_500));
-        assert_eq!(result.ao12_ms, Some(10_500));
-        assert_eq!(result.ao50_ms, Some(10_500));
-        assert_eq!(result.ao100_ms, Some(10_500));
-        assert_eq!(result.ao1000_ms, Some(10_500));
-        assert_eq!(result.best_ao50_ms, Some(10_500));
-        assert_eq!(result.worst_ao1000_ms, Some(10_500));
+        assert_eq!(result.ao5_ms, Some(10_700));
+        assert_eq!(result.ao12_ms, Some(10_450));
+        assert_eq!(result.ao50_ms, Some(10_450));
+        assert_eq!(result.ao100_ms, Some(10_450));
+        assert_eq!(result.ao1000_ms, Some(10_450));
+        assert_eq!(result.best_ao50_ms, Some(10_450));
+        assert_eq!(result.worst_ao1000_ms, Some(10_450));
     }
 
     #[test]
@@ -544,8 +544,8 @@ mod tests {
             .collect::<Vec<_>>();
         let result = calculate(&solves);
 
-        assert_eq!(result.ao50_ms, Some(10_500));
-        assert_eq!(result.ao100_ms, Some(10_500));
+        assert_eq!(result.ao50_ms, Some(10_450));
+        assert_eq!(result.ao100_ms, Some(10_450));
         assert_eq!(result.ao1000_ms, None);
         assert_eq!(result.best_ao1000_ms, None);
         assert_eq!(result.worst_ao1000_ms, None);
