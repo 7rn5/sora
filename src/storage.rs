@@ -340,6 +340,32 @@ export async function soraIdbSet(key, bytes) {
         }
     }
 }
+export async function soraIdbDelete(key) {
+    const previousWrite = soraIdbWriteQueues.get(key) || Promise.resolve();
+    await previousWrite.catch(() => undefined);
+    const db = await soraOpenDb();
+    await new Promise((resolve, reject) => {
+        const transaction = db.transaction("records", "readwrite");
+        transaction.objectStore("records").delete(key);
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error || new Error("IndexedDBの削除に失敗しました"));
+        transaction.onabort = () => reject(transaction.error || new Error("IndexedDBの削除が中断されました"));
+    });
+}
+export async function soraIdbClear() {
+    const db = await soraOpenDb();
+    await new Promise((resolve, reject) => {
+        const transaction = db.transaction("records", "readwrite");
+        transaction.objectStore("records").clear();
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error || new Error("IndexedDBの全削除に失敗しました"));
+        transaction.onabort = () => reject(transaction.error || new Error("IndexedDBの全削除が中断されました"));
+    });
+}
+export async function soraIdbEstimate() {
+    if (!navigator.storage || typeof navigator.storage.estimate !== "function") return null;
+    return await navigator.storage.estimate();
+}
 "#)]
 extern "C" {
     #[wasm_bindgen(catch, js_name = soraIdbGet)]
@@ -347,6 +373,15 @@ extern "C" {
 
     #[wasm_bindgen(catch, js_name = soraIdbSet)]
     async fn idb_set(key: &str, bytes: &js_sys::Uint8Array) -> Result<(), wasm_bindgen::JsValue>;
+
+    #[wasm_bindgen(catch, js_name = soraIdbDelete)]
+    async fn idb_delete(key: &str) -> Result<(), wasm_bindgen::JsValue>;
+
+    #[wasm_bindgen(catch, js_name = soraIdbClear)]
+    async fn idb_clear() -> Result<(), wasm_bindgen::JsValue>;
+
+    #[wasm_bindgen(catch, js_name = soraIdbEstimate)]
+    async fn idb_estimate() -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>;
 }
 
 async fn read_idb_bytes(key: &str) -> Result<Option<Vec<u8>>, String> {
@@ -540,7 +575,7 @@ pub async fn load_initial_data() -> (Vec<Solve>, Preferences) {
     futures_util::future::join(load_solves_async(), load_preferences_async()).await
 }
 
-pub fn save_solves(solves: &[Solve]) -> Result<(), String> {
+pub async fn save_solves(solves: &[Solve]) -> Result<(), String> {
     let compact_solves = solves.iter()
         .map(CompactSolve::try_from)
         .collect::<Result<Vec<_>, _>>()?;
@@ -548,20 +583,61 @@ pub fn save_solves(solves: &[Solve]) -> Result<(), String> {
         version: STORAGE_FORMAT_VERSION,
         solves: compact_solves,
     };
-    wasm_bindgen_futures::spawn_local(async move {
-        if let Err(error) = save_postcard(SOLVES_POSTCARD_KEY, &value).await {
-            log_storage_error("solve履歴をIndexedDBへ保存できません", &error);
-        }
-    });
+    save_postcard(SOLVES_POSTCARD_KEY, &value).await
+}
+
+pub async fn save_preferences(preferences: &Preferences) -> Result<(), String> {
+    let compact = CompactPreferences::try_from(preferences)?;
+    save_postcard(PREFERENCES_POSTCARD_KEY, &compact).await
+}
+
+/// Removes only the solve history. Preferences and saved algorithms remain untouched.
+pub async fn clear_solves() -> Result<(), String> {
+    idb_delete(SOLVES_POSTCARD_KEY)
+        .await
+        .map_err(|error| format!("履歴データを削除できません: {error:?}"))?;
+    if let Ok(storage) = browser_storage() {
+        let _ = storage.remove_item(SOLVES_KEY);
+        let _ = storage.remove_item(SOLVES_POSTCARD_KEY);
+    }
     Ok(())
 }
 
-pub fn save_preferences(preferences: &Preferences) -> Result<(), String> {
-    let compact = CompactPreferences::try_from(preferences)?;
-    wasm_bindgen_futures::spawn_local(async move {
-        if let Err(error) = save_postcard(PREFERENCES_POSTCARD_KEY, &compact).await {
-            log_storage_error("設定をIndexedDBへ保存できません", &error);
-        }
-    });
+/// Clears all sora records in IndexedDB and removes legacy LocalStorage records.
+pub async fn clear_all_data() -> Result<(), String> {
+    idb_clear()
+        .await
+        .map_err(|error| format!("保存データをすべて削除できません: {error:?}"))?;
+    let storage = browser_storage()?;
+    for key in [
+        SOLVES_KEY,
+        PREFERENCES_KEY,
+        SOLVES_POSTCARD_KEY,
+        PREFERENCES_POSTCARD_KEY,
+    ] {
+        storage.remove_item(key)
+            .map_err(|error| format!("旧保存データを削除できません: {error:?}"))?;
+    }
     Ok(())
+}
+
+/// Returns browser-reported origin storage usage and quota in bytes, when available.
+pub async fn estimate_storage() -> Result<Option<(u64, u64)>, String> {
+    let estimate = idb_estimate()
+        .await
+        .map_err(|error| format!("保存容量を取得できません: {error:?}"))?;
+    if estimate.is_null() || estimate.is_undefined() {
+        return Ok(None);
+    }
+    let usage = js_sys::Reflect::get(&estimate, &wasm_bindgen::JsValue::from_str("usage"))
+        .map_err(|error| format!("保存容量を読み取れません: {error:?}"))?
+        .as_f64()
+        .unwrap_or(0.0)
+        .max(0.0) as u64;
+    let quota = js_sys::Reflect::get(&estimate, &wasm_bindgen::JsValue::from_str("quota"))
+        .map_err(|error| format!("保存上限を読み取れません: {error:?}"))?
+        .as_f64()
+        .unwrap_or(0.0)
+        .max(0.0) as u64;
+    Ok(Some((usage, quota)))
 }
