@@ -1291,7 +1291,7 @@ pub fn App() -> impl IntoView {
         set_status_message.set(format!("「{}」を削除しました", name));
     };
 
-    let review_algorithm = std::rc::Rc::new(move |grade: ReviewGrade| {
+    let review_algorithm = std::sync::Arc::new(move |grade: ReviewGrade| {
         if !practice_algorithm_revealed.get_untracked() {
             set_status_message.set("先にアルゴリズムを表示して確認してください".to_string());
             return;
@@ -2357,7 +2357,7 @@ pub fn App() -> impl IntoView {
         }
     };
 
-    let apply_selected_penalty = std::rc::Rc::new(move |penalty: Penalty| {
+    let apply_selected_penalty = std::sync::Arc::new(move |penalty: Penalty| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             set_status_message.set("計測中はペナルティを一括変更できません".to_string());
             return;
