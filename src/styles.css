@@ -1259,3 +1259,20 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
     font-size: 0.68rem;
     font-weight: 700;
 }
+
+
+/* Accessible file input styled as an action in the data manager. */
+.backup-import-control {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+}
+.backup-import-control input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
