@@ -6,8 +6,6 @@ pub mod stats;
 pub mod timer;
 pub mod training;
 
-#[cfg(target_arch = "wasm32")]
-pub mod api;
 pub mod export;
 
 #[cfg(target_arch = "wasm32")]
