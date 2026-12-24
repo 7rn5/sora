@@ -338,10 +338,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let (armed_from_inspection, set_armed_from_inspection) = signal(false);
     let (pending_penalty, set_pending_penalty) = signal(Penalty::None);
     let (active_page, set_active_page) = signal(Page::Timer);
-    let sidebar_expanded_by_default = web_sys::window()
-        .and_then(|window| window.inner_width().ok())
-        .and_then(|width| width.as_f64())
-        .is_some_and(|width| width > 820.0);
+    let sidebar_expanded_by_default = false;
     let (sidebar_expanded, set_sidebar_expanded) = signal(sidebar_expanded_by_default);
     let (status_message, set_status_message) = signal("準備完了".to_string());
     let (batch_count, set_batch_count) = signal(10_u32);
@@ -2988,7 +2985,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     view! {
         <main
             class="app-shell"
-            class:timer-only=move || active_page.get() == Page::Timer
+            class:timer-page-active=move || active_page.get() == Page::Timer
             class:compact=move || preferences.get().compact_mode
             style=theme_style
             tabindex="0"
@@ -3001,6 +2998,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                         class="nav-toggle"
                         aria-label="ページメニューを開閉"
                         title="ページメニュー"
+                        aria-controls="primary-navigation"
+                        aria-expanded=move || sidebar_expanded.get().to_string()
                         on:click=move |_| set_sidebar_expanded.update(|expanded| *expanded = !*expanded)
                     >
                         {move || if sidebar_expanded.get() { "◧" } else { "☰" }}
@@ -3016,12 +3015,12 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     <span class="topbar-divider"></span>
                     <span class="topbar-event">{move || selected_puzzle.get().label}</span>
                 </div>
-                <div class="topbar-status">{move || status_message.get()}</div>
+                <div class="topbar-status" role="status" aria-live="polite" aria-atomic="true">{move || status_message.get()}</div>
             </header>
 
             <section class="workspace" class:nav-expanded=move || sidebar_expanded.get()>
                 <aside class="left-rail">
-                    <nav class="rail-scroll" aria-label="ページ">
+                    <nav id="primary-navigation" class="rail-scroll" aria-label="ページ">
                         <button class:rail-active=move || active_page.get() == Page::Timer on:click=move |_| navigate(Page::Timer) title="タイマー">
                             <span class="rail-icon">"◷"</span><span class="rail-text">"タイマー"</span>
                         </button>
@@ -3063,11 +3062,14 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                             <section class="timer-view">
                                 <div class="timer-page-heading">
                                     <div>
-                                        <div class="eyebrow">"練習 / タイマー"</div>
-                                        <h1>"次の一手に集中する。"</h1>
+                                        <div class="eyebrow">"計測 / タイマー"</div>
+                                        <h1>"タイマー"</h1>
                                     </div>
                                     <div class="timer-heading-actions">
-                                        <span class="session-pill"><span class="pulse-dot"></span>"練習中"</span>
+                                        <span class="session-pill timer-session-pill">
+                                            <span class="pulse-dot"></span>
+                                            {current_session_name}
+                                        </span>
                                         <button class="icon-button fullscreen-button" aria-label="全画面表示" title="全画面表示 / 解除" on:click=toggle_fullscreen>"⛶"</button>
                                     </div>
                                 </div>
@@ -3100,7 +3102,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <div class="panel-topline">
                                             <div class="panel-caption"><span class="caption-dot"></span>"現在のスクランブル"</div>
                                             <div class="scramble-tools">
-                                                <span class="scramble-index">"次の問題"</span>
+                                                <span class="scramble-index">"履歴"</span>
                                                 <button class="icon-button" aria-label="前のスクランブル" title="前のスクランブル" disabled=move || scramble_history_index.get() == 0 on:click=previous_scramble>"‹"</button>
                                                 <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || scramble_history_index.get() + 1 >= scramble_history.get().len() on:click=next_scramble>"›"</button>
                                                 <button class="icon-button" aria-label="スクランブル図の表示切り替え" title="スクランブル図" class:icon-active=move || scramble_diagram_visible.get() on:click=move |_| {
