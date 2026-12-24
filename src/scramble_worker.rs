@@ -23,7 +23,16 @@ function getSoraScrambleWorker() {
         else pending.reject(new Error(message.error || "スクランブル生成に失敗しました"));
     });
     worker.addEventListener("error", event => {
-        const error = new Error(event.message || "スクランブル生成Workerでエラーが発生しました");
+        const message = event.message || event.error?.message || "";
+        const location = event.filename
+            ? `${event.filename}:${event.lineno || 0}:${event.colno || 0}`
+            : "";
+        const details = [message, location].filter(Boolean).join(" (");
+        const error = new Error(
+            details
+                ? `スクランブル生成Workerでエラーが発生しました: ${details}${location ? ")" : ""}`
+                : "スクランブル生成Workerでエラーが発生しました（詳細情報を取得できませんでした）"
+        );
         for (const pending of soraScrambleRequests.values()) pending.reject(error);
         soraScrambleRequests.clear();
         worker.terminate();
