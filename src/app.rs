@@ -3337,7 +3337,7 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"ワーストAO100"</span><strong>{move || stat().worst_ao100_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO100"</small></div>
                                     <div class="stat-tile panel"><span>"ベストAO1000"</span><strong>{move || stat().best_ao1000_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO1000"</small></div>
                                     <div class="stat-tile panel"><span>"ワーストAO1000"</span><strong>{move || stat().worst_ao1000_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO1000"</small></div>
-                                    <div class="stat-tile panel"><span>"現在のAO100"</span><strong>{move || stat().ao100_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近100回"</small></div>
+
                                     <div class="stat-tile panel"><span>"中央値"</span><strong>{move || stat().median_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"有効記録の中央値"</small></div>
                                     <div class="stat-tile panel"><span>"ワーストシングル"</span><strong>{move || stat().worst_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最も遅い有効タイム"</small></div>
                                     <div class="stat-tile panel"><span>"次のシングルPB"</span><strong>{move || next_single_pb_target().map(|time| format!("≤ {}", timer::format_time_ms(time))).unwrap_or_else(|| "—".to_string())}</strong><small>"次の記録がこのタイム以下でPB"</small></div>
