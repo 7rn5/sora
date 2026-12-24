@@ -395,7 +395,10 @@ async fn load_solves_async() -> Vec<Solve> {
         SOLVES_POSTCARD_KEY,
     ).await {
         Ok(Some(history)) => match decode_solves(history) {
-            Ok(solves) => return solves,
+            Ok(solves) => {
+                remove_legacy_keys("sora.solves.postcard.v1", SOLVES_KEY);
+                return solves;
+            }
             Err(error) => log_storage_error("旧Postcard履歴を復元できません", &error),
         },
         Ok(None) => {}
@@ -437,7 +440,10 @@ async fn load_preferences_async() -> Preferences {
         PREFERENCES_POSTCARD_KEY,
     ).await {
         Ok(Some(compact)) => match Preferences::try_from(compact) {
-            Ok(preferences) => return preferences,
+            Ok(preferences) => {
+                remove_legacy_keys("sora.preferences.postcard.v1", PREFERENCES_KEY);
+                return preferences;
+            }
             Err(error) => log_storage_error("旧Postcard設定を復元できません", &error),
         },
         Ok(None) => {}
