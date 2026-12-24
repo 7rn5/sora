@@ -2710,12 +2710,18 @@ let mut existing_ids = entries.iter()
             .unwrap_or(false);
         if !confirmed { return; }
         let set_history = set_solves;
+        let clear_undo_history = set_last_deleted_solves;
+        let clear_selection = set_selected_solve_ids;
+        let reset_history_page = set_history_page;
         let set_usage = set_storage_usage;
         let set_status = set_status_message;
         wasm_bindgen_futures::spawn_local(async move {
             match storage::clear_solves().await {
                 Ok(()) => {
                     set_history.set(Vec::new());
+                    clear_undo_history.set(Vec::new());
+                    clear_selection.set(std::collections::HashSet::new());
+                    reset_history_page.set(0);
                     set_status.set("タイム履歴を削除しました".to_string());
                     set_usage.set(storage::estimate_storage().await.unwrap_or(None));
                 }
