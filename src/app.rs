@@ -1396,10 +1396,11 @@ pub fn App() -> impl IntoView {
 
         let mut entries = solves.get_untracked();
         let mut candidates = entries.iter()
-            .filter(|solve| solve.session_id == source_id)
-            .map(|solve| (solve.timestamp_ms, solve.id))
+            .enumerate()
+            .filter(|(_, solve)| solve.session_id == source_id)
+            .map(|(index, solve)| (solve.timestamp_ms, solve.id, index))
             .collect::<Vec<_>>();
-        candidates.sort_by_key(|(timestamp, id)| (*timestamp, *id));
+        candidates.sort_by_key(|(timestamp, id, index)| (*timestamp, *id, *index));
         if candidates.len() < split_count {
             set_status_message.set(format!(
                 "現在のセッションには{}件しか記録がありません",
@@ -1408,16 +1409,16 @@ pub fn App() -> impl IntoView {
             return;
         }
 
-        let selected_ids: std::collections::HashSet<u64> = candidates
+        let selected_indices: std::collections::HashSet<usize> = candidates
             .into_iter()
             .rev()
             .take(split_count)
-            .map(|(_, id)| id)
+            .map(|(_, _, index)| index)
             .collect();
         let Some(window) = web_sys::window() else { return; };
         let confirmation = format!(
             "「{}」から新しいセッション「{}」へ、最新の{}件を移動します。続行しますか？",
-            source_name, destination_name, selected_ids.len()
+            source_name, destination_name, selected_indices.len()
         );
         if !window.confirm_with_message(&confirmation).unwrap_or(false) {
             return;
@@ -1438,8 +1439,8 @@ pub fn App() -> impl IntoView {
             created_at_ms: now,
         });
         let mut moved_count = 0_usize;
-        for solve in &mut entries {
-            if selected_ids.contains(&solve.id) && solve.session_id == source_id {
+        for (index, solve) in entries.iter_mut().enumerate() {
+            if selected_indices.contains(&index) && solve.session_id == source_id {
                 solve.session_id = session_id.clone();
                 moved_count += 1;
             }
