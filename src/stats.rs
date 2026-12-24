@@ -127,9 +127,12 @@ pub fn worst_average(solves: &[Solve], count: usize) -> Option<u64> {
 pub struct PracticeActivity {
     pub today_day: i64,
     pub today_solves: usize,
+    pub today_time_ms: u64,
     pub daily_counts: Vec<(i64, usize)>,
     pub last_7_solves: usize,
+    pub last_7_time_ms: u64,
     pub last_30_solves: usize,
+    pub last_30_time_ms: u64,
     pub active_days_30: usize,
     pub current_streak_days: usize,
     pub longest_streak_days: usize,
@@ -143,8 +146,11 @@ pub fn practice_activity(
     const DISPLAY_DAYS: i64 = 42;
 
     let mut counts = std::collections::BTreeMap::<i64, usize>::new();
+    let mut durations = std::collections::BTreeMap::<i64, u128>::new();
     for solve in solves {
-        *counts.entry(local_day_key(solve.timestamp_ms)).or_insert(0) += 1;
+        let day = local_day_key(solve.timestamp_ms);
+        *counts.entry(day).or_insert(0) += 1;
+        *durations.entry(day).or_insert(0) += u128::from(solve.time_ms);
     }
 
     let first_display_day = today_day - (DISPLAY_DAYS - 1);
@@ -152,18 +158,33 @@ pub fn practice_activity(
         .map(|day| (day, counts.get(&day).copied().unwrap_or(0)))
         .collect();
 
-    let last_7_solves = counts
+    let last_7_solves: usize = counts
         .range((today_day - 6)..=today_day)
         .map(|(_, count)| *count)
         .sum();
+    let last_7_time_ms = durations
+        .range((today_day - 6)..=today_day)
+        .map(|(_, duration)| *duration)
+        .sum::<u128>()
+        .min(u128::from(u64::MAX)) as u64;
     let recent_30: Vec<(i64, usize)> = counts
         .range((today_day - 29)..=today_day)
         .map(|(day, count)| (*day, *count))
         .collect();
     let last_30_solves = recent_30.iter().map(|(_, count)| *count).sum();
+    let last_30_time_ms = durations
+        .range((today_day - 29)..=today_day)
+        .map(|(_, duration)| *duration)
+        .sum::<u128>()
+        .min(u128::from(u64::MAX)) as u64;
     let active_days_30 = recent_30.len();
 
     let today_solves = counts.get(&today_day).copied().unwrap_or(0);
+    let today_time_ms = durations
+        .get(&today_day)
+        .copied()
+        .unwrap_or(0)
+        .min(u128::from(u64::MAX)) as u64;
 
     let mut streak_cursor = if counts.contains_key(&today_day) {
         today_day
@@ -192,9 +213,12 @@ pub fn practice_activity(
     PracticeActivity {
         today_day,
         today_solves,
+        today_time_ms,
         daily_counts,
         last_7_solves,
+        last_7_time_ms,
         last_30_solves,
+        last_30_time_ms,
         active_days_30,
         current_streak_days,
         longest_streak_days,
@@ -575,10 +599,13 @@ mod tests {
 
         assert_eq!(activity.daily_counts.len(), 42);
         assert_eq!(activity.today_solves, 2);
+        assert_eq!(activity.today_time_ms, 20_000);
         assert_eq!(activity.daily_counts.first(), Some(&(59, 0)));
         assert_eq!(activity.daily_counts.last(), Some(&(100, 2)));
         assert_eq!(activity.last_7_solves, 6);
+        assert_eq!(activity.last_7_time_ms, 60_000);
         assert_eq!(activity.last_30_solves, 6);
+        assert_eq!(activity.last_30_time_ms, 60_000);
         assert_eq!(activity.active_days_30, 5);
         assert_eq!(activity.current_streak_days, 2);
         assert_eq!(activity.longest_streak_days, 3);
