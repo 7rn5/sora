@@ -211,11 +211,10 @@ fn check_puzzle(registry: PuzzleRegistry) {
         f["defaultColorScheme"],
         "{name}: scheme"
     );
-    assert_eq!(
-        scrambler.image_info().to_json(),
-        serde_json::to_string(&f["imageInfo"]).unwrap(),
-        "{name}: image info"
-    );
+    let image_info_json = scrambler.image_info().to_json();
+    let image_info: Value =
+        serde_json::from_str(&image_info_json).expect("TNoodle image info should be valid JSON");
+    assert_eq!(image_info, f["imageInfo"], "{name}: image info");
     for case in as_array(&f["parsedColorSchemes"]) {
         let parsed = scrambler.parse_color_scheme(opt_str(&case["input"]));
         assert_eq!(
