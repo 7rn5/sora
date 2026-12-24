@@ -58,8 +58,12 @@ pub fn normalized_time_ms(solve: &Solve) -> Option<u64> {
 
 /// Returns the solve's turn count when its scramble is available.
 pub fn scramble_move_count(solve: &Solve) -> Option<usize> {
-    let count = solve.scramble.split_whitespace().count();
-    (count > 0 && solve.penalty != Penalty::Dnf).then_some(count)
+    let scramble = solve.scramble.trim();
+    if scramble.is_empty() || scramble == "手動入力" || solve.penalty == Penalty::Dnf {
+        return None;
+    }
+    let count = scramble.split_whitespace().count();
+    (count > 0).then_some(count)
 }
 
 /// Returns TPS in hundredths, using raw measured time without the +2 penalty.
@@ -664,7 +668,8 @@ mod tests {
 
     #[test]
     fn tps_is_unavailable_for_manual_or_zero_duration_solves() {
-        let manual = solve(1, 10_000, Penalty::None);
+        let mut manual = solve(1, 10_000, Penalty::None);
+        manual.scramble = "手動入力".to_string();
         assert_eq!(turns_per_second_hundredths(&manual), None);
         let mut zero = solve(2, 0, Penalty::None);
         zero.scramble = "R U".to_string();
