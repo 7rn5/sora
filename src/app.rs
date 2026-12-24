@@ -355,6 +355,7 @@ pub fn App() -> impl IntoView {
     let (algorithm_notes, set_algorithm_notes) = signal(String::new());
     let (editing_algorithm_id, set_editing_algorithm_id) = signal(None::<String>);
     let (algorithm_search, set_algorithm_search) = signal(String::new());
+    let (show_algorithm_library_answers, set_show_algorithm_library_answers) = signal(false);
     let (algorithm_category_filter, set_algorithm_category_filter) = signal("all".to_string());
     let (practice_algorithm_id, set_practice_algorithm_id) = signal(None::<String>);
     let (practice_algorithm_revealed, set_practice_algorithm_revealed) = signal(false);
@@ -3337,7 +3338,12 @@ pub fn App() -> impl IntoView {
 
                                 <section class="panel algorithm-library-panel">
                                     <div class="algorithm-library-heading">
-                                        <div class="side-heading"><span>"アルゴリズムライブラリ"</span><span class="muted-count">{move || filtered_algorithms().len()}" 件"</span></div>
+                                        <div class="algorithm-library-heading-top">
+                                            <div class="side-heading"><span>"アルゴリズムライブラリ"</span><span class="muted-count">{move || filtered_algorithms().len()}" 件"</span></div>
+                                            <button class="secondary-button algorithm-answer-toggle" on:click=move |_| set_show_algorithm_library_answers.set(!show_algorithm_library_answers.get_untracked())>
+                                                {move || if show_algorithm_library_answers.get() { "手順を隠す".to_string() } else { "手順を表示".to_string() }}
+                                            </button>
+                                        </div>
                                         <div class="algorithm-library-filters">
                                             <input
                                                 class="session-name-input"
@@ -3393,7 +3399,11 @@ pub fn App() -> impl IntoView {
                                                                 <span class="session-pill">{category}</span>
                                                                 <span class:algorithm-due=due class="algorithm-due-label">{due_text}</span>
                                                             </div>
-                                                            <code>{formula}</code>
+                                                            {move || if show_algorithm_library_answers.get() {
+                                                                view! { <code>{formula.clone()}</code> }.into_any()
+                                                            } else {
+                                                                view! {}.into_any()
+                                                            }}
                                                             {if notes.is_empty() { view! {}.into_any() } else { view! { <small>{notes}</small> }.into_any() }}
                                                             <small>{format!("復習 {} 回 · 間隔 {} 日", algorithm.repetitions, interval)}</small>
                                                         </div>
