@@ -85,6 +85,10 @@ mod tests {
             hard_count: 0,
             good_count: 0,
             easy_count: 0,
+            practice_attempts: 0,
+            practice_total_time_ms: 0,
+            practice_best_time_ms: None,
+            practice_last_time_ms: None,
         }
     }
 
