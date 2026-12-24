@@ -32,7 +32,7 @@ self.addEventListener("message", async event => {
                 console.info("[sora Worker][INFO] WASM初期化時間:", {
                     elapsedMs: Number((performance.now() - wasmInitStartedAt).toFixed(3))
                 });
-                module.sora_initialize_scramble_worker();
+                module.sora_initialize_scramble_worker(data.puzzleKey);
                 console.info("[sora Worker][INFO] Rust Worker初期化が完了しました", {
                     totalElapsedMs: Number((performance.now() - bootstrapStartedAt).toFixed(3))
                 });

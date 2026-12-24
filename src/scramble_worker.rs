@@ -483,11 +483,21 @@ pub fn sora_handle_scramble_message(data: JsValue) {
     }
 }
 
-/// Confirms Worker scope initialization. The bootstrap dispatches each message
-/// directly to Rust so a second event listener cannot process it twice.
+/// Initializes the 3x3 search tables before the first scramble is requested.
 #[wasm_bindgen]
-pub fn sora_initialize_scramble_worker() -> Result<(), JsValue> {
+pub fn sora_initialize_scramble_worker(puzzle_key: &str) -> Result<(), JsValue> {
     let _scope = worker_scope()?;
+
+    if matches!(puzzle_key, "333" | "333oh" | "333ni" | "333fm") {
+        let started_at = high_resolution_now();
+        tnoodle::min2phase::Search::init();
+        let elapsed_ms = (high_resolution_now() - started_at).max(0.0);
+        web_sys::console::info_1(&JsValue::from_str(&format!(
+            "[sora Worker][INFO] 3x3探索テーブルの先行初期化が完了しました: elapsed_ms={:.3}",
+            elapsed_ms
+        )));
+    }
+
     web_sys::console::info_1(&JsValue::from_str(
         "[sora Worker][INFO] Rust Workerの初期化が完了しました"
     ));
