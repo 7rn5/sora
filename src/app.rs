@@ -2028,7 +2028,8 @@ pub fn App() -> impl IntoView {
         set_status_message.set(format!("{}件の記録を削除しました。元に戻せます", deleted_count));
     };
 
-    let stat = move || stats::calculate(&analysis_solves());
+    let stats_cache = Memo::new(move |_| stats::calculate(&analysis_solves()));
+    let stat = move || stats_cache.get();
     let history_count = move || analysis_solves().len();
 
     let current_session_name = move || {
