@@ -23,7 +23,8 @@ function getSoraWasmModuleUrl() {
 function getSoraScrambleWorker() {
     if (soraScrambleWorker) return soraScrambleWorker;
 
-    const workerUrl = new URL("/scramble-worker-bootstrap.js", window.location.origin);
+    const workerUrl = "/scramble-worker-bootstrap.js";
+    console.info("[sora Worker] 起動URL:", new URL(workerUrl, window.location.href).href);
     const worker = new Worker(workerUrl, { name: "sora-scramble-generator" });
     worker.addEventListener("message", event => {
         const message = event.data || {};
