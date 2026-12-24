@@ -38,6 +38,7 @@ impl Preferences {
     /// Migrates only the untouched original light palette to the current black-and-white default.
     /// User-selected palettes and custom colors are preserved.
     pub fn migrate_legacy_light_palette(&mut self) -> bool {
+        let defaults = Self::default();
         let is_legacy_default =
             self.background_color == "#ffffff"
             && self.surface_color == "#f4f4f4"
@@ -54,12 +55,26 @@ impl Preferences {
             && self.success_color == "#111111"
             && self.warning_color == "#9a6700"
             && self.danger_color == "#c23a3a";
+        let is_legacy_partial_background =
+            self.background_color == "#ffffff"
+            && self.surface_color == defaults.surface_color
+            && self.text_color == defaults.text_color
+            && self.muted_color == defaults.muted_color
+            && self.accent_color == defaults.accent_color
+            && self.border_color == defaults.border_color
+            && self.timer_color == defaults.timer_color
+            && self.scramble_color == defaults.scramble_color
+            && self.timer_surface_color == defaults.timer_surface_color
+            && self.button_color == defaults.button_color
+            && self.button_text_color == defaults.button_text_color
+            && self.selection_color == defaults.selection_color
+            && self.success_color == defaults.success_color
+            && self.warning_color == defaults.warning_color
+            && self.danger_color == defaults.danger_color;
 
-        if !is_legacy_default {
+        if !is_legacy_default && !is_legacy_partial_background {
             return false;
         }
-
-        let defaults = Self::default();
         self.background_color = defaults.background_color;
         self.surface_color = defaults.surface_color;
         self.text_color = defaults.text_color;
@@ -183,7 +198,10 @@ mod tests {
     #[test]
     fn legacy_preferences_receive_default_session_and_palette() {
         let json = r##"{"background_color":"#ffffff"}"##;
-        let preferences: Preferences = serde_json::from_str(json).expect("legacy preferences should deserialize");
+        let mut preferences: Preferences = serde_json::from_str(json).expect("legacy preferences should deserialize");
+        assert!(preferences.migrate_legacy_light_palette());
+        assert_eq!(preferences.background_color, "#000000");
+        assert_eq!(preferences.text_color, "#ffffff");
         assert_eq!(preferences.active_session_id, "default");
         assert_eq!(preferences.active_puzzle_key, "333");
         assert_eq!(preferences.sessions.len(), 1);
