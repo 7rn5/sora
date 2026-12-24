@@ -10,10 +10,10 @@ type DrawClosure = Closure<dyn FnMut(String, String) -> Result<String, JsValue>>
 type ValidateClosure = Closure<dyn FnMut(String, String) -> Result<bool, JsValue>>;
 
 struct GlobalApiClosures {
-    generate: GenerateClosure,
-    generate_seeded: GenerateSeededClosure,
-    draw: DrawClosure,
-    validate: ValidateClosure,
+    _generate: GenerateClosure,
+    _generate_seeded: GenerateSeededClosure,
+    _draw: DrawClosure,
+    _validate: ValidateClosure,
 }
 
 thread_local! {
@@ -125,7 +125,7 @@ pub fn install_global_api() {
         if generate_set.is_ok() && draw_set.is_ok() && validate_set.is_ok() && seeded_set.is_ok() && puzzles_set.is_ok() && version_set.is_ok()
             && Reflect::set(&window, &JsValue::from_str("sora"), &api).is_ok()
         {
-            *stored.borrow_mut() = Some(GlobalApiClosures { generate, generate_seeded, draw, validate });
+            *stored.borrow_mut() = Some(GlobalApiClosures { _generate: generate, _generate_seeded: generate_seeded, _draw: draw, _validate: validate });
         }
     });
 }
