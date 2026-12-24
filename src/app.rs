@@ -170,7 +170,7 @@ fn append_solve(
 ) -> bool {
     let mut entries = solves.get_untracked();
     let previous_best = entries.iter()
-        .filter(|solve| solve.session_id == session_id && solve.puzzle_key == puzzle_key)
+        .filter(|solve| solve.puzzle_key == puzzle_key)
         .filter_map(stats::normalized_time_ms)
         .min();
     let now = wall_clock_ms();
@@ -1655,6 +1655,14 @@ pub fn App() -> impl IntoView {
         _ => timer::format_time_ms(elapsed_ms.get().max(0.0) as u64),
     };
 
+    let puzzle_solves = move || {
+        let puzzle_key = selected_puzzle.get().key;
+        let mut entries = solves.get().into_iter()
+            .filter(|solve| solve.puzzle_key == puzzle_key)
+            .collect::<Vec<_>>();
+        entries.sort_by_key(|solve| (solve.timestamp_ms, solve.id));
+        entries
+    };
     let selected_solves = move || {
         let puzzle_key = selected_puzzle.get().key;
         let session_id = preferences.get().active_session_id;
@@ -2970,7 +2978,8 @@ pub fn App() -> impl IntoView {
                                     <div class="times-header"><span>"選択 / 番号"</span><span>"タイム"</span><span>"スクランブル"</span><span>"操作"</span></div>
                                     {move || {
                                         let entries = paginated_solves();
-                                        let personal_best_ms = selected_solves().iter().filter_map(Solve::effective_time_ms).min();
+                                        let personal_best_ms = puzzle_solves().iter().filter_map(stats::normalized_time_ms).min();
+                                        let session_best_ms = selected_solves().iter().filter_map(stats::normalized_time_ms).min();
                                         if entries.is_empty() {
                                             view! { <div class="empty-state"><strong>"まだ記録がありません"</strong><span>"タイマーで計測すると、ここに結果が追加されます。"</span></div> }.into_any()
                                         } else {
@@ -2991,7 +3000,10 @@ pub fn App() -> impl IntoView {
                                                 let phase_summary = stats::phase_durations_ms(solve).iter().enumerate()
                                                     .map(|(index, duration)| format!("{}: {}", index + 1, timer::format_time_ms(*duration)))
                                                     .collect::<Vec<_>>().join(" / ");
-                                                let is_personal_best = solve.effective_time_ms().is_some_and(|time| Some(time) == personal_best_ms);
+                                                let normalized_time = stats::normalized_time_ms(solve);
+                                                let is_personal_best = normalized_time.is_some_and(|time| Some(time) == personal_best_ms);
+                                                let is_session_best = !is_personal_best
+                                                    && normalized_time.is_some_and(|time| Some(time) == session_best_ms);
                                                 view! {
                                                     <div class="times-row">
                                                         <div class="row-number-cell">
@@ -3019,6 +3031,8 @@ pub fn App() -> impl IntoView {
                                                             }}
                                                             {if is_personal_best {
                                                                 view! { <span class="pb-tag">"PB"</span> }.into_any()
+                                                            } else if is_session_best {
+                                                                view! { <span class="sb-tag">"SB"</span> }.into_any()
                                                             } else {
                                                                 view! {}.into_any()
                                                             }}
