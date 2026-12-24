@@ -331,7 +331,20 @@ pub fn App() -> impl IntoView {
                 tick_elapsed.set((now - tick_started_at.get_untracked()).max(0.0));
             }
             TimerPhase::Inspection => {
+                let previous_spent = tick_inspection_elapsed.get_untracked();
                 let spent = (now - tick_inspection_started.get_untracked()).max(0.0);
+                if tick_preferences.get_untracked().inspection_vibration_enabled {
+                    let vibration_duration = if previous_spent < 12_000.0 && spent >= 12_000.0 {
+                        Some(80)
+                    } else if previous_spent < 8_000.0 && spent >= 8_000.0 {
+                        Some(45)
+                    } else {
+                        None
+                    };
+                    if let (Some(duration), Some(window)) = (vibration_duration, web_sys::window()) {
+                        let _ = window.navigator().vibrate_with_duration(duration);
+                    }
+                }
                 tick_inspection_elapsed.set(spent);
                 if spent >= 17_000.0 {
                     append_solve(
@@ -2832,6 +2845,12 @@ pub fn App() -> impl IntoView {
                                         <div><strong>"インスペクション"</strong><small>"WCA形式の15秒インスペクションを有効にします。"</small></div>
                                         <button class="toggle" class:toggle-on=move || preferences.get().inspection_enabled aria-label="インスペクションの切り替え"
                                             on:click=move |_| update_preferences(preferences, set_preferences, |current| current.inspection_enabled = !current.inspection_enabled)
+                                        ><span></span></button>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"インスペクション振動"</strong><small>"対応端末では8秒・12秒経過時に短く振動します。"</small></div>
+                                        <button class="toggle" class:toggle-on=move || preferences.get().inspection_vibration_enabled aria-label="インスペクション振動の切り替え"
+                                            on:click=move |_| update_preferences(preferences, set_preferences, |current| current.inspection_vibration_enabled = !current.inspection_vibration_enabled)
                                         ><span></span></button>
                                     </div>
                                 </section>
