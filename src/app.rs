@@ -266,6 +266,11 @@ pub fn App() -> impl IntoView {
         .map(timer::format_time_ms).unwrap_or_default();
     let initial_ao5_goal = loaded_preferences.target_ao5_ms
         .map(timer::format_time_ms).unwrap_or_default();
+    let initial_daily_goal = if loaded_preferences.daily_solve_goal == 0 {
+        String::new()
+    } else {
+        loaded_preferences.daily_solve_goal.to_string()
+    };
     let (preferences, set_preferences) = signal(loaded_preferences);
     let (selected_puzzle, set_selected_puzzle) = signal(initial_puzzle);
     let (scramble, set_scramble) = signal(
@@ -302,6 +307,7 @@ pub fn App() -> impl IntoView {
     let (scramble_diagram_visible, set_scramble_diagram_visible) = signal(preferences.get_untracked().show_scramble_diagram);
     let (target_single_input, set_target_single_input) = signal(initial_single_goal);
     let (target_ao5_input, set_target_ao5_input) = signal(initial_ao5_goal);
+    let (daily_solve_goal_input, set_daily_solve_goal_input) = signal(initial_daily_goal);
 
     let tick_phase = phase;
     let tick_elapsed = set_elapsed_ms;
@@ -386,6 +392,11 @@ pub fn App() -> impl IntoView {
             let current = preferences.get_untracked();
             set_target_single_input.set(current.target_single_ms.map(timer::format_time_ms).unwrap_or_default());
             set_target_ao5_input.set(current.target_ao5_ms.map(timer::format_time_ms).unwrap_or_default());
+            set_daily_solve_goal_input.set(if current.daily_solve_goal == 0 {
+                String::new()
+            } else {
+                current.daily_solve_goal.to_string()
+            });
             set_preview_large.set(false);
             set_preview_position.set(None);
         }
@@ -418,6 +429,34 @@ pub fn App() -> impl IntoView {
             Ok(target) => {
                 update_preferences(preferences, set_preferences, |current| current.target_ao5_ms = target);
                 set_status_message.set(if target.is_some() { "目標AO5を保存しました".to_string() } else { "目標AO5を解除しました".to_string() });
+            }
+            Err(error) => set_status_message.set(error),
+        }
+    };
+
+    let save_daily_solve_goal = move |_| {
+        let raw = daily_solve_goal_input.get_untracked();
+        let parsed = if raw.trim().is_empty() {
+            Ok(0)
+        } else {
+            raw.trim().parse::<u32>()
+                .map_err(|_| "1日の目標は1〜500の整数で入力してください。".to_string())
+                .and_then(|goal| {
+                    if (1..=500).contains(&goal) {
+                        Ok(goal)
+                    } else {
+                        Err("1日の目標は1〜500の範囲で入力してください。".to_string())
+                    }
+                })
+        };
+        match parsed {
+            Ok(goal) => {
+                update_preferences(preferences, set_preferences, |current| current.daily_solve_goal = goal);
+                set_status_message.set(if goal == 0 {
+                    "1日の目標試技数を解除しました".to_string()
+                } else {
+                    format!("1日の目標を{}回に設定しました", goal)
+                });
             }
             Err(error) => set_status_message.set(error),
         }
@@ -1976,9 +2015,11 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"現在のAO12"</span><strong>{ao12_display}</strong><small>"直近12回の平均"</small></div>
                                     <div class="stat-tile panel"><span>"平均タイム"</span><strong>{mean_display}</strong><small>"DNFを除く平均"</small></div>
                                     <div class="stat-tile panel"><span>"ベストAO5"</span><strong>{move || stat().best_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO5"</small></div>
+                                    <div class="stat-tile panel"><span>"ワーストAO5"</span><strong>{move || stat().worst_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO5"</small></div>
                                     <div class="stat-tile panel"><span>"DNF"</span><strong>{move || stat().dnf_count}</strong><small>"失格記録数"</small></div>
                                     <div class="stat-tile panel"><span>"有効記録"</span><strong>{move || selected_solves().iter().filter(|solve| solve.penalty != Penalty::Dnf).count()}</strong><small>"DNFを除外"</small></div>
                                     <div class="stat-tile panel"><span>"ベストAO12"</span><strong>{move || stat().best_ao12_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO12"</small></div>
+                                    <div class="stat-tile panel"><span>"ワーストAO12"</span><strong>{move || stat().worst_ao12_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO12"</small></div>
                                     <div class="stat-tile panel"><span>"現在のAO100"</span><strong>{move || stat().ao100_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近100回"</small></div>
                                     <div class="stat-tile panel"><span>"中央値"</span><strong>{move || stat().median_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"有効記録の中央値"</small></div>
                                     <div class="stat-tile panel"><span>"ワーストシングル"</span><strong>{move || stat().worst_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最も遅い有効タイム"</small></div>
@@ -2017,6 +2058,14 @@ pub fn App() -> impl IntoView {
                                             .unwrap_or(0);
                                         let last_7 = activity.last_7_solves;
                                         let last_30 = activity.last_30_solves;
+                                        let today_solves = activity.today_solves;
+                                        let daily_goal = preferences.get().daily_solve_goal;
+                                        let daily_goal_label = if daily_goal == 0 { "—".to_string() } else { daily_goal.to_string() };
+                                        let daily_goal_progress = if daily_goal == 0 {
+                                            0.0
+                                        } else {
+                                            (today_solves as f64 / daily_goal as f64 * 100.0).min(100.0)
+                                        };
                                         let active_days = activity.active_days_30;
                                         let current_streak = activity.current_streak_days;
                                         let longest_streak = activity.longest_streak_days;
@@ -2051,6 +2100,11 @@ pub fn App() -> impl IntoView {
                                                 <div class="activity-metric"><small>"活動日数 / 30日"</small><strong>{active_days}" 日"</strong></div>
                                                 <div class="activity-metric"><small>"現在の連続日数"</small><strong>{current_streak}" 日"</strong></div>
                                                 <div class="activity-metric"><small>"最長連続日数"</small><strong>{longest_streak}" 日"</strong></div>
+                                                <div class="activity-metric activity-goal-metric">
+                                                    <small>"今日 / 目標試技数"</small>
+                                                    <strong>{format!("{} / {}", today_solves, daily_goal_label)}</strong>
+                                                    <div class="activity-goal-track"><span style=format!("width:{daily_goal_progress:.1}%")></span></div>
+                                                </div>
                                             </div>
                                             <div class="activity-calendar">
                                                 <div class="activity-weekdays">{weekdays}</div>
@@ -2385,7 +2439,25 @@ pub fn App() -> impl IntoView {
                                             </div>
                                         </div>
                                     </div>
-                                    <small>"秒・分:秒・時:分:秒の形式に対応します。"</small>
+                                    <div class="daily-goal-field">
+                                        <label for="daily-solve-goal">"1日の目標試技数"</label>
+                                        <div class="target-input-row">
+                                            <input
+                                                id="daily-solve-goal"
+                                                class="session-name-input"
+                                                type="number"
+                                                min="1"
+                                                max="500"
+                                                inputmode="numeric"
+                                                placeholder="例: 20"
+                                                prop:value=move || daily_solve_goal_input.get()
+                                                on:input=move |event| set_daily_solve_goal_input.set(event_target_value(&event))
+                                            />
+                                            <button class="primary-button" on:click=save_daily_solve_goal>"保存"</button>
+                                        </div>
+                                        <small>"1〜500回を設定できます。空欄で目標を解除します。"</small>
+                                    </div>
+                                    <small>"タイムは秒・分:秒・時:分:秒、試技目標は1〜500回に対応します。"</small>
                                 </section>
 
                                 <section class="panel settings-card">
