@@ -1077,3 +1077,54 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
   .timer-panel-footer { display:none; }
   .quick-stats { min-height:58px; padding-block:5px; }
 }
+
+
+/* Figma Motion translation: one-shot entrance animations for the timer screen. */
+@media (prefers-reduced-motion: no-preference) {
+  .timer-view .scramble-text {
+    animation: sora-motion-rise-in 280ms cubic-bezier(.2, .7, .2, 1) both;
+  }
+
+  .timer-view .time-readout {
+    animation: sora-motion-rise-in 360ms cubic-bezier(.2, .7, .2, 1) 40ms both;
+  }
+
+  .timer-view .start-button {
+    animation: sora-motion-button-in 180ms cubic-bezier(.2, .7, .2, 1) 100ms both;
+  }
+
+  .timer-view .start-button:active:not(:disabled) {
+    transform: translateY(0) scale(.98);
+    transition: transform 120ms ease-out;
+  }
+}
+
+@keyframes sora-motion-rise-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sora-motion-button-in {
+  from {
+    opacity: .72;
+    transform: scale(.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer-view .scramble-text,
+  .timer-view .time-readout,
+  .timer-view .start-button {
+    animation: none !important;
+  }
+}
