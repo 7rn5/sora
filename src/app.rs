@@ -2009,7 +2009,7 @@ pub fn App() -> impl IntoView {
                                         let activity = practice_activity();
                                         let today_day = activity.today_day;
                                         let padding = activity.daily_counts.first()
-                                            .map(|(day, _)| (day + 4).rem_euclid(7) as usize)
+                                            .map(|(day, _)| (*day + 4).rem_euclid(7) as usize)
                                             .unwrap_or(0);
                                         let last_7 = activity.last_7_solves;
                                         let last_30 = activity.last_30_solves;
