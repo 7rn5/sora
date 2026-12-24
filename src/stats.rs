@@ -9,11 +9,19 @@ pub struct SessionStats {
     pub stddev_ms: Option<u64>,
     pub ao5_ms: Option<u64>,
     pub ao12_ms: Option<u64>,
+    pub ao50_ms: Option<u64>,
     pub ao100_ms: Option<u64>,
+    pub ao1000_ms: Option<u64>,
     pub best_ao5_ms: Option<u64>,
     pub best_ao12_ms: Option<u64>,
+    pub best_ao50_ms: Option<u64>,
+    pub best_ao100_ms: Option<u64>,
+    pub best_ao1000_ms: Option<u64>,
     pub worst_ao5_ms: Option<u64>,
     pub worst_ao12_ms: Option<u64>,
+    pub worst_ao50_ms: Option<u64>,
+    pub worst_ao100_ms: Option<u64>,
+    pub worst_ao1000_ms: Option<u64>,
     pub mean3_ms: Option<u64>,
     pub best_mean3_ms: Option<u64>,
     pub worst_mean3_ms: Option<u64>,
@@ -483,11 +491,19 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
         stddev_ms,
         ao5_ms: trimmed_average(solves, 5),
         ao12_ms: trimmed_average(solves, 12),
+        ao50_ms: trimmed_average(solves, 50),
         ao100_ms: trimmed_average(solves, 100),
+        ao1000_ms: trimmed_average(solves, 1_000),
         best_ao5_ms: best_average(solves, 5),
         best_ao12_ms: best_average(solves, 12),
+        best_ao50_ms: best_average(solves, 50),
+        best_ao100_ms: best_average(solves, 100),
+        best_ao1000_ms: best_average(solves, 1_000),
         worst_ao5_ms: worst_average(solves, 5),
         worst_ao12_ms: worst_average(solves, 12),
+        worst_ao50_ms: worst_average(solves, 50),
+        worst_ao100_ms: worst_average(solves, 100),
+        worst_ao1000_ms: worst_average(solves, 1_000),
         mean3_ms: mean_of(solves, 3),
         best_mean3_ms: best_mean(solves, 3),
         worst_mean3_ms: worst_mean(solves, 3),
@@ -503,6 +519,36 @@ mod tests {
 
     fn solve(id: u64, time_ms: u64, penalty: Penalty) -> Solve {
         Solve { id, time_ms, scramble: String::new(), puzzle_key: "333".to_string(), session_id: "default".to_string(), comment: String::new(), penalty, timestamp_ms: id, split_times_ms: Vec::new() }
+    }
+
+    #[test]
+    fn calculates_long_rolling_averages_when_enough_solves_exist() {
+        let solves = (1..=1_000)
+            .map(|id| solve(id, 10_000 + (id % 10) * 100, Penalty::None))
+            .collect::<Vec<_>>();
+        let result = calculate(&solves);
+
+        assert_eq!(result.ao5_ms, Some(10_500));
+        assert_eq!(result.ao12_ms, Some(10_500));
+        assert_eq!(result.ao50_ms, Some(10_500));
+        assert_eq!(result.ao100_ms, Some(10_500));
+        assert_eq!(result.ao1000_ms, Some(10_500));
+        assert_eq!(result.best_ao50_ms, Some(10_500));
+        assert_eq!(result.worst_ao1000_ms, Some(10_500));
+    }
+
+    #[test]
+    fn long_rolling_averages_are_unavailable_below_their_window_size() {
+        let solves = (1..=999)
+            .map(|id| solve(id, 10_000 + (id % 10) * 100, Penalty::None))
+            .collect::<Vec<_>>();
+        let result = calculate(&solves);
+
+        assert_eq!(result.ao50_ms, Some(10_500));
+        assert_eq!(result.ao100_ms, Some(10_500));
+        assert_eq!(result.ao1000_ms, None);
+        assert_eq!(result.best_ao1000_ms, None);
+        assert_eq!(result.worst_ao1000_ms, None);
     }
 
     #[test]
