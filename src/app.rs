@@ -1665,6 +1665,56 @@ pub fn App() -> impl IntoView {
     let clear_solve_selection = move |_: web_sys::MouseEvent| {
         set_selected_solve_ids.set(std::collections::HashSet::new());
     };
+    let apply_selected_penalty = move |penalty: Penalty| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中はペナルティを一括変更できません".to_string());
+            return;
+        }
+
+        let selected = selected_solve_ids.get_untracked();
+        let current = preferences.get_untracked();
+        let puzzle_key = selected_puzzle.get_untracked().key;
+        let mut entries = solves.get_untracked();
+        let ids_to_update = entries.iter()
+            .filter(|solve| {
+                solve.session_id == current.active_session_id
+                    && solve.puzzle_key == puzzle_key
+                    && selected.contains(&solve.id)
+            })
+            .map(|solve| solve.id)
+            .collect::<std::collections::HashSet<_>>();
+        if ids_to_update.is_empty() {
+            set_status_message.set("変更する記録が選択されていません".to_string());
+            return;
+        }
+
+        let label = match penalty {
+            Penalty::None => "OK",
+            Penalty::PlusTwo => "+2",
+            Penalty::Dnf => "DNF",
+        };
+        let Some(window) = web_sys::window() else { return; };
+        let confirmation = format!(
+            "現在のセッションで選択した{}件を{}に変更します。続行しますか？",
+            ids_to_update.len(), label
+        );
+        if !window.confirm_with_message(&confirmation).unwrap_or(false) {
+            return;
+        }
+
+        for solve in &mut entries {
+            if ids_to_update.contains(&solve.id) {
+                solve.penalty = penalty;
+            }
+        }
+        set_solves.set(entries.clone());
+        save_snapshot(&entries);
+        set_status_message.set(format!("選択した{}件を{}に変更しました", ids_to_update.len(), label));
+    };
+    let bulk_penalty_ok = move |_: web_sys::MouseEvent| apply_selected_penalty(Penalty::None);
+    let bulk_penalty_plus_two = move |_: web_sys::MouseEvent| apply_selected_penalty(Penalty::PlusTwo);
+    let bulk_penalty_dnf = move |_: web_sys::MouseEvent| apply_selected_penalty(Penalty::Dnf);
+
     let delete_selected_solves = move |_: web_sys::MouseEvent| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             set_status_message.set("計測中は記録を一括削除できません".to_string());
@@ -2521,6 +2571,9 @@ pub fn App() -> impl IntoView {
                                     <span>{selected_solve_count}" 件選択"</span>
                                     <button class="secondary-button" disabled=move || visible_history_count() == 0 on:click=select_visible_solves>"表示中をすべて選択"</button>
                                     <button class="secondary-button" disabled=move || selected_solve_count() == 0 on:click=clear_solve_selection>"選択解除"</button>
+                                    <button class="secondary-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=bulk_penalty_ok>"OK"</button>
+                                    <button class="secondary-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=bulk_penalty_plus_two>"+2"</button>
+                                    <button class="secondary-button bulk-dnf-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=bulk_penalty_dnf>"DNF"</button>
                                     <button class="danger-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=delete_selected_solves>"選択した記録を削除"</button>
                                 </div>
                                 <section class="panel times-panel">
