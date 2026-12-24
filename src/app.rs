@@ -3255,7 +3255,22 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     <span class="live-dot"></span>
                     <span>{current_session_name}</span>
                     <span class="topbar-divider"></span>
-                    <span class="topbar-event">{move || selected_puzzle.get().label}</span>
+                    <select
+                        class="topbar-puzzle-select"
+                        aria-label="パズルを切り替え"
+                        style:display=move || if active_page.get() == Page::Timer { "inline-flex" } else { "none" }
+                        prop:value=move || selected_puzzle.get().key.to_string()
+                        on:change=move |event| {
+                            let key = event_target_value(&event);
+                            if let Some(choice) = PUZZLES.iter().copied().find(|choice| choice.key == key) {
+                                select_puzzle(choice);
+                            }
+                        }
+                    >
+                        {PUZZLES.iter().map(|choice| view! {
+                            <option value=choice.key.to_string()>{choice.label}</option>
+                        }).collect_view()}
+                    </select>
                 </div>
                 <div class="topbar-status" role="status" aria-live="polite" aria-atomic="true">{move || status_message.get()}</div>
             </header>
@@ -3309,24 +3324,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             {current_session_name}
                                         </span>
                                         <button class="icon-button fullscreen-button" aria-label="全画面表示" title="全画面表示 / 解除" on:click=toggle_fullscreen>"⛶"</button>
-                                    </div>
-                                </div>
-
-                                <div class="event-selector">
-                                    <div class="section-kicker">"種目"</div>
-                                    <div class="event-list">
-                                        {PUZZLES.iter().copied().map(|choice| {
-                                            let selected = selected_puzzle;
-                                            let select = select_puzzle;
-                                            view! {
-                                                <button
-                                                    class:chosen=move || selected.get() == choice
-                                                    on:click=move |_| select(choice)
-                                                >
-                                                    {choice.label}
-                                                </button>
-                                            }
-                                        }).collect_view()}
                                     </div>
                                 </div>
 
