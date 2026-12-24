@@ -1578,6 +1578,7 @@ pub fn App() -> impl IntoView {
         let current = preferences.get();
         stats::compare_sessions(&solves.get(), &current.sessions, selected_puzzle.get().key)
     };
+    let phase_statistics = move || stats::phase_statistics(&selected_solves());
 
     let mean_display = move || {
         stat()
@@ -2502,8 +2503,48 @@ pub fn App() -> impl IntoView {
                                         <div class="chart-caption"><span>"速い"</span><span>"古い → 新しい"</span><span>"遅い"</span></div>
                                     </section>
                                 </div>
-                                <section class="panel comparison-panel">
+                                <section class="panel phase-statistics-panel">
                                     <div class="side-heading">
+                                        <span>"区間タイム分析"</span>
+                                        <span class="muted-count">"区間記録がある試技のみ"</span>
+                                    </div>
+                                    <p class="comparison-description">"Enterで記録した区間タイムを、各区間の平均・中央値・ベスト・ワーストで比較します。"</p>
+                                    {move || {
+                                        let phases = phase_statistics();
+                                        if phases.is_empty() {
+                                            view! { <div class="empty-state"><span>"区間タイムの記録がありません。計測中にEnterで区間を記録すると分析できます。"</span></div> }.into_any()
+                                        } else {
+                                            let rows = phases.into_iter().map(|phase| {
+                                                let mean = phase.mean_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+                                                let median = phase.median_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+                                                let best = phase.best_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+                                                let worst = phase.worst_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+                                                let stddev = phase.stddev_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+                                                view! {
+                                                    <div class="phase-stat-row">
+                                                        <strong>{format!("区間 {}", phase.phase_number)}</strong>
+                                                        <span><small>"件数"</small>{phase.samples}</span>
+                                                        <span><small>"平均"</small>{mean}</span>
+                                                        <span><small>"中央値"</small>{median}</span>
+                                                        <span><small>"ベスト"</small>{best}</span>
+                                                        <span><small>"ワースト"</small>{worst}</span>
+                                                        <span><small>"標準偏差"</small>{stddev}</span>
+                                                    </div>
+                                                }
+                                            }).collect_view();
+                                            view! {
+                                                <div class="phase-statistics-table">
+                                                    <div class="phase-stat-header">
+                                                        <span>"区間"</span><span>"件数"</span><span>"平均"</span><span>"中央値"</span><span>"ベスト"</span><span>"ワースト"</span><span>"標準偏差"</span>
+                                                    </div>
+                                                    {rows}
+                                                </div>
+                                            }.into_any()
+                                        }
+                                    }}
+                                </section>
+                                <section class="panel comparison-panel">
+                                    <div class="side-heading>
                                         <span>"セッション比較"</span>
                                         <span class="muted-count">"同じ種目 · 全セッション"</span>
                                     </div>
