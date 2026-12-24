@@ -183,6 +183,7 @@ pub async fn generate_many(
         return Err("シードは1〜128文字で指定してください。".to_string());
     }
 
+    let generation_started_at = js_sys::Date::now();
     let worker_result = async {
         let promise = generate_scrambles_in_worker(choice.key, count as u32, seed.unwrap_or(""))
             .map_err(|error| format!("Workerを起動できません: {error:?}"))?;
@@ -206,11 +207,18 @@ pub async fn generate_many(
 
     match worker_result {
         Ok(scrambles) => {
+            let elapsed_ms = (js_sys::Date::now() - generation_started_at).max(0.0);
+            let scrambles_per_second = if elapsed_ms > 0.0 {
+                scrambles.len() as f64 * 1000.0 / elapsed_ms
+            } else {
+                0.0
+            };
             web_sys::console::info_1(&JsValue::from_str(&format!(
-                "[sora Scramble][INFO] Worker生成が完了しました: puzzle={}, requested={}, generated={}",
+                "[sora Scramble][INFO] 生成速度: method=Worker, puzzle={}, generated={}, elapsed_ms={:.2}, speed={:.2} scrambles/sec",
                 choice.key,
-                count,
-                scrambles.len()
+                scrambles.len(),
+                elapsed_ms,
+                scrambles_per_second
             )));
             Ok(scrambles)
         }
@@ -227,10 +235,18 @@ pub async fn generate_many(
 
             match local_result {
                 Ok(scrambles) => {
+                    let elapsed_ms = (js_sys::Date::now() - generation_started_at).max(0.0);
+                    let scrambles_per_second = if elapsed_ms > 0.0 {
+                        scrambles.len() as f64 * 1000.0 / elapsed_ms
+                    } else {
+                        0.0
+                    };
                     web_sys::console::info_1(&JsValue::from_str(&format!(
-                        "[sora Scramble][INFO] メインスレッドでの再生成が完了しました: puzzle={}, generated={}",
+                        "[sora Scramble][INFO] 生成速度: method=MainThreadFallback, puzzle={}, generated={}, elapsed_ms={:.2}, speed={:.2} scrambles/sec",
                         choice.key,
-                        scrambles.len()
+                        scrambles.len(),
+                        elapsed_ms,
+                        scrambles_per_second
                     )));
                     Ok(scrambles)
                 }
