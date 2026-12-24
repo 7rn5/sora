@@ -1939,6 +1939,124 @@ pub fn App() -> impl IntoView {
         onload.forget();
     };
 
+    let download_algorithm_csv = move |_: web_sys::MouseEvent| {
+        let algorithms = preferences.get_untracked().saved_algorithms;
+        if algorithms.is_empty() {
+            set_status_message.set("保存するアルゴリズムがありません".to_string());
+            return;
+        }
+        let csv = export::algorithm_csv_document(&algorithms);
+        match export::download_text(
+            "sora-algorithms.csv",
+            "text/csv;charset=utf-8",
+            &csv,
+        ) {
+            Ok(()) => set_status_message.set(format!("{}件のアルゴリズムをCSVに保存しました", algorithms.len())),
+            Err(error) => set_status_message.set(error),
+        }
+    };
+
+    let handle_algorithm_csv_import = move |event: Event| {
+        let Some(input) = event.target()
+            .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
+        else {
+            return;
+        };
+        let Some(file) = input.files().and_then(|files| files.get(0)) else {
+            return;
+        };
+        input.set_value("");
+        if file.size() > 5.0 * 1024.0 * 1024.0 {
+            set_status_message.set("アルゴリズムCSVは5MB以下にしてください".to_string());
+            return;
+        }
+        let Ok(reader) = FileReader::new() else {
+            set_status_message.set("CSVファイルを読み込めません".to_string());
+            return;
+        };
+        let callback_reader = reader.clone();
+        let onload = Closure::wrap(Box::new(move |_event: Event| {
+            let Ok(result) = callback_reader.result() else {
+                set_status_message.set("アルゴリズムCSVの読み込みに失敗しました".to_string());
+                return;
+            };
+            let Some(raw) = result.as_string() else {
+                set_status_message.set("CSVファイルの文字コードまたは内容を確認してください".to_string());
+                return;
+            };
+            let imported = match export::parse_algorithm_csv_document(&raw, wall_clock_ms()) {
+                Ok(algorithms) => algorithms,
+                Err(error) => {
+                    set_status_message.set(format!("アルゴリズムCSVを読み込めません: {error}"));
+                    return;
+                }
+            };
+
+            let mut current = preferences.get_untracked();
+            let mut used_ids = current.saved_algorithms.iter()
+                .map(|algorithm| algorithm.id.clone())
+                .collect::<std::collections::HashSet<_>>();
+            let mut seen_cases = current.saved_algorithms.iter()
+                .map(|algorithm| (
+                    algorithm.name.to_lowercase(),
+                    algorithm.category.clone(),
+                    algorithm.puzzle_key.clone(),
+                    algorithm.algorithm.clone(),
+                ))
+                .collect::<std::collections::HashSet<_>>();
+            let mut imported_count = 0_usize;
+            let mut duplicate_count = 0_usize;
+            let mut suffix = 0_usize;
+            for mut algorithm in imported {
+                let case_key = (
+                    algorithm.name.to_lowercase(),
+                    algorithm.category.clone(),
+                    algorithm.puzzle_key.clone(),
+                    algorithm.algorithm.clone(),
+                );
+                if !seen_cases.insert(case_key) {
+                    duplicate_count += 1;
+                    continue;
+                }
+
+                while used_ids.contains(&algorithm.id) {
+                    algorithm.id = format!("algorithm-import-{}-{}", wall_clock_ms(), suffix);
+                    suffix += 1;
+                }
+                used_ids.insert(algorithm.id.clone());
+                current.saved_algorithms.push(algorithm);
+                imported_count += 1;
+            }
+
+            if imported_count == 0 {
+                set_status_message.set(format!("新しいケースはありません。{}件は登録済みです", duplicate_count));
+                return;
+            }
+            if current.saved_algorithms.len() > 500 {
+                set_status_message.set(format!(
+                    "登録上限500件を超えるため読み込めません（現在{}件、新規{}件）",
+                    preferences.get_untracked().saved_algorithms.len(),
+                    imported_count
+                ));
+                return;
+            }
+
+            let total = current.saved_algorithms.len();
+            set_preferences.set(current.clone());
+            persist_preferences(&current);
+            set_status_message.set(format!(
+                "{}件を追加しました（重複{}件を除外 / 合計{}件）",
+                imported_count, duplicate_count, total
+            ));
+        }) as Box<dyn FnMut(Event)>);
+        reader.set_onload(Some(onload.as_ref().unchecked_ref()));
+        if let Err(error) = reader.read_as_text(&file) {
+            web_sys::console::error_1(&error);
+            set_status_message.set("アルゴリズムCSVを読み込めませんでした".to_string());
+        }
+        onload.forget();
+    };
+
     let handle_image_upload = move |event: Event| {
         let Some(input) = event
             .target()
@@ -3389,7 +3507,14 @@ pub fn App() -> impl IntoView {
                                                 {move || if show_algorithm_library_answers.get() { "手順を隠す".to_string() } else { "手順を表示".to_string() }}
                                             </button>
                                         </div>
-                                        <div class="algorithm-library-filters">
+                                        <div class="algorithm-library-transfer">
+                                        <button class="secondary-button" disabled=move || preferences.get().saved_algorithms.is_empty() on:click=download_algorithm_csv>"CSVを書き出す"</button>
+                                        <label class="algorithm-csv-import">
+                                            <span>"CSVを読み込む"</span>
+                                            <input type="file" accept=".csv,text/csv" aria-label="アルゴリズムCSVを読み込む" on:change=handle_algorithm_csv_import />
+                                        </label>
+                                    </div>
+                                    <div class="algorithm-library-filters">
                                             <input
                                                 class="session-name-input"
                                                 type="search"
