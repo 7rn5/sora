@@ -1235,9 +1235,10 @@ pub fn App() -> impl IntoView {
                 }
             }
 
+            let imported_count = imported.solves.len();
             let mut current = preferences.get_untracked();
             let mut entries = solves.get_untracked();
-            if entries.len().saturating_add(imported.solves.len()) > 2_000 {
+            if entries.len().saturating_add(imported_count) > 2_000 {
                 set_status_message.set(format!(
                     "現在{}件の記録があります。CSVを追加すると2,000件を超えるため読み込めません",
                     entries.len()
@@ -1307,7 +1308,7 @@ pub fn App() -> impl IntoView {
             set_scramble.set(next_scramble);
             set_status_message.set(format!(
                 "{}件の記録を「{}」として追加しました",
-                imported.solves.len(),
+                imported_count,
                 session_name
             ));
             input.set_value("");
