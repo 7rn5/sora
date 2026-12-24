@@ -3,7 +3,7 @@
 //! Common cube moves are represented by one byte. Unknown tokens use an escaped
 //! UTF-8 representation, so clock, Square-1, and user-defined notation survive.
 
-const MOVE_BASES: &[u8; 12] = b"RLUDFBMESxyz";
+const MOVE_BASES: &[u8; 12] = b"RLUDFBMESxyzrlub";
 const ESCAPE: u8 = 0;
 
 pub fn encode_scramble(scramble: &str) -> Result<Vec<u8>, String> {
@@ -73,7 +73,7 @@ fn encode_move(token: &str) -> Option<u8> {
 }
 
 fn decode_move(code: u8) -> Result<String, String> {
-    if !(1..=96).contains(&code) {
+    if !(1..=128).contains(&code) {
         return Err(format!("未知のスクランブルコードです: {code}"));
     }
     let value = code - 1;
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn common_moves_round_trip_and_use_one_byte_each() {
-        let scramble = "R U R' U' F2 D2 L B' Rw Uw2 x y' M2";
+        let scramble = "R U R' U' F2 D2 L B' Rw Uw2 x y' M2 r l u b";
         let encoded = encode_scramble(scramble).expect("encode");
         assert_eq!(decode_scramble(&encoded).expect("decode"), scramble);
         assert_eq!(encoded.len(), scramble.split_whitespace().count());
