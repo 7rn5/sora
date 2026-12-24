@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
-/// A monotonic elapsed-time source supported by native and browser WASM targets.
+/// An elapsed-time source supported by native and browser WASM targets.
 #[derive(Debug, Clone)]
 struct SearchClock {
     #[cfg(not(target_arch = "wasm32"))]
