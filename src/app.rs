@@ -345,6 +345,7 @@ pub fn App() -> impl IntoView {
     let (solve_sort, set_solve_sort) = signal("newest".to_string());
     let (solve_penalty_filter, set_solve_penalty_filter) = signal("all".to_string());
     let (solve_date_filter, set_solve_date_filter) = signal("all".to_string());
+    let (stats_scope, set_stats_scope) = signal("session".to_string());
     let (history_page, set_history_page) = signal(0_usize);
     let (selected_solve_ids, set_selected_solve_ids) =
         signal(std::collections::HashSet::<u64>::new());
@@ -1659,6 +1660,17 @@ pub fn App() -> impl IntoView {
         let session_id = preferences.get().active_session_id;
         solves.get().into_iter().filter(|solve| solve.puzzle_key == puzzle_key && solve.session_id == session_id).collect::<Vec<_>>()
     };
+    let analysis_solves = move || {
+        let puzzle_key = selected_puzzle.get().key;
+        let active_session_id = preferences.get().active_session_id;
+        let include_all_sessions = stats_scope.get() == "all";
+        solves.get().into_iter()
+            .filter(|solve| {
+                solve.puzzle_key == puzzle_key
+                    && (include_all_sessions || solve.session_id == active_session_id)
+            })
+            .collect::<Vec<_>>()
+    };
     let filtered_solves = move || {
         let query = solve_search.get().trim().to_lowercase();
         let penalty_filter = solve_penalty_filter.get();
@@ -2008,8 +2020,8 @@ pub fn App() -> impl IntoView {
         set_status_message.set(format!("{}件の記録を削除しました。元に戻せます", deleted_count));
     };
 
-    let stat = move || stats::calculate(&selected_solves());
-    let history_count = move || selected_solves().len();
+    let stat = move || stats::calculate(&analysis_solves());
+    let history_count = move || analysis_solves().len();
 
     let current_session_name = move || {
         let current = preferences.get();
@@ -2343,20 +2355,20 @@ pub fn App() -> impl IntoView {
             .map(timer::format_time_ms)
             .unwrap_or_else(|| "—".to_string())
     };
-    let distribution = move || stats::time_distribution(&selected_solves(), distribution_bucket_ms.get());
+    let distribution = move || stats::time_distribution(&analysis_solves(), distribution_bucket_ms.get());
     let practice_activity = move || {
-        stats::practice_activity(&selected_solves(), local_day_index(wall_clock_ms()), local_day_index)
+        stats::practice_activity(&analysis_solves(), local_day_index(wall_clock_ms()), local_day_index)
     };
-    let rolling_ao5 = move || stats::rolling_averages(&selected_solves(), 5, 20);
-    let rolling_ao12 = move || stats::rolling_averages(&selected_solves(), 12, 20);
+    let rolling_ao5 = move || stats::rolling_averages(&analysis_solves(), 5, 20);
+    let rolling_ao12 = move || stats::rolling_averages(&analysis_solves(), 12, 20);
     let session_comparison = move || {
         let current = preferences.get();
         stats::compare_sessions(&solves.get(), &current.sessions, selected_puzzle.get().key)
     };
-    let phase_statistics = move || stats::phase_statistics(&selected_solves());
-    let personal_best_progress = move || stats::personal_best_progress(&selected_solves());
-    let next_single_pb_target = move || stats::next_single_pb_target(&selected_solves());
-    let next_ao5_pb_target = move || stats::next_ao5_target(&selected_solves());
+    let phase_statistics = move || stats::phase_statistics(&analysis_solves());
+    let personal_best_progress = move || stats::personal_best_progress(&analysis_solves());
+    let next_single_pb_target = move || stats::next_single_pb_target(&analysis_solves());
+    let next_ao5_pb_target = move || stats::next_ao5_target(&analysis_solves());
 
     let mean_display = move || {
         stat()
@@ -3198,6 +3210,15 @@ pub fn App() -> impl IntoView {
                             <section class="content-page">
                                 <div class="page-heading">
                                     <div><div class="eyebrow">"分析 / パフォーマンス"</div><h1>"統計"</h1><p>"記録の傾向と自己ベストをまとめて確認します。"</p></div>
+                                    <select
+                                        class="select-input stats-scope-select"
+                                        aria-label="統計の集計範囲"
+                                        prop:value=move || stats_scope.get()
+                                        on:change=move |event| set_stats_scope.set(event_target_value(&event))
+                                    >
+                                        <option value="session">"現在のセッション"</option>
+                                        <option value="all">"全セッション"</option>
+                                    </select>
                                 </div>
                                 <div class="stats-overview">
                                     <div class="stat-tile panel"><span>"記録数"</span><strong>{history_count}</strong><small>"すべての試技"</small></div>
@@ -3216,7 +3237,7 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"ワーストAO5"</span><strong>{move || stat().worst_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO5"</small></div>
                                     <div class="stat-tile panel"><span>"DNF"</span><strong>{move || stat().dnf_count}</strong><small>"失格記録数"</small></div>
                                     <div class="stat-tile panel"><span>"DNF率"</span><strong>{move || stat().dnf_rate_tenths_percent.map(|rate| format!("{}.{:01}%", rate / 10, rate % 10)).unwrap_or_else(|| "—".to_string())}</strong><small>"全試技に占める割合"</small></div>
-                                    <div class="stat-tile panel"><span>"有効記録"</span><strong>{move || selected_solves().iter().filter(|solve| solve.penalty != Penalty::Dnf).count()}</strong><small>"DNFを除外"</small></div>
+                                    <div class="stat-tile panel"><span>"有効記録"</span><strong>{move || analysis_solves().iter().filter(|solve| solve.penalty != Penalty::Dnf).count()}</strong><small>"DNFを除外"</small></div>
                                     <div class="stat-tile panel"><span>"ベストAO12"</span><strong>{move || stat().best_ao12_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO12"</small></div>
                                     <div class="stat-tile panel"><span>"ワーストAO12"</span><strong>{move || stat().worst_ao12_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO12"</small></div>
                                     <div class="stat-tile panel"><span>"ベストAO50"</span><strong>{move || stat().best_ao50_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO50"</small></div>
@@ -3376,7 +3397,7 @@ pub fn App() -> impl IntoView {
                                         <div class="side-heading"><span>"直近12回の推移"</span><span class="muted-count">"記録順"</span></div>
                                         <div class="bar-chart">
                                             {move || {
-                                                let mut recent: Vec<u64> = selected_solves().iter().rev().take(12).filter_map(Solve::effective_time_ms).collect();
+                                                let mut recent: Vec<u64> = analysis_solves().iter().rev().take(12).filter_map(Solve::effective_time_ms).collect();
                                                 recent.reverse();
                                                 let maximum = recent.iter().copied().max().unwrap_or(1).max(1) as f64;
                                                 recent.into_iter().enumerate().map(|(index, value)| {
