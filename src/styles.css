@@ -638,3 +638,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .times-filter-panel input{grid-column:1/-1}
   .times-filter-panel .secondary-button{grid-column:1/-1;justify-self:start}
 }
+
+
+.bulk-target-session-select{min-width:150px;min-height:40px;max-width:230px}
+@media(max-width:560px){.bulk-target-session-select{min-width:150px;max-width:100%;flex:1}}
