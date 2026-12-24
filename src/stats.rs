@@ -5,6 +5,9 @@ pub struct SessionStats {
     pub solves: usize,
     pub total_time_ms: u64,
     pub dnf_rate_tenths_percent: Option<u16>,
+    pub mean_tps_hundredths: Option<u64>,
+    pub best_tps_hundredths: Option<u64>,
+    pub worst_tps_hundredths: Option<u64>,
     pub best_single_ms: Option<u64>,
     pub worst_single_ms: Option<u64>,
     pub mean_ms: Option<u64>,
@@ -51,6 +54,27 @@ fn measured_time_ms(solve: &Solve) -> Option<u64> {
 /// Returns a solve time normalized to the same precision used by the statistics.
 pub fn normalized_time_ms(solve: &Solve) -> Option<u64> {
     measured_time_ms(solve)
+}
+
+/// Returns the solve's turn count when its scramble is available.
+pub fn scramble_move_count(solve: &Solve) -> Option<usize> {
+    let count = solve.scramble.split_whitespace().count();
+    (count > 0 && solve.penalty != Penalty::Dnf).then_some(count)
+}
+
+/// Returns TPS in hundredths, using raw measured time without the +2 penalty.
+pub fn turns_per_second_hundredths(solve: &Solve) -> Option<u64> {
+    let moves = scramble_move_count(solve)? as u128;
+    let duration_ms = if solve.time_ms >= TEN_MINUTES_MS {
+        solve.time_ms / 1_000 * 1_000
+    } else {
+        solve.time_ms / 10 * 10
+    };
+    if duration_ms == 0 {
+        return None;
+    }
+    let scaled = moves.checked_mul(100_000)?;
+    Some(((scaled + u128::from(duration_ms) / 2) / u128::from(duration_ms)) as u64)
 }
 
 fn rounded_average_ms(sum_ms: u128, samples: usize) -> Option<u64> {
@@ -476,6 +500,16 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
         ((dnf_count as u128 * 1_000 + solves.len() as u128 / 2)
             / solves.len() as u128) as u16
     });
+    let tps_values = solves.iter()
+        .filter_map(turns_per_second_hundredths)
+        .collect::<Vec<_>>();
+    let mean_tps_hundredths = (!tps_values.is_empty()).then(|| {
+        ((tps_values.iter().map(|value| u128::from(*value)).sum::<u128>()
+            + tps_values.len() as u128 / 2)
+            / tps_values.len() as u128) as u64
+    });
+    let best_tps_hundredths = tps_values.iter().copied().max();
+    let worst_tps_hundredths = tps_values.iter().copied().min();
     let mean_sum: u128 = valid.iter().map(|value| u128::from(*value)).sum();
     let mean_ms = rounded_average_ms(mean_sum, valid.len());
     let stddev_ms = if valid.is_empty() {
@@ -503,6 +537,9 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
         solves: solves.len(),
         total_time_ms,
         dnf_rate_tenths_percent,
+        mean_tps_hundredths,
+        best_tps_hundredths,
+        worst_tps_hundredths,
         best_single_ms: valid.iter().copied().min(),
         worst_single_ms: valid.iter().copied().max(),
         mean_ms,
@@ -537,6 +574,35 @@ mod tests {
 
     fn solve(id: u64, time_ms: u64, penalty: Penalty) -> Solve {
         Solve { id, time_ms, scramble: String::new(), puzzle_key: "333".to_string(), session_id: "default".to_string(), comment: String::new(), penalty, timestamp_ms: id, split_times_ms: Vec::new() }
+    }
+
+    #[test]
+    fn calculates_tps_from_scramble_moves_and_raw_time() {
+        let mut first = solve(1, 10_000, Penalty::None);
+        first.scramble = "R U R' U' F2".to_string();
+        let mut second = solve(2, 20_000, Penalty::PlusTwo);
+        second.scramble = "R U R' U'".to_string();
+        let mut dnf = solve(3, 15_000, Penalty::Dnf);
+        dnf.scramble = "R U R'".to_string();
+
+        assert_eq!(scramble_move_count(&first), Some(5));
+        assert_eq!(turns_per_second_hundredths(&first), Some(50));
+        assert_eq!(turns_per_second_hundredths(&second), Some(20));
+        assert_eq!(turns_per_second_hundredths(&dnf), None);
+
+        let result = calculate(&[first, second, dnf]);
+        assert_eq!(result.mean_tps_hundredths, Some(35));
+        assert_eq!(result.best_tps_hundredths, Some(50));
+        assert_eq!(result.worst_tps_hundredths, Some(20));
+    }
+
+    #[test]
+    fn tps_is_unavailable_for_manual_or_zero_duration_solves() {
+        let manual = solve(1, 10_000, Penalty::None);
+        assert_eq!(turns_per_second_hundredths(&manual), None);
+        let mut zero = solve(2, 0, Penalty::None);
+        zero.scramble = "R U".to_string();
+        assert_eq!(turns_per_second_hundredths(&zero), None);
     }
 
     #[test]
