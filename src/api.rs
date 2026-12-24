@@ -140,6 +140,11 @@ pub fn sora_validate_scrambles(
     let choice = PUZZLES.iter().copied()
         .find(|puzzle| puzzle.key == puzzle_key)
         .ok_or_else(|| JsValue::from_str("未対応のパズル形式です。"))?;
+    const MAX_JSON_STRING_BYTES: usize = MAX_SCRAMBLE_BATCH_SIZE * (4_096 * 6 + 2) + 2;
+    if scrambles_json.len() > MAX_JSON_STRING_BYTES {
+        return Err(JsValue::from_str("スクランブル一覧のJSONが大きすぎます。"));
+    }
+
     let mut deserializer = serde_json::Deserializer::from_str(scrambles_json);
     let ScrambleBatch(scrambles) = ScrambleBatch::deserialize(&mut deserializer)
         .map_err(|error| JsValue::from_str(&format!("スクランブル一覧のJSONが正しくありません: {error}")))?;
@@ -249,4 +254,48 @@ pub fn install_global_api() {
             *stored.borrow_mut() = Some(GlobalApiClosures { _generate: generate, _generate_seeded: generate_seeded, _draw: draw, _validate: validate, _validate_many: validate_many });
         }
     });
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse_batch(json: &str) -> Result<ScrambleBatch, String> {
+        let mut deserializer = serde_json::Deserializer::from_str(json);
+        let batch = ScrambleBatch::deserialize(&mut deserializer)
+            .map_err(|error| error.to_string())?;
+        deserializer.end().map_err(|error| error.to_string())?;
+        Ok(batch)
+    }
+
+    #[test]
+    fn bounded_batch_deserializer_accepts_the_maximum_size() {
+        let json = serde_json::to_string(&vec!["R U"; MAX_SCRAMBLE_BATCH_SIZE])
+            .expect("serialize test batch");
+        let batch = parse_batch(&json).expect("maximum batch should be accepted");
+        assert_eq!(batch.0.len(), MAX_SCRAMBLE_BATCH_SIZE);
+    }
+
+    #[test]
+    fn bounded_batch_deserializer_rejects_empty_and_oversized_batches() {
+        assert!(parse_batch("[]").is_err());
+
+        let json = serde_json::to_string(&vec!["R U"; MAX_SCRAMBLE_BATCH_SIZE + 1])
+            .expect("serialize oversized test batch");
+        assert!(parse_batch(&json).is_err());
+    }
+
+    #[test]
+    fn bounded_batch_deserializer_rejects_oversized_scramble_strings() {
+        let oversized = "R".repeat(4_097);
+        let json = serde_json::to_string(&vec![oversized])
+            .expect("serialize oversized scramble");
+        assert!(parse_batch(&json).is_err());
+    }
+
+    #[test]
+    fn bounded_batch_deserializer_rejects_trailing_json() {
+        assert!(parse_batch(r#"["R U"] false"#).is_err());
+    }
 }
