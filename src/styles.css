@@ -814,3 +814,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .algorithm-library-item-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(75px,auto)}
   .algorithm-library-item-actions button{min-height:39px}
 }
+
+
+/* Algorithm edit and list action layout. */
+.algorithm-form-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.algorithm-library-item-actions{flex-wrap:wrap}
+@media(max-width:560px){
+  .algorithm-form-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .algorithm-form-actions .primary-button{grid-column:1/-1}
+  .algorithm-library-item-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .algorithm-library-item-actions button{padding:7px 6px;font-size:9px}
+}
