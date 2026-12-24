@@ -1130,6 +1130,12 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 }
 
 
+/* Keep the timer digits centered independently of their intrinsic text width. */
+.timer-view .time-readout {
+  width: 100%;
+  text-align: center;
+}
+
 /* Timer page cards use a borderless surface; controls keep their own outlines. */
 .timer-view .panel {
   border: 0;
