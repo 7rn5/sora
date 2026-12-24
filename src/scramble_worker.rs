@@ -417,7 +417,7 @@ pub fn sora_handle_scramble_message(data: JsValue) {
         .ok()
         .and_then(|value| value.as_string())
         .unwrap_or_default();
-    let started_at = js_sys::Date::now();
+    let started_at = high_resolution_now();
 
     web_sys::console::info_1(&JsValue::from_str(&format!(
         "[sora Worker][INFO] Rust処理を開始しました: request_id={}, puzzle={}, count={}, seeded={}",
