@@ -41,6 +41,16 @@ fn local_day_index(timestamp_ms: u64) -> i64 {
     (local_timestamp / 86_400_000.0).floor() as i64
 }
 
+trait EmptyLabel {
+    fn if_empty(self, fallback: &'static str) -> String;
+}
+
+impl EmptyLabel for &str {
+    fn if_empty(self, fallback: &'static str) -> String {
+        if self.is_empty() { fallback.to_string() } else { self.to_string() }
+    }
+}
+
 fn solve_label(solve: &Solve) -> String {
     match solve.effective_time_ms() {
         Some(milliseconds) => format!(
@@ -500,6 +510,39 @@ pub fn App() -> impl IntoView {
                 set_scramble_history_index.set(next_index);
                 set_scramble.set(previous.clone());
                 set_status_message.set("スクランブル履歴を切り替えました".to_string());
+            }
+            event.prevent_default();
+            return;
+        }
+        if (event.ctrl_key() || event.meta_key())
+            && !event.repeat()
+            && matches!(event.code().as_str(), "Digit1" | "Digit2" | "Digit3" | "Numpad1" | "Numpad2" | "Numpad3")
+        {
+            let is_editable_target = event.target()
+                .and_then(|target| target.dyn_into::<Element>().ok())
+                .is_some_and(|target| {
+                    matches!(target.tag_name().as_str(), "INPUT" | "TEXTAREA" | "SELECT")
+                        || target.get_attribute("contenteditable").is_some_and(|value| value != "false")
+                });
+            if !is_editable_target
+                && !matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection)
+            {
+                let penalty = match event.code().as_str() {
+                    "Digit1" | "Numpad1" => Penalty::None,
+                    "Digit2" | "Numpad2" => Penalty::PlusTwo,
+                    _ => Penalty::Dnf,
+                };
+                let active_session_id = preferences.get_untracked().active_session_id;
+                let active_puzzle_key = selected_puzzle.get_untracked().key;
+                let latest_id = solves.get_untracked().iter().rev()
+                    .find(|solve| solve.session_id == active_session_id && solve.puzzle_key == active_puzzle_key)
+                    .map(|solve| solve.id);
+                if let Some(solve_id) = latest_id {
+                    update_solve_penalty(solves, set_solves, solve_id, penalty);
+                    set_status_message.set(format!("直近の記録に{}を設定しました", penalty.label().if_empty("OK")));
+                } else {
+                    set_status_message.set("変更できる記録がありません".to_string());
+                }
             }
             event.prevent_default();
             return;
@@ -2410,7 +2453,9 @@ pub fn App() -> impl IntoView {
                                     <section class="panel tool-card">
                                         <div class="tool-icon">"⌨"</div><h2>"キーボード操作"</h2>
                                         <div class="shortcut-row"><span>"Space"</span><strong>"押して準備・離して開始 / 計測中に停止"</strong></div>
-                                        <div class="shortcut-row"><span>"OK / +2 / DNF"</span><strong>"直近の記録にペナルティを設定"</strong></div>
+                                        <div class="shortcut-row"><span>"Ctrl / ⌘ + 1 / 2 / 3"</span><strong>"直近の記録をOK / +2 / DNFに設定"</strong></div>
+                                        <div class="shortcut-row"><span>"Alt + ← / →"</span><strong>"スクランブル履歴を切り替え"</strong></div>
+                                        <div class="shortcut-row"><span>"Enter"</span><strong>"計測中に区間タイムを記録"</strong></div>
                                     </section>
                                 </div>
                             </section>
