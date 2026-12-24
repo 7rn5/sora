@@ -3,7 +3,7 @@
 //! Common cube moves are represented by one byte. Unknown tokens use an escaped
 //! UTF-8 representation, so clock, Square-1, and user-defined notation survive.
 
-const MOVE_BASES: &[u8; 12] = b"RLUDFBMESxyzrlub";
+const MOVE_BASES: &[u8; 16] = b"RLUDFBMESxyzrlub";
 const ESCAPE: u8 = 0;
 
 pub fn encode_scramble(scramble: &str) -> Result<Vec<u8>, String> {
