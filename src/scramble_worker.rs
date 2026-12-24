@@ -24,7 +24,7 @@ function getSoraWasmModuleUrl() {
         document.querySelectorAll('link[rel="modulepreload"][href]')
     ).find(link => {
         const pathname = new URL(link.href, document.baseURI).pathname;
-        return /\\/sora(?:-[^/]+)?\\.js$/i.test(pathname);
+        return /\/sora(?:-[^/]+)?\.js$/i.test(pathname);
     });
 
     if (!moduleLink) {
