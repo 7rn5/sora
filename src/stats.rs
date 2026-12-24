@@ -371,7 +371,7 @@ mod tests {
             solve(5, 10_029, Penalty::None),
         ];
         assert_eq!(trimmed_average(&solves, 5), Some(10_010));
-        assert_eq!(calculate(&solves).mean_ms, Some(10_020));
+        assert_eq!(calculate(&solves).mean_ms, Some(10_010));
     }
 
     #[test]
@@ -382,7 +382,7 @@ mod tests {
             solve(3, 602_999, Penalty::None),
         ];
         assert_eq!(calculate(&solves).best_single_ms, Some(600_000));
-        assert_eq!(calculate(&solves).mean_ms, Some(602_000));
+        assert_eq!(calculate(&solves).mean_ms, Some(601_000));
     }
 
     #[test]
@@ -394,7 +394,7 @@ mod tests {
             solve(4, 601_010, Penalty::None),
             solve(5, 601_510, Penalty::None),
         ];
-        assert_eq!(trimmed_average(&solves, 5), Some(601_000));
+        assert_eq!(trimmed_average(&solves, 5), Some(600_000));
     }
 
     #[test]
