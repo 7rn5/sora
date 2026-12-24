@@ -379,6 +379,7 @@ pub fn App() -> impl IntoView {
     let (solve_date_from, set_solve_date_from) = signal(String::new());
     let (solve_date_to, set_solve_date_to) = signal(String::new());
     let (stats_scope, set_stats_scope) = signal("session".to_string());
+    let (custom_average_count, set_custom_average_count) = signal("25".to_string());
     let (history_page, set_history_page) = signal(0_usize);
     let (selected_solve_ids, set_selected_solve_ids) =
         signal(std::collections::HashSet::<u64>::new());
@@ -2571,6 +2572,12 @@ pub fn App() -> impl IntoView {
 
     let stats_cache = Memo::new(move |_| stats::calculate(&analysis_solves()));
     let stat = move || stats_cache.get();
+    let custom_average = move || {
+        let count = custom_average_count.get().parse::<usize>().unwrap_or(25).clamp(2, 1_000);
+        let entries = analysis_solves();
+        let start = entries.len().saturating_sub(count);
+        stats::trimmed_average(&entries[start..], count)
+    };
     let history_count = move || selected_solves().len();
     let analysis_history_count = move || analysis_solves().len();
 
@@ -4172,6 +4179,29 @@ pub fn App() -> impl IntoView {
                                     <div class="stat-tile panel"><span>"現在のAO50"</span><strong>{move || stat().ao50_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近50回の平均"</small></div>
                                     <div class="stat-tile panel"><span>"現在のAO100"</span><strong>{move || stat().ao100_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近100回の平均"</small></div>
                                     <div class="stat-tile panel"><span>"現在のAO1000"</span><strong>{move || stat().ao1000_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近1,000回の平均"</small></div>
+                                    <div class="stat-tile panel custom-average-tile">
+                                        <div class="custom-average-heading">
+                                            <label for="custom-average-count">"カスタム平均"</label>
+                                            <select
+                                                id="custom-average-count"
+                                                class="select-input"
+                                                aria-label="カスタム平均の試技数"
+                                                prop:value=move || custom_average_count.get()
+                                                on:change=move |event| set_custom_average_count.set(event_target_value(&event))
+                                            >
+                                                <option value="5">"AO5"</option>
+                                                <option value="12">"AO12"</option>
+                                                <option value="25">"AO25"</option>
+                                                <option value="50">"AO50"</option>
+                                                <option value="100">"AO100"</option>
+                                                <option value="200">"AO200"</option>
+                                                <option value="500">"AO500"</option>
+                                                <option value="1000">"AO1000"</option>
+                                            </select>
+                                        </div>
+                                        <strong>{move || custom_average().map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong>
+                                        <small>"選択した直近N回のWCA方式平均"</small>
+                                    </div>
                                     <div class="stat-tile panel"><span>"平均タイム"</span><strong>{mean_display}</strong><small>"DNFを除く平均"</small></div>
                                     <div class="stat-tile panel"><span>"平均TPS"</span><strong>{move || stat().mean_tps_hundredths.map(|value| format!("{:.2}", value as f64 / 100.0)).unwrap_or_else(|| "—".to_string())}</strong><small>"スクランブルの手数 / 計測時間"</small></div>
                                     <div class="stat-tile panel"><span>"ベストTPS"</span><strong>{move || stat().best_tps_hundredths.map(|value| format!("{:.2}", value as f64 / 100.0)).unwrap_or_else(|| "—".to_string())}</strong><small>"最も高い1試技のTPS"</small></div>
