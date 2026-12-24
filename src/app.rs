@@ -3317,16 +3317,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     {move || match active_page.get() {
                         Page::Timer => view! {
                             <section class="timer-view">
-                                <div class="timer-page-heading">
-                                    <div class="timer-heading-actions">
-                                        <span class="session-pill timer-session-pill">
-                                            <span class="pulse-dot"></span>
-                                            {current_session_name}
-                                        </span>
-                                        <button class="icon-button fullscreen-button" aria-label="全画面表示" title="全画面表示 / 解除" on:click=toggle_fullscreen>"⛶"</button>
-                                    </div>
-                                </div>
-
                                 <div class="timer-grid">
                                     <section
                                         class="timer-panel"
@@ -3335,7 +3325,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     >
                                         <div class="timer-wallpaper" style=timer_wallpaper_style></div>
                                         <div class="panel-topline">
-                                            <div class="panel-caption"><span class="caption-dot"></span>"現在のスクランブル"</div>
                                             <div class="scramble-tools">
                                                 <span class="scramble-index">"履歴"</span>
                                                 <button class="icon-button" aria-label="前のスクランブル" title="前のスクランブル" disabled=move || scramble_history_index.get() == 0 on:click=previous_scramble>"‹"</button>
