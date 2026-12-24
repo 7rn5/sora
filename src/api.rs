@@ -215,7 +215,7 @@ pub fn install_global_api() {
 
         let generate =
             Closure::wrap(Box::new(|puzzle_key: String, count: u32| -> Result<JsValue, JsValue> {
-                log_api_result("generateScrambles", (|| JSON::parse(&sora_generate_scrambles(&puzzle_key, count)))())
+                log_api_result("generateScrambles", (|| { let json = sora_generate_scrambles(&puzzle_key, count)?; JSON::parse(&json) })())
             })
                 as Box<dyn FnMut(String, u32) -> Result<JsValue, JsValue>>);
 
@@ -235,7 +235,7 @@ pub fn install_global_api() {
 
         let generate_seeded = Closure::wrap(Box::new(
             |puzzle_key: String, seed: String, count: u32| -> Result<JsValue, JsValue> {
-                log_api_result("generateSeededScrambles", (|| JSON::parse(&sora_generate_seeded_scrambles(&puzzle_key, &seed, count)))())
+                log_api_result("generateSeededScrambles", (|| { let json = sora_generate_seeded_scrambles(&puzzle_key, &seed, count)?; JSON::parse(&json) })())
             },
         )
             as Box<dyn FnMut(String, String, u32) -> Result<JsValue, JsValue>>);
@@ -323,7 +323,7 @@ pub fn install_global_api() {
                 let json = serde_json::to_string(&values).map_err(|error| {
                     JsValue::from_str(&format!("JSON変換に失敗しました: {error}"))
                 })?;
-                log_api_result("validateScrambles", (|| JSON::parse(&sora_validate_scrambles(&puzzle_key, &json)))())
+                log_api_result("validateScrambles", (|| { let result_json = sora_validate_scrambles(&puzzle_key, &json)?; JSON::parse(&result_json) })())
             },
         )
             as Box<dyn FnMut(String, js_sys::Array) -> Result<JsValue, JsValue>>);
