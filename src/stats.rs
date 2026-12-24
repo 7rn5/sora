@@ -344,7 +344,7 @@ pub fn practice_activity(
 
     let mut longest_streak_days = 0;
     let mut running_streak = 0;
-    let mut previous_day = None;
+    let mut previous_day: Option<i64> = None;
     for day in counts.keys().copied() {
         if previous_day.is_some_and(|previous| previous.checked_add(1) == Some(day)) {
             running_streak += 1;

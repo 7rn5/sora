@@ -704,7 +704,7 @@ pub fn parse_cstimer_json(
             .ok_or_else(|| "csTimerの試技数が大きすぎます".to_string())
     })?;
     let mut sessions = Vec::with_capacity(ordered_keys.len());
-    let mut solves = Vec::new();
+    let mut solves = Vec::with_capacity(total_solve_count);
     let mut missing_timestamps = 0_usize;
 
     for (_, session_key) in ordered_keys {
