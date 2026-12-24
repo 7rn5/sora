@@ -2469,18 +2469,18 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             label
         ));
     });
-    let bulk_penalty_ok = {
+    let bulk_penalty_ok = StoredValue::new(std::sync::Arc::new({
         let apply = apply_selected_penalty.clone();
         move |_: web_sys::MouseEvent| apply(Penalty::None)
-    };
-    let bulk_penalty_plus_two = {
+    }));
+    let bulk_penalty_plus_two = StoredValue::new(std::sync::Arc::new({
         let apply = apply_selected_penalty.clone();
         move |_: web_sys::MouseEvent| apply(Penalty::PlusTwo)
-    };
-    let bulk_penalty_dnf = {
+    }));
+    let bulk_penalty_dnf = StoredValue::new(std::sync::Arc::new({
         let apply = apply_selected_penalty.clone();
         move |_: web_sys::MouseEvent| apply(Penalty::Dnf)
-    };
+    }));
 
     let move_selected_solves = move |_: web_sys::MouseEvent| {
         if matches!(
@@ -4104,9 +4104,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         disabled=move || selected_solve_count() == 0 || bulk_target_session_id.get().is_empty() || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection)
                                         on:click=move_selected_solves
                                     >"選択した記録を移動"</button>
-                                    <button class="secondary-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=bulk_penalty_ok>"OK"</button>
-                                    <button class="secondary-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=bulk_penalty_plus_two>"+2"</button>
-                                    <button class="secondary-button bulk-dnf-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=bulk_penalty_dnf>"DNF"</button>
+                                    <button class="secondary-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=move |event| bulk_penalty_ok.get_value()(event)>"OK"</button>
+                                    <button class="secondary-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=move |event| bulk_penalty_plus_two.get_value()(event)>"+2"</button>
+                                    <button class="secondary-button bulk-dnf-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=move |event| bulk_penalty_dnf.get_value()(event)>"DNF"</button>
                                     <button class="danger-button" disabled=move || selected_solve_count() == 0 || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=delete_selected_solves>"選択した記録を削除"</button>
                                 </div>
                                 <section class="panel times-panel">
