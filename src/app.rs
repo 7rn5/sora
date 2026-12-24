@@ -3406,8 +3406,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             </div>
                                         </div>
                                         <div class="timer-panel-footer">
-                                            <span class="precision-note">"高精度・単調増加時計で計測"</span>
-                                            <span class="timer-shortcuts">"SPACE"</span>
+                                                    <span class="timer-shortcuts">"SPACE"</span>
                                         </div>
                                     </section>
 
