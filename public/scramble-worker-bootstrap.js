@@ -2,18 +2,27 @@ let wasmModulePromise;
 
 self.addEventListener("message", async event => {
     const data = event.data || {};
+    console.debug("[sora Worker][DEBUG] bootstrapがリクエストを受信しました:", {
+        requestId: data.id,
+        puzzleKey: data.puzzleKey,
+        count: data.count
+    });
     try {
         if (!wasmModulePromise) {
             if (typeof data.wasmModuleUrl !== "string" || data.wasmModuleUrl.length === 0) {
                 throw new Error("WASMモジュールのURLがWorkerに渡されていません");
             }
 
+            console.info("[sora Worker][INFO] WASMモジュールの読み込みを開始します:", data.wasmModuleUrl);
             wasmModulePromise = import(data.wasmModuleUrl).then(async module => {
                 if (typeof module.default !== "function") {
                     throw new Error("WASMモジュールに初期化関数がありません");
                 }
+                console.debug("[sora Worker][DEBUG] WASM初期化を開始します");
                 await module.default();
+                console.info("[sora Worker][INFO] WASM初期化が完了しました");
                 module.sora_initialize_scramble_worker();
+                console.info("[sora Worker][INFO] Rust Workerハンドラーを初期化しました");
 
                 // The Rust listener is installed during this first message.
                 // Forward this message explicitly because it may not receive
@@ -21,6 +30,7 @@ self.addEventListener("message", async event => {
                 module.sora_handle_scramble_message(data);
                 return module;
             }).catch(error => {
+                console.error("[sora Worker][ERROR] WASMモジュールの読み込み・初期化に失敗しました:", error);
                 wasmModulePromise = undefined;
                 throw error;
             });
@@ -31,6 +41,10 @@ self.addEventListener("message", async event => {
         const module = await wasmModulePromise;
         module.sora_handle_scramble_message(data);
     } catch (error) {
+        console.error("[sora Worker][ERROR] bootstrap処理に失敗しました:", {
+            requestId: data.id,
+            error
+        });
         self.postMessage({
             id: data.id,
             ok: false,
