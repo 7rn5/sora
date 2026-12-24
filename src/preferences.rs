@@ -34,24 +34,69 @@ pub struct Preferences {
     pub daily_solve_goal: u32,
 }
 
+impl Preferences {
+    /// Migrates only the untouched original light palette to the current black-and-white default.
+    /// User-selected palettes and custom colors are preserved.
+    pub fn migrate_legacy_light_palette(&mut self) -> bool {
+        let is_legacy_default =
+            self.background_color == "#ffffff"
+            && self.surface_color == "#f4f4f4"
+            && self.text_color == "#111111"
+            && self.muted_color == "#666666"
+            && self.accent_color == "#111111"
+            && self.border_color == "#dedede"
+            && self.timer_color == "#111111"
+            && self.scramble_color == "#111111"
+            && self.timer_surface_color == "#f4f4f4"
+            && self.button_color == "#111111"
+            && self.button_text_color == "#ffffff"
+            && self.selection_color == "#e8e8e8"
+            && self.success_color == "#111111"
+            && self.warning_color == "#9a6700"
+            && self.danger_color == "#c23a3a";
+
+        if !is_legacy_default {
+            return false;
+        }
+
+        let defaults = Self::default();
+        self.background_color = defaults.background_color;
+        self.surface_color = defaults.surface_color;
+        self.text_color = defaults.text_color;
+        self.muted_color = defaults.muted_color;
+        self.accent_color = defaults.accent_color;
+        self.border_color = defaults.border_color;
+        self.timer_color = defaults.timer_color;
+        self.scramble_color = defaults.scramble_color;
+        self.timer_surface_color = defaults.timer_surface_color;
+        self.button_color = defaults.button_color;
+        self.button_text_color = defaults.button_text_color;
+        self.selection_color = defaults.selection_color;
+        self.success_color = defaults.success_color;
+        self.warning_color = defaults.warning_color;
+        self.danger_color = defaults.danger_color;
+        true
+    }
+}
+
 impl Default for Preferences {
     fn default() -> Self {
         Self {
-            background_color: "#ffffff".to_string(),
-            surface_color: "#f4f4f4".to_string(),
-            text_color: "#111111".to_string(),
-            muted_color: "#666666".to_string(),
-            accent_color: "#111111".to_string(),
-            border_color: "#dedede".to_string(),
-            timer_color: "#111111".to_string(),
-            scramble_color: "#111111".to_string(),
-            timer_surface_color: "#f4f4f4".to_string(),
-            button_color: "#111111".to_string(),
-            button_text_color: "#ffffff".to_string(),
-            selection_color: "#e8e8e8".to_string(),
-            success_color: "#111111".to_string(),
-            warning_color: "#9a6700".to_string(),
-            danger_color: "#c23a3a".to_string(),
+            background_color: "#000000".to_string(),
+            surface_color: "#111111".to_string(),
+            text_color: "#ffffff".to_string(),
+            muted_color: "#aaaaaa".to_string(),
+            accent_color: "#ffffff".to_string(),
+            border_color: "#333333".to_string(),
+            timer_color: "#ffffff".to_string(),
+            scramble_color: "#ffffff".to_string(),
+            timer_surface_color: "#090909".to_string(),
+            button_color: "#ffffff".to_string(),
+            button_text_color: "#000000".to_string(),
+            selection_color: "#292929".to_string(),
+            success_color: "#77c99b".to_string(),
+            warning_color: "#f1c76e".to_string(),
+            danger_color: "#ff7777".to_string(),
             inspection_enabled: false,
             inspection_vibration_enabled: false,
             compact_mode: false,
@@ -73,6 +118,67 @@ impl Default for Preferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_palette_is_black_with_white_text() {
+        let preferences = Preferences::default();
+        assert_eq!(preferences.background_color, "#000000");
+        assert_eq!(preferences.surface_color, "#111111");
+        assert_eq!(preferences.text_color, "#ffffff");
+        assert_eq!(preferences.timer_color, "#ffffff");
+        assert_eq!(preferences.button_color, "#ffffff");
+        assert_eq!(preferences.button_text_color, "#000000");
+    }
+
+    #[test]
+    fn migrates_only_the_untouched_legacy_light_palette() {
+        let mut preferences = Preferences::default();
+        preferences.background_color = "#ffffff".to_string();
+        preferences.surface_color = "#f4f4f4".to_string();
+        preferences.text_color = "#111111".to_string();
+        preferences.muted_color = "#666666".to_string();
+        preferences.accent_color = "#111111".to_string();
+        preferences.border_color = "#dedede".to_string();
+        preferences.timer_color = "#111111".to_string();
+        preferences.scramble_color = "#111111".to_string();
+        preferences.timer_surface_color = "#f4f4f4".to_string();
+        preferences.button_color = "#111111".to_string();
+        preferences.button_text_color = "#ffffff".to_string();
+        preferences.selection_color = "#e8e8e8".to_string();
+        preferences.success_color = "#111111".to_string();
+        preferences.warning_color = "#9a6700".to_string();
+        preferences.danger_color = "#c23a3a".to_string();
+
+        assert!(preferences.migrate_legacy_light_palette());
+        assert_eq!(preferences.background_color, "#000000");
+        assert_eq!(preferences.text_color, "#ffffff");
+        assert_eq!(preferences.button_text_color, "#000000");
+        assert!(!preferences.migrate_legacy_light_palette());
+    }
+
+    #[test]
+    fn preserves_custom_colors_during_theme_migration() {
+        let mut preferences = Preferences::default();
+        preferences.background_color = "#ffffff".to_string();
+        preferences.surface_color = "#f4f4f4".to_string();
+        preferences.text_color = "#111111".to_string();
+        preferences.muted_color = "#666666".to_string();
+        preferences.accent_color = "#111111".to_string();
+        preferences.border_color = "#dedede".to_string();
+        preferences.timer_color = "#111111".to_string();
+        preferences.scramble_color = "#111111".to_string();
+        preferences.timer_surface_color = "#f4f4f4".to_string();
+        preferences.button_color = "#111111".to_string();
+        preferences.button_text_color = "#ffffff".to_string();
+        preferences.selection_color = "#e8e8e8".to_string();
+        preferences.success_color = "#111111".to_string();
+        preferences.warning_color = "#9a6700".to_string();
+        preferences.danger_color = "#c23a3a".to_string();
+        preferences.accent_color = "#ff00ff".to_string();
+
+        assert!(!preferences.migrate_legacy_light_palette());
+        assert_eq!(preferences.accent_color, "#ff00ff");
+    }
 
     #[test]
     fn legacy_preferences_receive_default_session_and_palette() {
