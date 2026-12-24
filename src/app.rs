@@ -684,7 +684,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             }
         }
     };
-    let next_scramble = move |_: web_sys::MouseEvent| {
+    let next_scramble = move |_| {
         if matches!(
             phase.get_untracked(),
             TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
