@@ -107,14 +107,7 @@ pub fn sora_generate_scrambles(puzzle_key: &str, count: u32) -> Result<String, J
         .find(|puzzle| puzzle.key == puzzle_key)
         .ok_or_else(|| JsValue::from_str("未対応のパズル形式です。"))?;
     let generated = scramble::generate_many(choice, count as usize)
-        .map_err(|error| {
-                                let error = JsValue::from_str(&error);
-                                web_sys::console::error_2(
-                                    &JsValue::from_str("[sora API] async scramble generation failed:"),
-                                    &error,
-                                );
-                                error
-                            })?;
+        .map_err(|error| JsValue::from_str(&error))?;
     serde_json::to_string(&generated)
         .map_err(|error| JsValue::from_str(&format!("JSON変換に失敗しました: {error}")))
 }
@@ -258,7 +251,14 @@ pub fn install_global_api() {
                     let scrambles =
                         crate::scramble_worker::generate_many(choice, count as usize, None)
                             .await
-                            .map_err(|error| JsValue::from_str(&error))?;
+                            .map_err(|error| {
+                                let error = JsValue::from_str(&error);
+                                web_sys::console::error_2(
+                                    &JsValue::from_str("[sora API] generateScramblesAsync failed:"),
+                                    &error,
+                                );
+                                error
+                            })?;
                     let values = js_sys::Array::new();
                     for scramble in scrambles {
                         values.push(&JsValue::from_str(&scramble));
@@ -280,7 +280,14 @@ pub fn install_global_api() {
                     let scrambles =
                         crate::scramble_worker::generate_many(choice, count as usize, Some(&seed))
                             .await
-                            .map_err(|error| JsValue::from_str(&error))?;
+                            .map_err(|error| {
+                                let error = JsValue::from_str(&error);
+                                web_sys::console::error_2(
+                                    &JsValue::from_str("[sora API] generateSeededScramblesAsync failed:"),
+                                    &error,
+                                );
+                                error
+                            })?;
                     let values = js_sys::Array::new();
                     for scramble in scrambles {
                         values.push(&JsValue::from_str(&scramble));
