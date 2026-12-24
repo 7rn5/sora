@@ -713,7 +713,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
         let choice = selected_puzzle.get_untracked();
         let history_signal = set_scramble_history;
-        let history_index_signal = scramble_history_index;
+        let history_index_signal = set_scramble_history_index;
         let scramble_signal = set_scramble;
         let set_phase_signal = set_phase;
         let set_elapsed_signal = set_elapsed_ms;

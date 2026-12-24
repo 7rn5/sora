@@ -1,7 +1,6 @@
-use crate::models::{Penalty, Solve};
+use crate::models::Solve;
 use crate::preferences::Preferences;
 use crate::timer;
-use leptos::prelude::*;
 
 pub(super) const MAX_TIMER_PHASES: usize = crate::models::MAX_SOLVE_PHASES;
 
