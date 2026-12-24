@@ -1,4 +1,4 @@
-use crate::models::{SavedAlgorithm, SavedScramble, Session};
+use crate::models::{BackupPalette, BackupPreferences, RgbColor, SavedAlgorithm, SavedScramble, Session};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -38,6 +38,92 @@ pub struct Preferences {
 }
 
 impl Preferences {
+    fn rgb_color(value: &str, fallback: &str) -> RgbColor {
+        let value = value.strip_prefix('#').unwrap_or(value);
+        let fallback = fallback.strip_prefix('#').unwrap_or(fallback);
+        let parsed = |raw: &str| -> Option<RgbColor> {
+            if raw.len() != 6 { return None; }
+            Some(RgbColor {
+                r: u8::from_str_radix(&raw[0..2], 16).ok()?,
+                g: u8::from_str_radix(&raw[2..4], 16).ok()?,
+                b: u8::from_str_radix(&raw[4..6], 16).ok()?,
+            })
+        };
+        parsed(value).or_else(|| parsed(fallback)).unwrap_or(RgbColor { r: 0, g: 0, b: 0 })
+    }
+
+    fn rgb_hex(color: RgbColor) -> String {
+        format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b)
+    }
+
+    /// Creates a portable settings snapshot. Background images are intentionally excluded.
+    pub fn to_backup_preferences(&self) -> BackupPreferences {
+        let defaults = Self::default();
+        BackupPreferences {
+            palette: BackupPalette {
+                background: Self::rgb_color(&self.background_color, &defaults.background_color),
+                surface: Self::rgb_color(&self.surface_color, &defaults.surface_color),
+                text: Self::rgb_color(&self.text_color, &defaults.text_color),
+                muted: Self::rgb_color(&self.muted_color, &defaults.muted_color),
+                accent: Self::rgb_color(&self.accent_color, &defaults.accent_color),
+                border: Self::rgb_color(&self.border_color, &defaults.border_color),
+                timer: Self::rgb_color(&self.timer_color, &defaults.timer_color),
+                scramble: Self::rgb_color(&self.scramble_color, &defaults.scramble_color),
+                timer_surface: Self::rgb_color(&self.timer_surface_color, &defaults.timer_surface_color),
+                button: Self::rgb_color(&self.button_color, &defaults.button_color),
+                button_text: Self::rgb_color(&self.button_text_color, &defaults.button_text_color),
+                selection: Self::rgb_color(&self.selection_color, &defaults.selection_color),
+                success: Self::rgb_color(&self.success_color, &defaults.success_color),
+                warning: Self::rgb_color(&self.warning_color, &defaults.warning_color),
+                danger: Self::rgb_color(&self.danger_color, &defaults.danger_color),
+            },
+            inspection_enabled: self.inspection_enabled,
+            inspection_vibration_enabled: self.inspection_vibration_enabled,
+            metronome_vibration_enabled: self.metronome_vibration_enabled,
+            metronome_bpm: self.metronome_bpm.clamp(30, 240),
+            compact_mode: self.compact_mode,
+            show_scramble_diagram: self.show_scramble_diagram,
+            image_orientation: self.image_orientation.clone(),
+            target_single_ms: self.target_single_ms,
+            target_ao5_ms: self.target_ao5_ms,
+            daily_solve_goal: self.daily_solve_goal,
+        }
+    }
+
+    /// Restores portable settings while preserving the current browser-only background image.
+    pub fn apply_backup_preferences(&mut self, backup: BackupPreferences) {
+        let palette = backup.palette;
+        self.background_color = Self::rgb_hex(palette.background);
+        self.surface_color = Self::rgb_hex(palette.surface);
+        self.text_color = Self::rgb_hex(palette.text);
+        self.muted_color = Self::rgb_hex(palette.muted);
+        self.accent_color = Self::rgb_hex(palette.accent);
+        self.border_color = Self::rgb_hex(palette.border);
+        self.timer_color = Self::rgb_hex(palette.timer);
+        self.scramble_color = Self::rgb_hex(palette.scramble);
+        self.timer_surface_color = Self::rgb_hex(palette.timer_surface);
+        self.button_color = Self::rgb_hex(palette.button);
+        self.button_text_color = Self::rgb_hex(palette.button_text);
+        self.selection_color = Self::rgb_hex(palette.selection);
+        self.success_color = Self::rgb_hex(palette.success);
+        self.warning_color = Self::rgb_hex(palette.warning);
+        self.danger_color = Self::rgb_hex(palette.danger);
+        self.inspection_enabled = backup.inspection_enabled;
+        self.inspection_vibration_enabled = backup.inspection_vibration_enabled;
+        self.metronome_vibration_enabled = backup.metronome_vibration_enabled;
+        self.metronome_bpm = backup.metronome_bpm.clamp(30, 240);
+        self.compact_mode = backup.compact_mode;
+        self.show_scramble_diagram = backup.show_scramble_diagram;
+        self.image_orientation = if backup.image_orientation == "portrait" {
+            "portrait".to_string()
+        } else {
+            "landscape".to_string()
+        };
+        self.target_single_ms = backup.target_single_ms;
+        self.target_ao5_ms = backup.target_ao5_ms;
+        self.daily_solve_goal = backup.daily_solve_goal.min(500);
+    }
+
     /// Checks persisted settings before they are accepted during startup or migration.
     pub fn validate_for_storage(&self) -> Result<(), String> {
         if self.sessions.is_empty() || self.sessions.len() > 50 {
@@ -225,6 +311,24 @@ impl Default for Preferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backup_preferences_serialize_palette_as_rgb_and_omit_background_images() {
+        let mut preferences = Preferences::default();
+        preferences.background_color = "#1234ab".to_string();
+        preferences.timer_background = Some("data:image/png;base64,ignored".to_string());
+        let backup = preferences.to_backup_preferences();
+        let json = serde_json::to_string(&backup).expect("backup preferences should serialize");
+        assert!(json.contains("\"background\":{\"r\":18,\"g\":52,\"b\":171}"));
+        assert!(!json.contains("timer_background"));
+        let mut restored = Preferences::default();
+        restored.timer_background = Some("keep-local-image".to_string());
+        restored.apply_backup_preferences(
+            serde_json::from_str(&json).expect("backup preferences should deserialize"),
+        );
+        assert_eq!(restored.background_color, "#1234ab");
+        assert_eq!(restored.timer_background.as_deref(), Some("keep-local-image"));
+    }
 
     #[test]
     fn default_preferences_pass_storage_validation() {

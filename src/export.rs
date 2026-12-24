@@ -1,4 +1,5 @@
 use crate::models::{BackupDocument, Penalty, SavedAlgorithm, SavedScramble, Session, Solve};
+use crate::preferences::Preferences;
 use crate::timer;
 
 /// Builds a versioned JSON backup containing every event and practice session.
@@ -10,16 +11,39 @@ pub fn backup_json(
     saved_scrambles: &[SavedScramble],
     saved_algorithms: &[SavedAlgorithm],
 ) -> Result<String, String> {
+    backup_json_document(
+        solves, sessions, active_session_id, active_puzzle_key,
+        saved_scrambles, saved_algorithms, None, 1,
+    )
+}
+
+/// Builds a portable backup including numeric RGB colors and non-image settings.
+pub fn backup_json_with_preferences(
+    solves: &[Solve], sessions: &[Session], active_session_id: &str,
+    active_puzzle_key: &str, saved_scrambles: &[SavedScramble],
+    saved_algorithms: &[SavedAlgorithm], preferences: &Preferences,
+) -> Result<String, String> {
+    backup_json_document(
+        solves, sessions, active_session_id, active_puzzle_key,
+        saved_scrambles, saved_algorithms,
+        Some(preferences.to_backup_preferences()), 2,
+    )
+}
+
+fn backup_json_document(
+    solves: &[Solve], sessions: &[Session], active_session_id: &str,
+    active_puzzle_key: &str, saved_scrambles: &[SavedScramble],
+    saved_algorithms: &[SavedAlgorithm],
+    preferences: Option<crate::models::BackupPreferences>, version: u8,
+) -> Result<String, String> {
     let backup = BackupDocument {
-        version: 1,
-        solves: solves.to_vec(),
-        sessions: sessions.to_vec(),
+        version, solves: solves.to_vec(), sessions: sessions.to_vec(),
         active_session_id: active_session_id.to_string(),
         active_puzzle_key: active_puzzle_key.to_string(),
         saved_scrambles: saved_scrambles.to_vec(),
         saved_algorithms: saved_algorithms.to_vec(),
+        preferences,
     };
-
     serde_json::to_string_pretty(&backup).map_err(|error| error.to_string())
 }
 
@@ -181,11 +205,7 @@ pub fn parse_csv_document(raw: &str) -> Result<CsvImportDocument, String> {
     if rows.is_empty() {
         return Err("CSVに試技記録がありません".to_string());
     }
-    if rows.len() > 2_000 {
-        return Err("一度に読み込める記録は2,000件までです".to_string());
-    }
-
-    let mut session_name = None::<String>;
+let mut session_name = None::<String>;
     let mut puzzle_key = None::<String>;
     let mut solves = Vec::with_capacity(rows.len());
 
@@ -587,11 +607,7 @@ pub fn parse_cstimer_json(raw: &str, imported_at_ms: u64) -> Result<TimerHistory
         total.checked_add(session_solves.len())
             .ok_or_else(|| "csTimerの試技数が大きすぎます".to_string())
     })?;
-    if total_solve_count > 2_000 {
-        return Err("Soraでは一度に2,000件まで記録を取り込めます".to_string());
-    }
-
-    let mut sessions = Vec::with_capacity(ordered_keys.len());
+let mut sessions = Vec::with_capacity(ordered_keys.len());
     let mut solves = Vec::new();
     let mut missing_timestamps = 0_usize;
 
@@ -724,11 +740,7 @@ pub fn parse_twisty_timer_csv(
     if rows.is_empty() {
         return Err("Twisty TimerのCSVに試技記録がありません".to_string());
     }
-    if rows.len() > 2_000 {
-        return Err("一度に読み込める記録は2,000件までです".to_string());
-    }
-
-    let mut sessions = Vec::<Session>::new();
+let mut sessions = Vec::<Session>::new();
     let mut session_indices = std::collections::HashMap::<(String, String), usize>::new();
     let mut solves = Vec::with_capacity(rows.len());
     let mut missing_timestamps = 0_usize;
@@ -1019,15 +1031,15 @@ mod tests {
     }
 
     #[test]
-    fn cstimer_import_rejects_too_many_solves_before_conversion() {
+    fn cstimer_import_accepts_more_than_two_thousand_solves() {
         let solve = serde_json::json!([[0, 10_000], "R U R'", "", 1_700_000_000]);
         let raw = serde_json::json!({
             "session1": vec![solve; 2_001]
         }).to_string();
 
-        let error = parse_cstimer_json(&raw, 1_800_000_000_000)
-            .expect_err("more than 2,000 solves must be rejected");
-        assert!(error.contains("2,000"));
+        let imported = parse_cstimer_json(&raw, 1_800_000_000_000)
+            .expect("more than 2,000 solves should be accepted");
+        assert_eq!(imported.solves.len(), 2_001);
     }
 
     #[test]

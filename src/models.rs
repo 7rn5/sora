@@ -98,6 +98,33 @@ pub struct SavedAlgorithm {
     pub practice_last_time_ms: Option<u64>,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct RgbColor { pub r: u8, pub g: u8, pub b: u8 }
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct BackupPalette {
+    pub background: RgbColor, pub surface: RgbColor, pub text: RgbColor,
+    pub muted: RgbColor, pub accent: RgbColor, pub border: RgbColor,
+    pub timer: RgbColor, pub scramble: RgbColor, pub timer_surface: RgbColor,
+    pub button: RgbColor, pub button_text: RgbColor, pub selection: RgbColor,
+    pub success: RgbColor, pub warning: RgbColor, pub danger: RgbColor,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct BackupPreferences {
+    pub palette: BackupPalette,
+    pub inspection_enabled: bool,
+    pub inspection_vibration_enabled: bool,
+    pub metronome_vibration_enabled: bool,
+    pub metronome_bpm: u16,
+    pub compact_mode: bool,
+    pub show_scramble_diagram: bool,
+    pub image_orientation: String,
+    pub target_single_ms: Option<u64>,
+    pub target_ao5_ms: Option<u64>,
+    pub daily_solve_goal: u32,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct BackupDocument {
     pub version: u8,
@@ -110,6 +137,8 @@ pub struct BackupDocument {
     pub saved_scrambles: Vec<SavedScramble>,
     #[serde(default)]
     pub saved_algorithms: Vec<SavedAlgorithm>,
+    #[serde(default)]
+    pub preferences: Option<BackupPreferences>,
 }
 
 /// Maximum number of phases supported by the timer.
@@ -343,6 +372,7 @@ mod tests {
                 practice_best_time_ms: None,
                 practice_last_time_ms: None,
             }],
+            preferences: None,
         };
         let json = serde_json::to_string(&backup).expect("backup should serialize");
         let restored: BackupDocument = serde_json::from_str(&json).expect("backup should deserialize");
