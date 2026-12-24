@@ -140,7 +140,8 @@ pub fn sora_validate_scrambles(
     let choice = PUZZLES.iter().copied()
         .find(|puzzle| puzzle.key == puzzle_key)
         .ok_or_else(|| JsValue::from_str("未対応のパズル形式です。"))?;
-    const MAX_JSON_STRING_BYTES: usize = MAX_SCRAMBLE_BATCH_SIZE * (4_096 * 6 + 2) + 2;
+    const MAX_JSON_STRING_BYTES: usize =
+        MAX_SCRAMBLE_BATCH_SIZE * (4_096 * 12 + 2) + (MAX_SCRAMBLE_BATCH_SIZE - 1) + 2;
     if scrambles_json.len() > MAX_JSON_STRING_BYTES {
         return Err(JsValue::from_str("スクランブル一覧のJSONが大きすぎます。"));
     }
