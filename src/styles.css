@@ -833,3 +833,24 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .algorithm-library-heading-top{align-items:flex-start;flex-direction:column;gap:7px}
   .algorithm-answer-toggle{min-height:34px}
 }
+
+
+/* Three-control algorithm filters: search, category, and review state. */
+.algorithm-library-filters{
+  display:grid;
+  grid-template-columns:minmax(180px,1fr) minmax(120px,145px) minmax(120px,145px);
+  align-items:center;
+  gap:8px;
+  min-width:0;
+}
+.algorithm-library-filters input{width:100%;min-width:0;min-height:42px}
+.algorithm-library-filters select{width:100%;min-width:0;min-height:42px}
+.algorithm-library-item-main>small{font-variant-numeric:tabular-nums}
+@media(max-width:820px){
+  .algorithm-library-filters{grid-template-columns:minmax(0,1fr) repeat(2,minmax(115px,135px))}
+}
+@media(max-width:560px){
+  .algorithm-library-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .algorithm-library-filters input{grid-column:1/-1}
+  .algorithm-library-filters select{font-size:10px;padding-inline:7px}
+}
