@@ -19,6 +19,38 @@ pub struct SessionStats {
     pub plus_two_count: usize,
 }
 
+const TEN_MINUTES_MS: u64 = 600_000;
+
+fn measured_time_ms(solve: &Solve) -> Option<u64> {
+    let measured = if solve.time_ms >= TEN_MINUTES_MS {
+        solve.time_ms / 1_000 * 1_000
+    } else {
+        solve.time_ms / 10 * 10
+    };
+
+    match solve.penalty {
+        Penalty::None => Some(measured),
+        Penalty::PlusTwo => Some(measured.saturating_add(2_000)),
+        Penalty::Dnf => None,
+    }
+}
+
+fn rounded_average_ms(sum_ms: u128, samples: usize) -> Option<u64> {
+    if samples == 0 {
+        return None;
+    }
+
+    let sample_count = samples as u128;
+    let divisor = if sum_ms >= u128::from(TEN_MINUTES_MS) * sample_count {
+        1_000_u128
+    } else {
+        10_u128
+    };
+    let rounded_units = (sum_ms + (divisor * sample_count) / 2)
+        / (divisor * sample_count);
+    Some((rounded_units * divisor) as u64)
+}
+
 pub fn trimmed_average(solves: &[Solve], count: usize) -> Option<u64> {
     if count < 3 || solves.len() < count {
         return None;
@@ -26,7 +58,7 @@ pub fn trimmed_average(solves: &[Solve], count: usize) -> Option<u64> {
 
     let mut values: Vec<Option<u64>> = solves[solves.len() - count..]
         .iter()
-        .map(Solve::effective_time_ms)
+        .map(measured_time_ms)
         .collect();
 
     values.sort_by_key(|value| value.unwrap_or(u64::MAX));
@@ -38,7 +70,7 @@ pub fn trimmed_average(solves: &[Solve], count: usize) -> Option<u64> {
     }
 
     let sum: u128 = values.iter().flatten().map(|value| u128::from(*value)).sum();
-    Some((sum / values.len() as u128) as u64)
+    rounded_average_ms(sum, values.len())
 }
 
 pub fn best_average(solves: &[Solve], count: usize) -> Option<u64> {
@@ -198,7 +230,7 @@ pub fn time_distribution(solves: &[Solve], bucket_size_ms: u64) -> Vec<(u64, usi
     }
 
     let mut buckets = std::collections::BTreeMap::<u64, usize>::new();
-    for time_ms in solves.iter().filter_map(Solve::effective_time_ms) {
+    for time_ms in solves.iter().filter_map(measured_time_ms) {
         let bucket_start = (time_ms / bucket_size_ms) * bucket_size_ms;
         *buckets.entry(bucket_start).or_insert(0) += 1;
     }
@@ -278,13 +310,9 @@ pub fn phase_statistics(solves: &[Solve]) -> Vec<PhaseStatistics> {
 }
 
 pub fn calculate(solves: &[Solve]) -> SessionStats {
-    let valid: Vec<u64> = solves.iter().filter_map(Solve::effective_time_ms).collect();
-    let mean_ms = if valid.is_empty() {
-        None
-    } else {
-        let sum: u128 = valid.iter().map(|value| u128::from(*value)).sum();
-        Some((sum / valid.len() as u128) as u64)
-    };
+    let valid: Vec<u64> = solves.iter().filter_map(measured_time_ms).collect();
+    let mean_sum: u128 = valid.iter().map(|value| u128::from(*value)).sum();
+    let mean_ms = rounded_average_ms(mean_sum, valid.len());
     let stddev_ms = if valid.is_empty() {
         None
     } else {
@@ -300,7 +328,10 @@ pub fn calculate(solves: &[Solve]) -> SessionStats {
     let median_ms = match ordered.len() {
         0 => None,
         length if length % 2 == 1 => Some(ordered[length / 2]),
-        length => Some(((u128::from(ordered[length / 2 - 1]) + u128::from(ordered[length / 2])) / 2) as u64),
+        length => rounded_average_ms(
+            u128::from(ordered[length / 2 - 1]) + u128::from(ordered[length / 2]),
+            2,
+        ),
     };
 
     SessionStats {
@@ -328,6 +359,42 @@ mod tests {
 
     fn solve(id: u64, time_ms: u64, penalty: Penalty) -> Solve {
         Solve { id, time_ms, scramble: String::new(), puzzle_key: "333".to_string(), session_id: "default".to_string(), comment: String::new(), penalty, timestamp_ms: id, split_times_ms: Vec::new() }
+    }
+
+    #[test]
+    fn averages_round_to_the_nearest_hundredth_after_truncating_solves() {
+        let solves = vec![
+            solve(1, 9_999, Penalty::None),
+            solve(2, 10_009, Penalty::None),
+            solve(3, 10_019, Penalty::None),
+            solve(4, 10_019, Penalty::None),
+            solve(5, 10_029, Penalty::None),
+        ];
+        assert_eq!(trimmed_average(&solves, 5), Some(10_010));
+        assert_eq!(calculate(&solves).mean_ms, Some(10_020));
+    }
+
+    #[test]
+    fn ten_minute_attempts_are_truncated_to_whole_seconds() {
+        let solves = vec![
+            solve(1, 600_999, Penalty::None),
+            solve(2, 601_999, Penalty::None),
+            solve(3, 602_999, Penalty::None),
+        ];
+        assert_eq!(calculate(&solves).best_single_ms, Some(600_000));
+        assert_eq!(calculate(&solves).mean_ms, Some(602_000));
+    }
+
+    #[test]
+    fn ten_minute_averages_round_to_the_nearest_second() {
+        let solves = vec![
+            solve(1, 599_990, Penalty::None),
+            solve(2, 600_010, Penalty::None),
+            solve(3, 600_510, Penalty::None),
+            solve(4, 601_010, Penalty::None),
+            solve(5, 601_510, Penalty::None),
+        ];
+        assert_eq!(trimmed_average(&solves, 5), Some(601_000));
     }
 
     #[test]
