@@ -369,13 +369,31 @@ pub fn App() -> impl IntoView {
     let tick_set_phase = set_phase;
     let tick_set_pending = set_pending_penalty;
     let tick_started_at = started_at;
+    let mut last_metronome_beat = None::<u64>;
     let interval_callback = Closure::wrap(Box::new(move || {
         let now = browser_now();
         match tick_phase.get_untracked() {
             TimerPhase::Running => {
-                tick_elapsed.set((now - tick_started_at.get_untracked()).max(0.0));
+                let elapsed = (now - tick_started_at.get_untracked()).max(0.0);
+                tick_elapsed.set(elapsed);
+                let current_preferences = tick_preferences.get_untracked();
+                if current_preferences.metronome_vibration_enabled {
+                    let bpm = current_preferences.metronome_bpm.clamp(30, 240);
+                    let beat_duration_ms = 60_000.0 / f64::from(bpm);
+                    let beat = (elapsed / beat_duration_ms).floor() as u64;
+                    if last_metronome_beat != Some(beat) {
+                        if let Some(window) = web_sys::window() {
+                            let duration = if beat % 4 == 0 { 35 } else { 20 };
+                            let _ = window.navigator().vibrate_with_duration(duration);
+                        }
+                        last_metronome_beat = Some(beat);
+                    }
+                } else {
+                    last_metronome_beat = None;
+                }
             }
             TimerPhase::Inspection => {
+                last_metronome_beat = None;
                 let previous_spent = tick_inspection_elapsed.get_untracked();
                 let spent = (now - tick_inspection_started.get_untracked()).max(0.0);
                 if tick_preferences.get_untracked().inspection_vibration_enabled {
@@ -406,7 +424,9 @@ pub fn App() -> impl IntoView {
                     tick_set_phase.set(TimerPhase::Stopped);
                 }
             }
-            _ => {}
+            _ => {
+                last_metronome_beat = None;
+            }
         }
     }) as Box<dyn FnMut()>);
 
@@ -3921,6 +3941,41 @@ pub fn App() -> impl IntoView {
                                         <button class="toggle" class:toggle-on=move || preferences.get().inspection_vibration_enabled aria-label="インスペクション振動の切り替え"
                                             on:click=move |_| update_preferences(preferences, set_preferences, |current| current.inspection_vibration_enabled = !current.inspection_vibration_enabled)
                                         ><span></span></button>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"メトロノーム振動"</strong><small>"計測中に設定したテンポで振動します。4拍ごとに少し強く通知します。"</small></div>
+                                        <button class="toggle" class:toggle-on=move || preferences.get().metronome_vibration_enabled aria-label="メトロノーム振動の切り替え"
+                                            on:click=move |_| update_preferences(preferences, set_preferences, |current| current.metronome_vibration_enabled = !current.metronome_vibration_enabled)
+                                        ><span></span></button>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"メトロノームのテンポ"</strong><small>"1分あたりの拍数（BPM）を選択します。"</small></div>
+                                        <select
+                                            class="select-input metronome-bpm-select"
+                                            aria-label="メトロノームのBPM"
+                                            prop:value=move || preferences.get().metronome_bpm.to_string()
+                                            on:change=move |event| {
+                                                match event_target_value(&event).parse::<u16>() {
+                                                    Ok(bpm) if (30..=240).contains(&bpm) => {
+                                                        update_preferences(preferences, set_preferences, |current| current.metronome_bpm = bpm);
+                                                    }
+                                                    _ => set_status_message.set("BPMは30〜240の範囲で設定してください".to_string()),
+                                                }
+                                            }
+                                        >
+                                            <option value="60">"60 BPM"</option>
+                                            <option value="80">"80 BPM"</option>
+                                            <option value="90">"90 BPM"</option>
+                                            <option value="100">"100 BPM"</option>
+                                            <option value="110">"110 BPM"</option>
+                                            <option value="120">"120 BPM"</option>
+                                            <option value="130">"130 BPM"</option>
+                                            <option value="140">"140 BPM"</option>
+                                            <option value="150">"150 BPM"</option>
+                                            <option value="160">"160 BPM"</option>
+                                            <option value="180">"180 BPM"</option>
+                                            <option value="200">"200 BPM"</option>
+                                        </select>
                                     </div>
                                 </section>
                             </section>
