@@ -78,6 +78,17 @@ pub struct CsvImportDocument {
     pub solves: Vec<Solve>,
 }
 
+fn csv_unescape_formula_prefix(value: &str) -> &str {
+    let Some(unescaped) = value.strip_prefix('\'') else {
+        return value;
+    };
+    if matches!(unescaped.chars().next(), Some('=' | '+' | '-' | '@' | '\t' | '\r')) {
+        unescaped
+    } else {
+        value
+    }
+}
+
 fn parse_csv_rows(raw: &str) -> Result<Vec<Vec<String>>, String> {
     let input = raw.strip_prefix('\u{FEFF}').unwrap_or(raw);
     let mut rows = Vec::<Vec<String>>::new();
@@ -180,7 +191,7 @@ pub fn parse_csv_document(raw: &str) -> Result<CsvImportDocument, String> {
 
         let _number = fields[0].parse::<usize>()
             .map_err(|_| format!("{}行目の試技番号が正しくありません", line_number))?;
-        let current_session = fields[1].trim();
+        let current_session = csv_unescape_formula_prefix(fields[1].trim()).trim();
         if current_session.is_empty() {
             return Err(format!("{}行目のセッション名が空です", line_number));
         }
@@ -190,7 +201,7 @@ pub fn parse_csv_document(raw: &str) -> Result<CsvImportDocument, String> {
         }
         let time_ms = fields[3].parse::<u64>()
             .map_err(|_| format!("{}行目のタイムが正しくありません", line_number))?;
-        let penalty = match fields[5].trim() {
+        let penalty = match csv_unescape_formula_prefix(fields[5].trim()) {
             "" | "OK" => Penalty::None,
             "+2" => Penalty::PlusTwo,
             "DNF" => Penalty::Dnf,
@@ -237,10 +248,10 @@ pub fn parse_csv_document(raw: &str) -> Result<CsvImportDocument, String> {
         solves.push(Solve {
             id: 0,
             time_ms,
-            scramble: fields[6].clone(),
+            scramble: csv_unescape_formula_prefix(&fields[6]).to_string(),
             puzzle_key: current_puzzle,
             session_id: String::new(),
-            comment: fields[7].clone(),
+            comment: csv_unescape_formula_prefix(&fields[7]).to_string(),
             penalty,
             timestamp_ms,
             split_times_ms,
@@ -551,6 +562,16 @@ mod tests {
         assert_eq!(imported.solves[0].time_ms, entry.time_ms);
         assert_eq!(imported.solves[0].timestamp_ms, entry.timestamp_ms);
         assert_eq!(imported.solves[0].split_times_ms, vec![3_000, 8_000]);
+    }
+
+    #[test]
+    fn csv_round_trip_preserves_plus_two_and_formula_prefixed_comment() {
+        let mut entry = sample_solve("=2+2");
+        entry.penalty = Penalty::PlusTwo;
+        let csv = csv_document(&[entry], "Main");
+        let imported = parse_csv_document(&csv).expect("plus-two CSV should parse");
+        assert_eq!(imported.solves[0].penalty, Penalty::PlusTwo);
+        assert_eq!(imported.solves[0].comment, "=2+2");
     }
 
     #[test]
