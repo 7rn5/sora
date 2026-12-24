@@ -427,26 +427,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
     };
 
-    let toggle_fullscreen = move |_| {
-        let Some(document) = web_sys::window().and_then(|window| window.document()) else {
-            set_status_message.set("全画面表示を利用できません".to_string());
-            return;
-        };
-
-        if document.fullscreen_element().is_some() {
-            document.exit_fullscreen();
-            set_status_message.set("全画面表示を解除しました".to_string());
-        } else if let Some(root) = document.document_element() {
-            match root.request_fullscreen() {
-                Ok(()) => set_status_message.set("全画面表示に切り替えました".to_string()),
-                Err(error) => {
-                    web_sys::console::error_1(&error);
-                    set_status_message.set("全画面表示に切り替えられませんでした".to_string());
-                }
-            }
-        }
-    };
-
     let on_key_down = move |event: KeyboardEvent| {
         if event.alt_key()
             && !event.repeat()
