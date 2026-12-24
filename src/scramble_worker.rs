@@ -7,6 +7,21 @@ let soraScrambleWorker;
 let soraScrambleRequestId = 0;
 const soraScrambleRequests = new Map();
 
+function getSoraWasmModuleUrl() {
+    const moduleLink = Array.from(
+        document.querySelectorAll('link[rel="modulepreload"][href]')
+    ).find(link => {
+        const pathname = new URL(link.href, document.baseURI).pathname;
+        return /\/sora(?:-[^/]+)?\.js$/i.test(pathname);
+    });
+
+    if (!moduleLink) {
+        throw new Error("Trunkが生成したsora WASMモジュールのURLを確認できません");
+    }
+
+    return moduleLink.href;
+}
+
 function getSoraScrambleWorker() {
     if (soraScrambleWorker) return soraScrambleWorker;
 
@@ -46,7 +61,9 @@ function getSoraScrambleWorker() {
 export function soraGenerateScramblesInWorker(puzzleKey, count, seed) {
     return new Promise((resolve, reject) => {
         let worker;
+        let wasmModuleUrl;
         try {
+            wasmModuleUrl = getSoraWasmModuleUrl();
             worker = getSoraScrambleWorker();
         } catch (error) {
             reject(error);
@@ -55,7 +72,7 @@ export function soraGenerateScramblesInWorker(puzzleKey, count, seed) {
         const id = ++soraScrambleRequestId;
         soraScrambleRequests.set(id, { resolve, reject });
         try {
-            worker.postMessage({ id, puzzleKey, count, seed });
+            worker.postMessage({ id, puzzleKey, count, seed, wasmModuleUrl });
         } catch (error) {
             soraScrambleRequests.delete(id);
             reject(error);
