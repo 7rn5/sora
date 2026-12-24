@@ -7,19 +7,10 @@ let soraScrambleWorker;
 let soraScrambleRequestId = 0;
 const soraScrambleRequests = new Map();
 
+// This inline JavaScript is emitted into Trunk's hash-addressed ES module.
+// import.meta.url therefore always identifies the exact WASM glue module.
 function getSoraWasmModuleUrl() {
-    const moduleLink = Array.from(
-        document.querySelectorAll('link[rel="modulepreload"][href]')
-    ).find(link => {
-        const pathname = new URL(link.href, document.baseURI).pathname;
-        return /\/sora(?:-[^/]+)?\.js$/i.test(pathname);
-    });
-
-    if (!moduleLink) {
-        throw new Error("Trunkが生成したsora WASMモジュールのURLを確認できません");
-    }
-
-    return moduleLink.href;
+    return import.meta.url;
 }
 
 function getSoraScrambleWorker() {
