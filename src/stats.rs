@@ -38,6 +38,9 @@ pub struct SessionStats {
 const TEN_MINUTES_MS: u64 = 600_000;
 
 fn measured_time_ms(solve: &Solve) -> Option<u64> {
+    if solve.time_ms == 0 {
+        return None;
+    }
     let measured = if solve.time_ms >= TEN_MINUTES_MS {
         solve.time_ms / 1_000 * 1_000
     } else {
@@ -682,6 +685,8 @@ mod tests {
         assert_eq!(normalized_time_ms(&solve(2, 600_999, Penalty::None)), Some(600_000));
         assert_eq!(normalized_time_ms(&solve(3, 10_000, Penalty::PlusTwo)), Some(12_000));
         assert_eq!(normalized_time_ms(&solve(4, 10_000, Penalty::Dnf)), None);
+        assert_eq!(normalized_time_ms(&solve(5, 0, Penalty::None)), None);
+        assert_eq!(normalized_time_ms(&solve(6, 0, Penalty::PlusTwo)), None);
     }
 
     #[test]
