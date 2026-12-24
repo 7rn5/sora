@@ -115,11 +115,13 @@ fn delete_solve(
     solves: ReadSignal<Vec<Solve>>,
     set_solves: WriteSignal<Vec<Solve>>,
     solve_id: u64,
-) {
+) -> Option<Solve> {
     let mut entries = solves.get_untracked();
-    entries.retain(|solve| solve.id != solve_id);
+    let index = entries.iter().position(|solve| solve.id == solve_id)?;
+    let deleted = entries.remove(index);
     set_solves.set(entries.clone());
     save_snapshot(&entries);
+    Some(deleted)
 }
 
 fn update_solve_comment(
@@ -345,6 +347,7 @@ pub fn App() -> impl IntoView {
     let (selected_solve_ids, set_selected_solve_ids) =
         signal(std::collections::HashSet::<u64>::new());
     let (bulk_target_session_id, set_bulk_target_session_id) = signal(String::new());
+    let (last_deleted_solves, set_last_deleted_solves) = signal(Vec::<Solve>::new());
     let (distribution_bucket_ms, set_distribution_bucket_ms) = signal(5_000_u64);
     let (scramble_diagram_visible, set_scramble_diagram_visible) = signal(preferences.get_untracked().show_scramble_diagram);
     let (target_single_input, set_target_single_input) = signal(initial_single_goal);
@@ -1708,6 +1711,19 @@ pub fn App() -> impl IntoView {
             })
             .count()
     };
+    let delete_single_solve = move |solve_id: u64| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中は記録を削除できません".to_string());
+            return;
+        }
+        if let Some(deleted) = delete_solve(solves, set_solves, solve_id) {
+            set_last_deleted_solves.set(vec![deleted]);
+            set_status_message.set("記録を削除しました。元に戻せます".to_string());
+        } else {
+            set_status_message.set("削除対象の記録が見つかりません".to_string());
+        }
+    };
+
     let toggle_solve_selection = move |solve_id: u64| {
         let mut selected = selected_solve_ids.get_untracked();
         if !selected.insert(solve_id) {
@@ -1873,6 +1889,55 @@ pub fn App() -> impl IntoView {
         set_status_message.set(format!("{}件を「{}」へ移動しました", moved_count, target_name));
     };
 
+    let restore_deleted_solves = move |_: web_sys::MouseEvent| {
+        if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+            set_status_message.set("計測中は記録を復元できません".to_string());
+            return;
+        }
+
+        let deleted = last_deleted_solves.get_untracked();
+        if deleted.is_empty() {
+            set_status_message.set("元に戻せる削除はありません".to_string());
+            return;
+        }
+        let current = preferences.get_untracked();
+        if deleted.iter().any(|solve| {
+            !current.sessions.iter().any(|session| session.id == solve.session_id)
+        }) {
+            set_status_message.set("元のセッションが削除されているため復元できません".to_string());
+            return;
+        }
+
+        let mut entries = solves.get_untracked();
+        if entries.len().saturating_add(deleted.len()) > 2_000 {
+            set_status_message.set("記録数が2,000件を超えるため復元できません".to_string());
+            return;
+        }
+
+        let mut existing_ids = entries.iter()
+            .map(|solve| solve.id)
+            .collect::<std::collections::HashSet<_>>();
+        let mut next_id = wall_clock_ms().saturating_mul(1_000);
+        let mut restored_count = 0_usize;
+        for mut solve in deleted {
+            if existing_ids.contains(&solve.id) {
+                while existing_ids.contains(&next_id) {
+                    next_id = next_id.saturating_add(1);
+                }
+                solve.id = next_id;
+                next_id = next_id.saturating_add(1);
+            }
+            existing_ids.insert(solve.id);
+            entries.push(solve);
+            restored_count += 1;
+        }
+        entries.sort_by_key(|solve| (solve.timestamp_ms, solve.id));
+        set_solves.set(entries.clone());
+        save_snapshot(&entries);
+        set_last_deleted_solves.set(Vec::new());
+        set_status_message.set(format!("{}件の記録を復元しました", restored_count));
+    };
+
     let delete_selected_solves = move |_: web_sys::MouseEvent| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             set_status_message.set("計測中は記録を一括削除できません".to_string());
@@ -1906,13 +1971,17 @@ pub fn App() -> impl IntoView {
             return;
         }
 
-        let before_count = entries.len();
+        let deleted_entries = entries.iter()
+            .filter(|solve| ids_to_delete.contains(&solve.id))
+            .cloned()
+            .collect::<Vec<_>>();
         entries.retain(|solve| !ids_to_delete.contains(&solve.id));
-        let deleted_count = before_count - entries.len();
+        let deleted_count = deleted_entries.len();
         set_solves.set(entries.clone());
         save_snapshot(&entries);
         set_selected_solve_ids.set(std::collections::HashSet::new());
-        set_status_message.set(format!("{}件の記録を削除しました", deleted_count));
+        set_last_deleted_solves.set(deleted_entries);
+        set_status_message.set(format!("{}件の記録を削除しました。元に戻せます", deleted_count));
     };
 
     let stat = move || stats::calculate(&selected_solves());
@@ -2758,6 +2827,19 @@ pub fn App() -> impl IntoView {
                                         set_solve_date_filter.set("all".to_string());
                                     }>"フィルター解除"</button>
                                 </div>
+                                {move || {
+                                    let count = last_deleted_solves.get().len();
+                                    if count == 0 {
+                                        view! {}.into_any()
+                                    } else {
+                                        view! {
+                                            <div class="undo-deletion-banner">
+                                                <span>{format!("{}件の削除を取り消せます", count)}</span>
+                                                <button class="secondary-button" on:click=restore_deleted_solves>"元に戻す"</button>
+                                            </div>
+                                        }.into_any()
+                                    }
+                                }}
                                 <div class="bulk-selection-toolbar">
                                     <span>{selected_solve_count}" 件選択"</span>
                                     <button class="secondary-button" disabled=move || visible_history_count() == 0 on:click=select_visible_solves>"表示中をすべて選択"</button>
@@ -2898,7 +2980,7 @@ pub fn App() -> impl IntoView {
                                                             <button class:chosen=penalty == Penalty::None title="OK" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::None)>"OK"</button>
                                                             <button class:chosen=penalty == Penalty::PlusTwo title="+2" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::PlusTwo)>"+2"</button>
                                                             <button class:chosen=penalty == Penalty::Dnf title="DNF" on:click=move |_| update_solve_penalty(solves, set_solves, solve_id, Penalty::Dnf)>"DNF"</button>
-                                                            <button class="row-delete" title="記録を削除" on:click=move |_| delete_solve(solves, set_solves, solve_id)>"×"</button>
+                                                            <button class="row-delete" title="記録を削除" on:click=move |_| delete_single_solve(solve_id)>"×"</button>
                                                         </div>
                                                     </div>
                                                 }
