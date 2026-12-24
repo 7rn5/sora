@@ -271,6 +271,14 @@ function soraOpenDb() {
     if (!soraDbPromise) {
         const opening = new Promise((resolve, reject) => {
             const request = indexedDB.open("sora-binary-storage", 1);
+            let failed = false;
+
+            const fail = error => {
+                if (failed) return;
+                failed = true;
+                reject(error);
+            };
+
             request.onupgradeneeded = () => {
                 const db = request.result;
                 if (!db.objectStoreNames.contains("records")) {
@@ -279,14 +287,18 @@ function soraOpenDb() {
             };
             request.onsuccess = () => {
                 const db = request.result;
+                if (failed) {
+                    db.close();
+                    return;
+                }
                 db.onversionchange = () => {
                     db.close();
                     soraDbPromise = undefined;
                 };
                 resolve(db);
             };
-            request.onerror = () => reject(request.error || new Error("IndexedDBを開けません"));
-            request.onblocked = () => reject(new Error("IndexedDBの更新がブロックされました"));
+            request.onerror = () => fail(request.error || new Error("IndexedDBを開けません"));
+            request.onblocked = () => fail(new Error("IndexedDBの更新がブロックされました"));
         });
 
         soraDbPromise = opening.catch(error => {
