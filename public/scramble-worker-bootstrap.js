@@ -16,16 +16,26 @@ self.addEventListener("message", async event => {
                 throw new Error("WASMバイナリのURLがWorkerに渡されていません");
             }
 
+            const bootstrapStartedAt = performance.now();
+            const moduleLoadStartedAt = performance.now();
             console.info("[sora Worker][INFO] WASMモジュールの読み込みを開始します:", data.wasmModuleUrl);
             wasmModulePromise = import(data.wasmModuleUrl).then(async module => {
+                console.info("[sora Worker][INFO] WASMモジュール読み込み時間:", {
+                    elapsedMs: Number((performance.now() - moduleLoadStartedAt).toFixed(3))
+                });
                 if (typeof module.default !== "function") {
                     throw new Error("WASMモジュールに初期化関数がありません");
                 }
+                const wasmInitStartedAt = performance.now();
                 console.debug("[sora Worker][DEBUG] WASM初期化を開始します");
                 await module.default(data.wasmUrl);
-                console.info("[sora Worker][INFO] WASM初期化が完了しました");
+                console.info("[sora Worker][INFO] WASM初期化時間:", {
+                    elapsedMs: Number((performance.now() - wasmInitStartedAt).toFixed(3))
+                });
                 module.sora_initialize_scramble_worker();
-                console.info("[sora Worker][INFO] Rust Workerハンドラーを初期化しました");
+                console.info("[sora Worker][INFO] Rust Worker初期化が完了しました", {
+                    totalElapsedMs: Number((performance.now() - bootstrapStartedAt).toFixed(3))
+                });
 
                 // The Rust listener is installed during this first message.
                 // Forward this message explicitly because it may not receive
