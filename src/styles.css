@@ -854,3 +854,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .algorithm-library-filters input{grid-column:1/-1}
   .algorithm-library-filters select{font-size:10px;padding-inline:7px}
 }
+
+
+/* Per-case algorithm review success rate. */
+.algorithm-success-meter{display:flex;align-items:center;gap:10px;max-width:320px;margin-top:3px}
+.algorithm-success-meter>span{flex:0 0 88px;color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}
+.algorithm-success-meter>div{height:6px;flex:1;overflow:hidden;border-radius:99px;background:var(--line)}
+.algorithm-success-meter i{display:block;height:100%;border-radius:99px;background:var(--success)}
+@media(max-width:560px){.algorithm-success-meter{max-width:100%}.algorithm-success-meter>span{flex-basis:78px;font-size:9px}}
