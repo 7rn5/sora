@@ -244,9 +244,13 @@ impl Search {
     /// Checks a facelet string, returning `0` if it describes a solvable cube or the negated
     /// error code (see [`solution`](Self::solution)).
     pub fn verify(&mut self, facelets: &str) -> i32 {
-        let chars: Vec<u16> = facelets.encode_utf16().collect();
-        if chars.len() < 54 {
-            return -1;
+        let mut chars = [0_u16; 54];
+        let mut encoded = facelets.encode_utf16();
+        for slot in &mut chars {
+            let Some(value) = encoded.next() else {
+                return -1;
+            };
+            *slot = value;
         }
         let center = [
             chars[usize::from(util::U5)],
