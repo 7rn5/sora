@@ -876,3 +876,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   .algorithm-library-transfer button,.algorithm-csv-import{width:100%;min-height:40px;justify-content:center}
   .algorithm-csv-import input{width:100%;font-size:9px}
 }
+
+
+.algorithm-practice-start-actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}
+.algorithm-practice-start-actions button{min-width:145px;min-height:42px}
+@media(max-width:560px){.algorithm-practice-start-actions{display:grid;grid-template-columns:minmax(0,1fr);width:100%}.algorithm-practice-start-actions button{width:100%}}
