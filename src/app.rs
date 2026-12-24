@@ -1241,6 +1241,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         };
         set_status_message.set(format!("「{}」を記録しました。次回の復習: {}", name, due_text));
     });
+    // Keep the callback in a Copy handle so nested reactive closures do not move its Arc.
+    let review_algorithm_store = StoredValue::new(review_algorithm);
     let generate_batch = move |_| {
         let choice = selected_puzzle.get_untracked();
         let count = batch_count.get_untracked() as usize;
@@ -3696,6 +3698,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 let next_streak_milestone = [5_u32, 10, 25, 50].into_iter()
                                                     .find(|milestone| *milestone > repetitions);
                                                 let is_mastered = repetitions >= 5;
+                                                let review_algorithm = review_algorithm_store.get_value();
                                                 let review_again_handler = {
                                                     let review = std::sync::Arc::clone(&review_algorithm);
                                                     move |_: web_sys::MouseEvent| review(ReviewGrade::Again)
