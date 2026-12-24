@@ -41,16 +41,6 @@ fn local_day_index(timestamp_ms: u64) -> i64 {
     (local_timestamp / 86_400_000.0).floor() as i64
 }
 
-trait EmptyLabel {
-    fn if_empty(self, fallback: &'static str) -> String;
-}
-
-impl EmptyLabel for &str {
-    fn if_empty(self, fallback: &'static str) -> String {
-        if self.is_empty() { fallback.to_string() } else { self.to_string() }
-    }
-}
-
 fn solve_label(solve: &Solve) -> String {
     match solve.effective_time_ms() {
         Some(milliseconds) => format!(
@@ -539,7 +529,12 @@ pub fn App() -> impl IntoView {
                     .map(|solve| solve.id);
                 if let Some(solve_id) = latest_id {
                     update_solve_penalty(solves, set_solves, solve_id, penalty);
-                    set_status_message.set(format!("直近の記録に{}を設定しました", penalty.label().if_empty("OK")));
+                    let penalty_label = match penalty {
+                        Penalty::None => "OK",
+                        Penalty::PlusTwo => "+2",
+                        Penalty::Dnf => "DNF",
+                    };
+                    set_status_message.set(format!("直近の記録に{}を設定しました", penalty_label));
                 } else {
                     set_status_message.set("変更できる記録がありません".to_string());
                 }
