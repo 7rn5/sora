@@ -589,7 +589,7 @@ pub fn App() -> impl IntoView {
             }
         }
     };
-    let next_scramble = move |_| {
+    let next_scramble = move |_: web_sys::MouseEvent| {
         if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
             return;
         }
