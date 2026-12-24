@@ -1,4 +1,3 @@
-use std::time::Duration;
 use tnoodle::{puzzle::CubePuzzle, Puzzle, PuzzleRegistry};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,13 +46,10 @@ fn generate_from_official_puzzle(
 
     let results = match choice.key {
         "333" | "333oh" => CubePuzzle::three_by_three()
-            .with_min_search_time(Duration::from_millis(200))
             .generate_scrambles(count),
         "333ni" => CubePuzzle::three_by_three_no_inspection()
-            .with_min_search_time(Duration::from_millis(200))
             .generate_scrambles(count),
         "333fm" => CubePuzzle::three_by_three_fewest_moves()
-            .with_min_search_time(Duration::from_millis(200))
             .generate_scrambles(count),
         _ => {
             let registry = PuzzleRegistry::from_key(choice.key)
@@ -101,13 +97,10 @@ pub fn generate_seeded_many(
 
     let results = match choice.key {
         "333" | "333oh" => CubePuzzle::three_by_three()
-            .with_min_search_time(Duration::from_millis(200))
             .generate_seeded_scrambles(seed, count),
         "333ni" => CubePuzzle::three_by_three_no_inspection()
-            .with_min_search_time(Duration::from_millis(200))
             .generate_seeded_scrambles(seed, count),
         "333fm" => CubePuzzle::three_by_three_fewest_moves()
-            .with_min_search_time(Duration::from_millis(200))
             .generate_seeded_scrambles(seed, count),
         _ => {
             let registry = PuzzleRegistry::from_key(choice.key)
