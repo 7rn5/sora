@@ -244,6 +244,10 @@ fn set_response_field(
 #[wasm_bindgen]
 pub fn sora_handle_scramble_message(data: JsValue) {
     let id = Reflect::get(&data, &JsValue::from_str("id")).unwrap_or(JsValue::NULL);
+    let request_id = id
+        .as_f64()
+        .map(|value| (value as u64).to_string())
+        .unwrap_or_else(|| "unknown".to_string());
     let puzzle_key = Reflect::get(&data, &JsValue::from_str("puzzleKey"))
         .ok()
         .and_then(|value| value.as_string())
@@ -260,7 +264,7 @@ pub fn sora_handle_scramble_message(data: JsValue) {
 
     web_sys::console::info_1(&JsValue::from_str(&format!(
         "[sora Worker][INFO] Rust処理を開始しました: request_id={}, puzzle={}, count={}, seeded={}",
-        id.as_string().unwrap_or_else(|| "unknown".to_string()),
+        request_id,
         puzzle_key,
         count,
         !seed.is_empty()
@@ -291,7 +295,7 @@ pub fn sora_handle_scramble_message(data: JsValue) {
                 .unwrap_or_default();
             web_sys::console::info_1(&JsValue::from_str(&format!(
                 "[sora Worker][INFO] Rust生成が完了しました: request_id={}, generated={}, elapsed_ms={:.0}",
-                id.as_string().unwrap_or_else(|| "unknown".to_string()),
+                request_id,
                 result_count,
                 js_sys::Date::now() - started_at
             )));
@@ -301,7 +305,7 @@ pub fn sora_handle_scramble_message(data: JsValue) {
         Err(error) => {
             web_sys::console::error_1(&JsValue::from_str(&format!(
                 "[sora Worker][ERROR] Rust生成に失敗しました: request_id={}, puzzle={}, count={}, elapsed_ms={:.0}, error={}",
-                id.as_string().unwrap_or_else(|| "unknown".to_string()),
+                request_id,
                 puzzle_key,
                 count,
                 js_sys::Date::now() - started_at,
