@@ -256,11 +256,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let (storage_usage, set_storage_usage) = signal(None::<(u64, u64)>);
     {
         let set_usage = set_storage_usage;
-        let set_error = set_storage_error;
         wasm_bindgen_futures::spawn_local(async move {
-            match storage::estimate_storage().await {
-                Ok(usage) => set_usage.set(usage),
-                Err(error) => set_error.set(Some(format!("保存容量を取得できません: {error}"))),
+            if let Ok(usage) = storage::estimate_storage().await {
+                set_usage.set(usage);
             }
         });
     }
@@ -2906,21 +2904,16 @@ let mut existing_ids = entries.iter()
             .unwrap_or(false);
         if !confirmed { return; }
         let set_history = set_solves;
-        let set_error = set_storage_error;
         let set_usage = set_storage_usage;
         let set_status = set_status_message;
         wasm_bindgen_futures::spawn_local(async move {
             match storage::clear_solves().await {
                 Ok(()) => {
                     set_history.set(Vec::new());
-                    set_error.set(None);
                     set_status.set("タイム履歴を削除しました".to_string());
                     set_usage.set(storage::estimate_storage().await.unwrap_or(None));
                 }
-                Err(error) => {
-                    set_error.set(Some(format!("履歴の削除に失敗しました: {error}")));
-                    set_status.set("履歴を削除できませんでした".to_string());
-                }
+                Err(error) => set_status.set(format!("履歴の削除に失敗しました: {error}")),
             }
         });
     };
@@ -2930,7 +2923,7 @@ let mut existing_ids = entries.iter()
             .and_then(|window| window.confirm_with_message("履歴・設定・保存スクランブル・アルゴリズムをすべて削除します。バックアップがないデータは復元できません。続行しますか？").ok())
             .unwrap_or(false);
         if !confirmed { return; }
-        let set_error = set_storage_error;
+        let set_status = set_status_message;
         wasm_bindgen_futures::spawn_local(async move {
             match storage::clear_all_data().await {
                 Ok(()) => {
@@ -2938,18 +2931,18 @@ let mut existing_ids = entries.iter()
                         let _ = window.location().reload();
                     }
                 }
-                Err(error) => set_error.set(Some(format!("全データの削除に失敗しました: {error}"))),
+                Err(error) => set_status.set(format!("全データの削除に失敗しました: {error}")),
             }
         });
     };
 
     let refresh_storage_usage = move |_: web_sys::MouseEvent| {
         let set_usage = set_storage_usage;
-        let set_error = set_storage_error;
+        let set_status = set_status_message;
         wasm_bindgen_futures::spawn_local(async move {
             match storage::estimate_storage().await {
                 Ok(usage) => set_usage.set(usage),
-                Err(error) => set_error.set(Some(format!("保存容量を取得できません: {error}"))),
+                Err(error) => set_status.set(format!("保存容量を取得できません: {error}")),
             }
         });
     };
@@ -4821,9 +4814,9 @@ let mut existing_ids = entries.iter()
                                 <section class="panel settings-card data-management-card">
                                     <div class="settings-card-heading"><div class="settings-symbol">"▣"</div><div><h2>"データ管理"</h2><p>"履歴や設定はこのブラウザーの IndexedDB に保存されます。"</p></div></div>
                                     <div class="setting-row">
-                                        <div><strong>"保存容量"</strong><small>{move || match storage_usage.get() {
-                                            Some((usage, quota)) if quota > 0 => format!("使用量 {} / {}", format_bytes(usage), format_bytes(quota)),
-                                            Some((usage, _)) => format!("使用量 {}", format_bytes(usage)),
+                                        <div><strong>"sora保存データの概算容量"</strong><small>{move || match storage_usage.get() {
+                                            Some((usage, quota)) if quota > 0 => format!("soraデータ {} / ブラウザーの保存枠 {}", format_bytes(usage), format_bytes(quota)),
+                                            Some((usage, _)) => format!("soraデータ {}", format_bytes(usage)),
                                             None => "このブラウザーでは容量情報を取得できません".to_string(),
                                         }}</small></div>
                                         <button class="secondary-button" on:click=refresh_storage_usage>"更新"</button>

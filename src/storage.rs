@@ -353,6 +353,9 @@ export async function soraIdbDelete(key) {
     });
 }
 export async function soraIdbClear() {
+    await Promise.all(
+        Array.from(soraIdbWriteQueues.values(), write => write.catch(() => undefined))
+    );
     const db = await soraOpenDb();
     await new Promise((resolve, reject) => {
         const transaction = db.transaction("records", "readwrite");
@@ -363,8 +366,35 @@ export async function soraIdbClear() {
     });
 }
 export async function soraIdbEstimate() {
-    if (!navigator.storage || typeof navigator.storage.estimate !== "function") return null;
-    return await navigator.storage.estimate();
+    const db = await soraOpenDb();
+    const dataUsage = await new Promise((resolve, reject) => {
+        const transaction = db.transaction("records", "readonly");
+        const store = transaction.objectStore("records");
+        const solveRequest = store.get("sora.solves.postcard.v1");
+        const preferenceRequest = store.get("sora.preferences.postcard.v1");
+        let solveBytes = 0;
+        let preferenceBytes = 0;
+        solveRequest.onsuccess = () => {
+            const value = solveRequest.result;
+            solveBytes = ArrayBuffer.isView(value) ? value.byteLength :
+                value instanceof ArrayBuffer ? value.byteLength : 0;
+        };
+        preferenceRequest.onsuccess = () => {
+            const value = preferenceRequest.result;
+            preferenceBytes = ArrayBuffer.isView(value) ? value.byteLength :
+                value instanceof ArrayBuffer ? value.byteLength : 0;
+        };
+        transaction.oncomplete = () => resolve(solveBytes + preferenceBytes);
+        transaction.onerror = () => reject(transaction.error || new Error("保存データ容量を読み取れません"));
+        transaction.onabort = () => reject(transaction.error || new Error("保存データ容量の読み取りが中断されました"));
+    });
+
+    let quota = 0;
+    if (navigator.storage && typeof navigator.storage.estimate === "function") {
+        const estimate = await navigator.storage.estimate();
+        quota = Number(estimate.quota) || 0;
+    }
+    return { usage: dataUsage, quota };
 }
 "#)]
 extern "C" {
@@ -608,20 +638,21 @@ pub async fn clear_all_data() -> Result<(), String> {
     idb_clear()
         .await
         .map_err(|error| format!("保存データをすべて削除できません: {error:?}"))?;
-    let storage = browser_storage()?;
-    for key in [
-        SOLVES_KEY,
-        PREFERENCES_KEY,
-        SOLVES_POSTCARD_KEY,
-        PREFERENCES_POSTCARD_KEY,
-    ] {
-        storage.remove_item(key)
-            .map_err(|error| format!("旧保存データを削除できません: {error:?}"))?;
+    if let Ok(storage) = browser_storage() {
+        for key in [
+            SOLVES_KEY,
+            PREFERENCES_KEY,
+            SOLVES_POSTCARD_KEY,
+            PREFERENCES_POSTCARD_KEY,
+        ] {
+            storage.remove_item(key)
+                .map_err(|error| format!("旧保存データを削除できません: {error:?}"))?;
+        }
     }
     Ok(())
 }
 
-/// Returns browser-reported origin storage usage and quota in bytes, when available.
+/// Returns sora's stored payload size and the browser's origin quota in bytes.
 pub async fn estimate_storage() -> Result<Option<(u64, u64)>, String> {
     let estimate = idb_estimate()
         .await
