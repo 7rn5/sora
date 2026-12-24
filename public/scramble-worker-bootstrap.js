@@ -12,6 +12,9 @@ self.addEventListener("message", async event => {
             if (typeof data.wasmModuleUrl !== "string" || data.wasmModuleUrl.length === 0) {
                 throw new Error("WASMモジュールのURLがWorkerに渡されていません");
             }
+            if (typeof data.wasmUrl !== "string" || data.wasmUrl.length === 0) {
+                throw new Error("WASMバイナリのURLがWorkerに渡されていません");
+            }
 
             console.info("[sora Worker][INFO] WASMモジュールの読み込みを開始します:", data.wasmModuleUrl);
             wasmModulePromise = import(data.wasmModuleUrl).then(async module => {
@@ -19,7 +22,7 @@ self.addEventListener("message", async event => {
                     throw new Error("WASMモジュールに初期化関数がありません");
                 }
                 console.debug("[sora Worker][DEBUG] WASM初期化を開始します");
-                await module.default();
+                await module.default(data.wasmUrl);
                 console.info("[sora Worker][INFO] WASM初期化が完了しました");
                 module.sora_initialize_scramble_worker();
                 console.info("[sora Worker][INFO] Rust Workerハンドラーを初期化しました");

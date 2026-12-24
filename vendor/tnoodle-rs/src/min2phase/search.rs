@@ -1,7 +1,41 @@
 //! The two-phase search (`cs.min2phase.Search` and `SearchWCA`).
 
 use std::fmt::Write as _;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
+
+/// A monotonic elapsed-time source supported by native and browser WASM targets.
+#[derive(Debug, Clone)]
+struct SearchClock {
+    #[cfg(not(target_arch = "wasm32"))]
+    started: Instant,
+    #[cfg(target_arch = "wasm32")]
+    started_ms: f64,
+}
+
+impl SearchClock {
+    fn start() -> Self {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            Self { started: Instant::now() }
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            Self { started_ms: js_sys::Date::now() }
+        }
+    }
+
+    fn elapsed_millis(&self) -> i64 {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.started.elapsed().as_millis() as i64
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            (js_sys::Date::now() - self.started_ms).max(0.0) as i64
+        }
+    }
+}
 
 use super::coord_cube::{CoordCube, N_COMB, N_MPERM, TABLES, Tables, get_pruning};
 use super::cubie_cube::{CubieCube, URF_MOVE};
@@ -32,7 +66,7 @@ struct WcaState {
     first_move_filter: [i32; 6],
     last_move_filter: [i32; 6],
     is_axis_restricted: bool,
-    start_time: Instant,
+    start_time: SearchClock,
 }
 
 /// Kociemba's two-phase algorithm, as implemented by Chen Shuang's min2phase.
@@ -376,7 +410,7 @@ impl Search {
     fn init_phase2_pre(&mut self) -> i32 {
         self.is_rec = false;
         if let Some(w) = &self.wca {
-            let elapsed = w.start_time.elapsed().as_millis() as i64;
+            let elapsed = w.start_time.elapsed_millis();
             if elapsed
                 >= if self.solution.is_none() {
                     self.probe_max
@@ -965,7 +999,7 @@ impl SearchWca {
             first_move_filter: [0; 6],
             last_move_filter: [0; 6],
             is_axis_restricted: false,
-            start_time: Instant::now(),
+            start_time: SearchClock::start(),
         };
         if let Some(first) = first_axis_restriction {
             let Some(axis) = str2axis(first) else {
@@ -990,7 +1024,7 @@ impl SearchWca {
             wca.is_axis_restricted = true;
         }
         Search::init();
-        wca.start_time = Instant::now();
+        wca.start_time = SearchClock::start();
         self.search.wca = Some(wca);
         self.search
             .solution(facelets, max_depth, probe_max, probe_min, verbose)

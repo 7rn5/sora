@@ -35,6 +35,23 @@ function getSoraWasmModuleUrl() {
     console.info("[sora Worker] WASMモジュールURL:", moduleUrl);
     return moduleUrl;
 }
+function getSoraWasmUrl() {
+    // Trunk emits the content-hashed WASM file as a fetch preload.
+    const wasmLink = Array.from(
+        document.querySelectorAll('link[rel="preload"][as="fetch"][href]')
+    ).find(link => {
+        const pathname = new URL(link.href, document.baseURI).pathname;
+        return /\/sora-[^/]+_bg\.wasm$/i.test(pathname);
+    });
+
+    if (!wasmLink) {
+        throw new Error("Trunkが生成したハッシュ付きWASMファイルのURLを確認できません");
+    }
+
+    const wasmUrl = wasmLink.href;
+    console.info("[sora Worker] WASMバイナリURL:", wasmUrl);
+    return wasmUrl;
+}
 function getSoraScrambleWorker() {
     if (soraScrambleWorker) return soraScrambleWorker;
 
@@ -100,8 +117,10 @@ export function soraGenerateScramblesInWorker(puzzleKey, count, seed) {
     return new Promise((resolve, reject) => {
         let worker;
         let wasmModuleUrl;
+        let wasmUrl;
         try {
             wasmModuleUrl = getSoraWasmModuleUrl();
+            wasmUrl = getSoraWasmUrl();
             worker = getSoraScrambleWorker();
         } catch (error) {
             reject(error);
@@ -116,7 +135,7 @@ export function soraGenerateScramblesInWorker(puzzleKey, count, seed) {
             seeded: seed.length > 0
         });
         try {
-            worker.postMessage({ id, puzzleKey, count, seed, wasmModuleUrl });
+            worker.postMessage({ id, puzzleKey, count, seed, wasmModuleUrl, wasmUrl });
             console.debug("[sora Worker][DEBUG] postMessageが完了しました:", { requestId: id });
         } catch (error) {
             soraScrambleRequests.delete(id);
