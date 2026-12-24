@@ -146,6 +146,8 @@ const results = window.sora.validateScrambles("333", [
 ## 6. エラー処理
 同期APIは `try / catch`、Async APIは `try / catch` と `await` で処理します。
 
+API内部で発生した同期処理・非同期Worker処理のエラーは、ブラウザーの開発者ツール Console に `[sora API]` の接頭辞付きで `console.error` 出力されます。Promiseのrejectも呼び出し元へ返されるため、呼び出し元でも捕捉してください。
+
 ```js
 try {
   const scrambles = await window.sora.generateScramblesAsync("333", 10);
