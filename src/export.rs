@@ -843,6 +843,11 @@ mod tests {
             due_at_ms: 20,
             repetitions: 0,
             interval_days: 0,
+            review_count: 4,
+            again_count: 1,
+            hard_count: 1,
+            good_count: 1,
+            easy_count: 1,
         }];
         let json = backup_json(&[sample_solve("")], &sessions, "default", "333", &saved, &algorithms)
             .expect("backup should serialize");
