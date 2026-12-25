@@ -150,6 +150,18 @@ fn mobile_nav_key_from_event(event: &PointerEvent) -> Option<String> {
     None
 }
 
+fn mobile_nav_key_at_point(event: &PointerEvent) -> Option<String> {
+    let document = web_sys::window()?.document()?;
+    let mut target = document.element_from_point(event.client_x() as f64, event.client_y() as f64)?;
+    for _ in 0..5 {
+        if let Some(key) = target.get_attribute("data-nav-key") {
+            return Some(key);
+        }
+        target = target.parent_element()?;
+    }
+    None
+}
+
 fn timer_layout_style(preferences: &Preferences, key: &str) -> String {
     let fallback = TimerElementPosition { x: 50, y: 50 };
     let position = preferences.timer_layout.positions.get(key).copied().unwrap_or(fallback);
@@ -203,6 +215,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let (active_page, set_active_page) = signal(Page::Timer);
     let (mobile_nav_pressed, set_mobile_nav_pressed) = signal(String::new());
     let (mobile_nav_drag_target, set_mobile_nav_drag_target) = signal(String::new());
+    let (mobile_nav_pointer_id, set_mobile_nav_pointer_id) = signal(None::<i32>);
     let sidebar_expanded_by_default = false;
     let (sidebar_expanded, set_sidebar_expanded) = signal(sidebar_expanded_by_default);
     let (status_message, set_status_message) = signal("準備完了".to_string());
@@ -5572,43 +5585,63 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                         format!("--mobile-nav-indicator-left:{left};")
                     }
                     on:pointerdown=move |event: PointerEvent| {
-                        if let Some(key) = mobile_nav_key_from_event(&event) {
-                            set_mobile_nav_pressed.set(key.clone());
-                            set_mobile_nav_drag_target.set(key);
-                        }
-                    }
-                    on:pointerover=move |event: PointerEvent| {
-                        if mobile_nav_pressed.get_untracked().is_empty() {
+                        if !event.is_primary() || mobile_nav_pointer_id.get_untracked().is_some() {
                             return;
                         }
-                        if let Some(key) = mobile_nav_key_from_event(&event) {
+                        let Some(key) = mobile_nav_key_from_event(&event) else {
+                            return;
+                        };
+                        if let Some(element) = event.current_target().and_then(|target| target.dyn_into::<Element>().ok()) {
+                            let _ = element.set_pointer_capture(event.pointer_id());
+                        }
+                        set_mobile_nav_pointer_id.set(Some(event.pointer_id()));
+                        set_mobile_nav_pressed.set(key.clone());
+                        set_mobile_nav_drag_target.set(key);
+                    }
+                    on:pointermove=move |event: PointerEvent| {
+                        if mobile_nav_pointer_id.get_untracked() != Some(event.pointer_id()) {
+                            return;
+                        }
+                        if let Some(key) = mobile_nav_key_at_point(&event) {
                             set_mobile_nav_drag_target.set(key);
                         }
                     }
-                    on:pointerup=move |_| {
-                        let pressed = mobile_nav_pressed.get_untracked();
-                        let target = mobile_nav_drag_target.get_untracked();
-                        if !pressed.is_empty() && !target.is_empty() && pressed != target {
-                            let page = match target.as_str() {
-                                "timer" => Some(Page::Timer),
-                                "status" => Some(Page::Statistics),
-                                "practice" => Some(Page::AlgorithmTrainer),
-                                "tools" => Some(Page::Tools),
-                                "settings" => Some(Page::Settings),
-                                _ => None,
-                            };
-                            if let Some(page) = page {
-                                navigate(page);
-                            }
+                    on:pointerup=move |event: PointerEvent| {
+                        if mobile_nav_pointer_id.get_untracked() != Some(event.pointer_id()) {
+                            return;
                         }
+                        if let Some(key) = mobile_nav_key_at_point(&event) {
+                            set_mobile_nav_drag_target.set(key);
+                        }
+                        let target = mobile_nav_drag_target.get_untracked();
+                        let page = match target.as_str() {
+                            "timer" => Some(Page::Timer),
+                            "status" => Some(Page::Statistics),
+                            "practice" => Some(Page::AlgorithmTrainer),
+                            "tools" => Some(Page::Tools),
+                            "settings" => Some(Page::Settings),
+                            _ => None,
+                        };
+                        if let Some(page) = page {
+                            navigate(page);
+                        }
+                        set_mobile_nav_pointer_id.set(None);
                         set_mobile_nav_pressed.set(String::new());
                         set_mobile_nav_drag_target.set(String::new());
                     }
-                    on:pointercancel=move |_| {
+                    on:pointercancel=move |event: PointerEvent| {
+                        if mobile_nav_pointer_id.get_untracked() != Some(event.pointer_id()) {
+                            return;
+                        }
+                        set_mobile_nav_pointer_id.set(None);
                         set_mobile_nav_pressed.set(String::new());
                         set_mobile_nav_drag_target.set(String::new());
                     }
-                    on:pointerleave=move |_| {
+                    on:lostpointercapture=move |event: PointerEvent| {
+                        if mobile_nav_pointer_id.get_untracked() != Some(event.pointer_id()) {
+                            return;
+                        }
+                        set_mobile_nav_pointer_id.set(None);
                         set_mobile_nav_pressed.set(String::new());
                         set_mobile_nav_drag_target.set(String::new());
                     }
