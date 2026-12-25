@@ -1810,3 +1810,27 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
     max-height: 100px;
   }
 }
+
+
+/* Further enlarge the scramble-state diagram. */
+.timer-view .timer-scramble-diagram {
+  width: min(280px, 36%);
+  max-height: 160px;
+}
+
+.timer-view .timer-scramble-diagram .scramble-diagram,
+.timer-view .timer-scramble-diagram .scramble-diagram svg {
+  max-height: 160px;
+}
+
+@media (max-width: 560px) {
+  .timer-view .timer-scramble-diagram {
+    width: min(180px, 38vw);
+    max-height: 120px;
+  }
+
+  .timer-view .timer-scramble-diagram .scramble-diagram,
+  .timer-view .timer-scramble-diagram .scramble-diagram svg {
+    max-height: 120px;
+  }
+}
