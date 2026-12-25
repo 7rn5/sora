@@ -3346,6 +3346,12 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         {scramble_diagram}
                                         <div class="timer-stage">
                                             <div class="scramble-text">{scramble}</div>
+                                            <div class="timer-side-stats" aria-label="セッション統計">
+                                                <div><span>"ao5:"</span><strong>{ao5_display}</strong></div>
+                                                <div><span>"ao12:"</span><strong>{ao12_display}</strong></div>
+                                                <div><span>"avg:"</span><strong>{mean_display}</strong></div>
+                                                <div><span>"pb:"</span><strong>{best_display}</strong></div>
+                                            </div>
                                             <div class="timer-status">
                                                 <span class="status-line"></span>
                                                 <span>{move || if phase.get() == TimerPhase::Inspection { "インスペクション".to_string() } else { status_message.get() }}</span>
