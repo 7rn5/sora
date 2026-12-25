@@ -1702,3 +1702,80 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
     width: min(100%, 360px);
   }
 }
+
+/* Timer screen cleanup: move the scramble diagram to the lower-left corner. */
+.timer-view .timer-stage {
+  position: relative;
+  padding-bottom: 112px;
+}
+
+.timer-view .timer-scramble-diagram {
+  position: absolute;
+  left: 16px;
+  bottom: 10px;
+  z-index: 3;
+  width: min(180px, 24%);
+  max-height: 100px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.timer-view .timer-scramble-diagram .scramble-diagram {
+  max-height: 100px;
+  padding: 0;
+}
+
+.timer-view .timer-scramble-diagram .scramble-diagram svg {
+  display: block;
+  max-width: 100%;
+  max-height: 100px;
+}
+
+.timer-view .timer-penalty-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.timer-view .timer-penalty-actions button {
+  min-width: 64px;
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: 11px var(--mono);
+  cursor: pointer;
+}
+
+.timer-view .timer-penalty-actions button:hover {
+  border-color: var(--text);
+  background: var(--selection);
+}
+
+@media (max-width: 560px) {
+  .timer-view .timer-stage {
+    padding-bottom: 88px;
+  }
+  .timer-view .timer-scramble-diagram {
+    left: 6px;
+    bottom: 6px;
+    width: min(112px, 26%);
+    max-height: 76px;
+  }
+  .timer-view .timer-scramble-diagram .scramble-diagram,
+  .timer-view .timer-scramble-diagram .scramble-diagram svg {
+    max-height: 76px;
+  }
+  .timer-view .timer-penalty-actions {
+    gap: 5px;
+    margin-top: 8px;
+  }
+  .timer-view .timer-penalty-actions button {
+    min-width: 54px;
+    min-height: 30px;
+    padding: 4px 10px;
+  }
+}
