@@ -1578,3 +1578,13 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
     font-size: 8px;
   }
 }
+
+
+/* Timer interaction: the timer panel and side cards are excluded from the
+   background click target; timer display text cannot be selected. */
+.timer-view .timer-panel,
+.timer-view .timer-panel * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none;
+}
