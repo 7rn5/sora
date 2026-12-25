@@ -18,6 +18,7 @@ pub(super) enum Page {
     ScrambleGenerator,
     Tools,
     Settings,
+    TimerLayout,
 }
 
 pub(super) fn browser_now() -> f64 {
