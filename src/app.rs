@@ -3330,7 +3330,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 <button class="icon-button" aria-label="新しいスクランブル" title="新しいスクランブル" disabled=move || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=generate_next>"↻"</button>
                                             </div>
                                         </div>
-                                        <div class="scramble-text">{scramble}</div>
                                         {move || {
                                             let errors = [
                                                 solve_storage_error.get(),
@@ -3346,6 +3345,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         }}
                                         {scramble_diagram}
                                         <div class="timer-stage">
+                                            <div class="scramble-text">{scramble}</div>
                                             <div class="timer-status">
                                                 <span class="status-line"></span>
                                                 <span>{move || if phase.get() == TimerPhase::Inspection { "インスペクション".to_string() } else { status_message.get() }}</span>
