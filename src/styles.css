@@ -1427,6 +1427,7 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
   grid-column: 1;
   grid-row: 1;
   min-width: 0;
+  background: transparent;
 }
 .timer-view .side-stack {
   grid-column: 1;
