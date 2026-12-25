@@ -3358,7 +3358,31 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 }
                                                 if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed) {
                                                     if phase.get_untracked() == TimerPhase::Running {
-                                                        start_or_stop(());
+                                                        let duration = timer::elapsed_since(started_at.get_untracked(), browser_now()) as u64;
+                                                        if duration == 0 {
+                                                            set_elapsed_ms.set(0.0);
+                                                            set_phase.set(TimerPhase::Stopped);
+                                                            set_status_message.set("0秒の記録は保存できません".to_string());
+                                                        } else {
+                                                            let is_new_personal_best = append_solve(
+                                                                solves,
+                                                                set_solves,
+                                                                set_solve_storage_error,
+                                                                duration,
+                                                                scramble.get_untracked(),
+                                                                selected_puzzle.get_untracked().key.to_string(),
+                                                                preferences.get_untracked().active_session_id.clone(),
+                                                                pending_penalty.get_untracked(),
+                                                                phase_splits_ms.get_untracked(),
+                                                            );
+                                                            set_elapsed_ms.set(duration as f64);
+                                                            set_phase.set(TimerPhase::Stopped);
+                                                            set_status_message.set(if is_new_personal_best {
+                                                                "自己ベスト更新！".to_string()
+                                                            } else {
+                                                                "タイムを記録しました".to_string()
+                                                            });
+                                                        }
                                                     }
                                                     return;
                                                 }
