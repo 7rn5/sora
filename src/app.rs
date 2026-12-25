@@ -5236,7 +5236,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     </div>
                                     <div class="setting-row">
                                         <div><strong>"横位置 (X)"</strong><small>"左端が0%、右端が100%です。"</small></div>
-                                        <input class="layout-position-range" type="range" min="0" max="100" step="1" prop:value=move || preferences.get().timer_layout.positions.get(&selected_timer_layout_item.get()).map(|position| position.x).unwrap_or(50).to_string() on:input=move |event| {
+                                        <input class="layout-position-range" type="range" min="0" max="100" step="1" prop:value=move || preferences.get().timer_layout.positions.get(&selected_timer_layout_item.get()).map(|position| position.x).unwrap_or(50).to_string() on:change=move |event| {
                                             if let Ok(value) = event_target_value(&event).parse::<u8>() {
                                                 let key = selected_timer_layout_item.get_untracked();
                                                 update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| {
@@ -5248,7 +5248,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     </div>
                                     <div class="setting-row">
                                         <div><strong>"縦位置 (Y)"</strong><small>"上端が0%、下端が100%です。"</small></div>
-                                        <input class="layout-position-range" type="range" min="0" max="100" step="1" prop:value=move || preferences.get().timer_layout.positions.get(&selected_timer_layout_item.get()).map(|position| position.y).unwrap_or(50).to_string() on:input=move |event| {
+                                        <input class="layout-position-range" type="range" min="0" max="100" step="1" prop:value=move || preferences.get().timer_layout.positions.get(&selected_timer_layout_item.get()).map(|position| position.y).unwrap_or(50).to_string() on:change=move |event| {
                                             if let Ok(value) = event_target_value(&event).parse::<u8>() {
                                                 let key = selected_timer_layout_item.get_untracked();
                                                 update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| {
