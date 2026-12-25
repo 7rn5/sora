@@ -2,6 +2,30 @@ use crate::models::{
     BackupPalette, BackupPreferences, RgbColor, SavedAlgorithm, SavedScramble, Session,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub struct TimerElementPosition {
+    pub x: u8,
+    pub y: u8,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+pub struct TimerLayout {
+    pub positions: BTreeMap<String, TimerElementPosition>,
+}
+
+impl Default for TimerLayout {
+    fn default() -> Self {
+        let positions = [
+            ("scramble", 50, 10), ("stats", 12, 40), ("status", 50, 27),
+            ("timer", 50, 49), ("penalty", 50, 66), ("diagram", 12, 86),
+            ("metronome", 88, 86), ("splits", 50, 78), ("controls", 50, 93),
+        ].into_iter().map(|(key, x, y)| (key.to_string(), TimerElementPosition { x, y })).collect();
+        Self { positions }
+    }
+}
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
@@ -40,6 +64,7 @@ pub struct Preferences {
     pub ui_font: String,
     pub timer_font: String,
     pub heading_font: String,
+    pub timer_layout: TimerLayout,
 }
 
 impl Preferences {
@@ -327,6 +352,7 @@ impl Default for Preferences {
             ui_font: "Google Sans".to_string(),
             timer_font: "Roboto Mono".to_string(),
             heading_font: "Oswald".to_string(),
+            timer_layout: TimerLayout::default(),
         }
     }
 }
