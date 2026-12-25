@@ -3343,7 +3343,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 }.into_any()
                                             }
                                         }}
-                                        {scramble_diagram}
                                         <div
                                             class="timer-stage"
                                             on:contextmenu=move |event: MouseEvent| event.prevent_default()
@@ -3480,6 +3479,21 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 {timer_display}
                                             </div>
                                             {move || {
+                                                let last_solve = selected_solves().last().cloned();
+                                                if let Some(last) = last_solve {
+                                                    view! {
+                                                        <div class="timer-penalty-actions" on:pointerdown=move |event: PointerEvent| event.stop_propagation()>
+                                                            <button on:click=move |_| update_solve_penalty(solves, set_solves, set_solve_storage_error, last.id, Penalty::None)>"OK"</button>
+                                                            <button on:click=move |_| update_solve_penalty(solves, set_solves, set_solve_storage_error, last.id, Penalty::PlusTwo)>"+2"</button>
+                                                            <button on:click=move |_| update_solve_penalty(solves, set_solves, set_solve_storage_error, last.id, Penalty::Dnf)>"DNF"</button>
+                                                        </div>
+                                                    }.into_any()
+                                                } else {
+                                                    view! {}.into_any()
+                                                }
+                                            }}
+                                            <div class="timer-scramble-diagram">{scramble_diagram}</div>
+                                            {move || {
                                                 if !preferences.get().metronome_vibration_enabled {
                                                     view! {}.into_any()
                                                 } else {
@@ -3528,38 +3542,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 }}
                                             </div>
                                         </div>
-                                        <div class="timer-panel-footer">
-                                                    <span class="timer-shortcuts">"SPACE"</span>
-                                        </div>
                                     </section>
 
-                                    <aside
-                                        class="side-stack"
-                                        on:click=move |event: web_sys::MouseEvent| event.stop_propagation()
-                                    >
-                                        <section class="last-solve panel">
-                                            <div class="side-heading"><span>"直近のタイム"</span></div>
-                                            <strong class="last-solve-value">{move || selected_solves().last().map(solve_label).unwrap_or_else(|| "—".to_string())}</strong>
-                                            <div class="penalty-actions">
-                                                <button on:click=move |_| {
-                                                    if let Some(last) = selected_solves().last() {
-                                                        update_solve_penalty(solves, set_solves, set_solve_storage_error, last.id, Penalty::None);
-                                                    }
-                                                }>"OK"</button>
-                                                <button on:click=move |_| {
-                                                    if let Some(last) = selected_solves().last() {
-                                                        update_solve_penalty(solves, set_solves, set_solve_storage_error, last.id, Penalty::PlusTwo);
-                                                    }
-                                                }>"+2"</button>
-                                                <button on:click=move |_| {
-                                                    if let Some(last) = selected_solves().last() {
-                                                        update_solve_penalty(solves, set_solves, set_solve_storage_error, last.id, Penalty::Dnf);
-                                                    }
-                                                }>"DNF"</button>
-                                            </div>
-                                            <div class="panel-note">"直近の記録にペナルティを適用"</div>
-                                        </section>
-                                    </aside>
                                 </div>
                             </section>
                         }.into_any(),
