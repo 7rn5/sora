@@ -86,6 +86,17 @@ fn RailIcon(name: &'static str) -> impl IntoView {
     icon
 }
 
+fn mobile_nav_key_from_event(event: &PointerEvent) -> Option<String> {
+    let mut target = event.target()?.dyn_into::<Element>().ok()?;
+    for _ in 0..4 {
+        if let Some(key) = target.get_attribute("data-nav-key") {
+            return Some(key);
+        }
+        target = target.parent_element()?;
+    }
+    None
+}
+
 fn timer_layout_style(preferences: &Preferences, key: &str) -> String {
     let fallback = TimerElementPosition { x: 50, y: 50 };
     let position = preferences.timer_layout.positions.get(key).copied().unwrap_or(fallback);
@@ -137,6 +148,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let (armed_from_inspection, set_armed_from_inspection) = signal(false);
     let (pending_penalty, set_pending_penalty) = signal(Penalty::None);
     let (active_page, set_active_page) = signal(Page::Timer);
+    let (mobile_nav_pressed, set_mobile_nav_pressed) = signal(String::new());
+    let (mobile_nav_drag_target, set_mobile_nav_drag_target) = signal(String::new());
     let sidebar_expanded_by_default = false;
     let (sidebar_expanded, set_sidebar_expanded) = signal(sidebar_expanded_by_default);
     let (status_message, set_status_message) = signal("準備完了".to_string());
@@ -5476,11 +5489,85 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 <nav
                     class="mobile-bottom-nav"
                     aria-label="スマホ版ページ"
+                    style=move || {
+                        let drag_target = mobile_nav_drag_target.get();
+                        let index = if !drag_target.is_empty() {
+                            match drag_target.as_str() {
+                                "timer" => 0,
+                                "status" => 1,
+                                "practice" => 2,
+                                "tools" => 3,
+                                "settings" => 4,
+                                _ => 0,
+                            }
+                        } else {
+                            match active_page.get() {
+                                Page::Timer => 0,
+                                Page::Times | Page::Sessions | Page::Statistics => 1,
+                                Page::ScrambleInput | Page::ScrambleLibrary | Page::AlgorithmTrainer => 2,
+                                Page::ScrambleGenerator | Page::Tools => 3,
+                                Page::Settings | Page::TimerLayout => 4,
+                            }
+                        };
+                        let left = match index {
+                            0 => "0%",
+                            1 => "20%",
+                            2 => "40%",
+                            3 => "60%",
+                            _ => "80%",
+                        };
+                        format!("--mobile-nav-indicator-left:{left};")
+                    }
+                    on:pointerdown=move |event: PointerEvent| {
+                        if let Some(key) = mobile_nav_key_from_event(&event) {
+                            set_mobile_nav_pressed.set(key.clone());
+                            set_mobile_nav_drag_target.set(key);
+                        }
+                    }
+                    on:pointerover=move |event: PointerEvent| {
+                        if mobile_nav_pressed.get_untracked().is_empty() {
+                            return;
+                        }
+                        if let Some(key) = mobile_nav_key_from_event(&event) {
+                            set_mobile_nav_drag_target.set(key);
+                        }
+                    }
+                    on:pointerup=move |_| {
+                        let pressed = mobile_nav_pressed.get_untracked();
+                        let target = mobile_nav_drag_target.get_untracked();
+                        if !pressed.is_empty() && !target.is_empty() && pressed != target {
+                            let page = match target.as_str() {
+                                "timer" => Some(Page::Timer),
+                                "status" => Some(Page::Statistics),
+                                "practice" => Some(Page::AlgorithmTrainer),
+                                "tools" => Some(Page::Tools),
+                                "settings" => Some(Page::Settings),
+                                _ => None,
+                            };
+                            if let Some(page) = page {
+                                navigate(page);
+                            }
+                        }
+                        set_mobile_nav_pressed.set(String::new());
+                        set_mobile_nav_drag_target.set(String::new());
+                    }
+                    on:pointercancel=move |_| {
+                        set_mobile_nav_pressed.set(String::new());
+                        set_mobile_nav_drag_target.set(String::new());
+                    }
+                    on:pointerleave=move |_| {
+                        set_mobile_nav_pressed.set(String::new());
+                        set_mobile_nav_drag_target.set(String::new());
+                    }
                     on:contextmenu=move |event: MouseEvent| event.prevent_default()
                 >
+                    <span class="mobile-nav-indicator" aria-hidden="true"></span>
                     <button
                         class="mobile-nav-item"
+                        data-nav-key="timer"
                         class:mobile-nav-active=move || active_page.get() == Page::Timer
+                        class:mobile-nav-pressed=move || mobile_nav_pressed.get() == "timer"
+                        class:mobile-nav-preview=move || !mobile_nav_pressed.get().is_empty() && mobile_nav_drag_target.get() == "timer"
                         aria-label="Timer"
                         title="Timer"
                         on:click=move |_| navigate(Page::Timer)
@@ -5490,7 +5577,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     </button>
                     <button
                         class="mobile-nav-item"
+                        data-nav-key="status"
                         class:mobile-nav-active=move || matches!(active_page.get(), Page::Times | Page::Sessions | Page::Statistics)
+                        class:mobile-nav-pressed=move || mobile_nav_pressed.get() == "status"
+                        class:mobile-nav-preview=move || !mobile_nav_pressed.get().is_empty() && mobile_nav_drag_target.get() == "status"
                         aria-label="Status"
                         title="Status"
                         on:click=move |_| navigate(Page::Statistics)
@@ -5500,7 +5590,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     </button>
                     <button
                         class="mobile-nav-item"
+                        data-nav-key="practice"
                         class:mobile-nav-active=move || matches!(active_page.get(), Page::ScrambleInput | Page::ScrambleLibrary | Page::AlgorithmTrainer)
+                        class:mobile-nav-pressed=move || mobile_nav_pressed.get() == "practice"
+                        class:mobile-nav-preview=move || !mobile_nav_pressed.get().is_empty() && mobile_nav_drag_target.get() == "practice"
                         aria-label="Practice"
                         title="Practice"
                         on:click=move |_| navigate(Page::AlgorithmTrainer)
@@ -5510,7 +5603,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     </button>
                     <button
                         class="mobile-nav-item"
+                        data-nav-key="tools"
                         class:mobile-nav-active=move || matches!(active_page.get(), Page::ScrambleGenerator | Page::Tools)
+                        class:mobile-nav-pressed=move || mobile_nav_pressed.get() == "tools"
+                        class:mobile-nav-preview=move || !mobile_nav_pressed.get().is_empty() && mobile_nav_drag_target.get() == "tools"
                         aria-label="Tools"
                         title="Tools"
                         on:click=move |_| navigate(Page::Tools)
@@ -5520,7 +5616,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     </button>
                     <button
                         class="mobile-nav-item"
+                        data-nav-key="settings"
                         class:mobile-nav-active=move || matches!(active_page.get(), Page::Settings | Page::TimerLayout)
+                        class:mobile-nav-pressed=move || mobile_nav_pressed.get() == "settings"
+                        class:mobile-nav-preview=move || !mobile_nav_pressed.get().is_empty() && mobile_nav_drag_target.get() == "settings"
                         aria-label="Settings"
                         title="Settings"
                         on:click=move |_| navigate(Page::Settings)
