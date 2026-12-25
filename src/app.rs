@@ -92,6 +92,12 @@ fn timer_layout_style(preferences: &Preferences, key: &str) -> String {
     format!("left:{}%;top:{}%;", position.x.min(100), position.y.min(100))
 }
 
+fn timer_layout_preview_style(positions: &std::collections::BTreeMap<String, TimerElementPosition>, key: &str) -> String {
+    let fallback = TimerElementPosition { x: 50, y: 50 };
+    let position = positions.get(key).copied().unwrap_or(fallback);
+    format!("left:{}%;top:{}%;", position.x.min(100), position.y.min(100))
+}
+
 thread_local! {
     static TIMER_TICK_CALLBACK: std::cell::RefCell<Option<Closure<dyn FnMut()>>> =
         const { std::cell::RefCell::new(None) };
@@ -165,6 +171,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let (batch_results, set_batch_results) = signal(Vec::<String>::new());
     let (preview_large, set_preview_large) = signal(false);
     let (selected_timer_layout_item, set_selected_timer_layout_item) = signal("scramble".to_string());
+    let (layout_preview_positions, set_layout_preview_positions) = signal(preferences.get_untracked().timer_layout.positions.clone());
+    let (layout_preview_dragging, set_layout_preview_dragging) = signal(None::<(String, i32)>);
     let (preview_position, set_preview_position) = signal(None::<(i32, i32)>);
     let (preview_drag, set_preview_drag) = signal(None::<(i32, i32, i32, f64, f64)>);
     let (new_session_name, set_new_session_name) = signal(String::new());
@@ -383,6 +391,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             });
             set_preview_large.set(false);
             set_preview_position.set(None);
+        }
+        if page == Page::TimerLayout {
+            set_layout_preview_positions.set(preferences.get_untracked().timer_layout.positions.clone());
+            set_layout_preview_dragging.set(None);
         }
     };
 
@@ -5227,38 +5239,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                 </section>
 
                                 <section class="panel settings-card timer-layout-settings">
-                                    <div class="settings-card-heading"><div class="settings-symbol">"↗"</div><div><h2>"タイマー画面レイアウト"</h2><p>"各要素のX・Y位置を画面領域に対する割合で調整します。画面サイズやアスペクト比が変わっても相対位置を維持します。"</p></div></div>
-                                    <div class="setting-row">
-                                        <div><strong>"配置する要素"</strong><small>"位置を変更するタイマー画面内の要素を選択します。"</small></div>
-                                        <select class="select-input" aria-label="配置する要素" prop:value=move || selected_timer_layout_item.get() on:change=move |event| set_selected_timer_layout_item.set(event_target_value(&event))>
-                                            <option value="scramble">"スクランブル手順"</option><option value="stats">"ao5 / ao12 / avg / pb"</option><option value="status">"ステータス・インスペクション"</option><option value="timer">"タイマー表示"</option><option value="penalty">"OK / +2 / DNF"</option><option value="diagram">"スクランブルプレビュー"</option><option value="metronome">"メトロノーム"</option><option value="splits">"区間タイム"</option><option value="controls">"区間記録ボタン"</option>
-                                        </select>
-                                    </div>
-                                    <div class="setting-row">
-                                        <div><strong>"横位置 (X)"</strong><small>"左端が0%、右端が100%です。"</small></div>
-                                        <input class="layout-position-range" type="range" min="0" max="100" step="1" prop:value=move || preferences.get().timer_layout.positions.get(&selected_timer_layout_item.get()).map(|position| position.x).unwrap_or(50).to_string() on:change=move |event| {
-                                            if let Ok(value) = event_target_value(&event).parse::<u8>() {
-                                                let key = selected_timer_layout_item.get_untracked();
-                                                update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| {
-                                                    let position = current.timer_layout.positions.entry(key).or_insert(TimerElementPosition { x: 50, y: 50 });
-                                                    position.x = value.min(100);
-                                                });
-                                            }
-                                        } />
-                                    </div>
-                                    <div class="setting-row">
-                                        <div><strong>"縦位置 (Y)"</strong><small>"上端が0%、下端が100%です。"</small></div>
-                                        <input class="layout-position-range" type="range" min="0" max="100" step="1" prop:value=move || preferences.get().timer_layout.positions.get(&selected_timer_layout_item.get()).map(|position| position.y).unwrap_or(50).to_string() on:change=move |event| {
-                                            if let Ok(value) = event_target_value(&event).parse::<u8>() {
-                                                let key = selected_timer_layout_item.get_untracked();
-                                                update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| {
-                                                    let position = current.timer_layout.positions.entry(key).or_insert(TimerElementPosition { x: 50, y: 50 });
-                                                    position.y = value.min(100);
-                                                });
-                                            }
-                                        } />
-                                    </div>
-                                    <div class="settings-card-footer"><button class="secondary-button" on:click=move |_| update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.timer_layout = Default::default())>"全配置を初期化"</button></div>
+                                    <div class="settings-card-heading"><div class="settings-symbol">"↗"</div><div><h2>"タイマー画面レイアウト"</h2><p>"プレビューを直接ドラッグして、各要素の位置を自由に調整できます。"</p></div></div>
+                                    <div class="settings-card-footer"><button class="primary-button" on:click=move |_| navigate(Page::TimerLayout)>"レイアウト編集を開く"</button></div>
                                 </section>
 
                                 <section class="panel settings-card">
