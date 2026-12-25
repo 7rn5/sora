@@ -5107,6 +5107,80 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                             </section>
                         }.into_any(),
 
+                        Page::TimerLayout => view! {
+                            <section class="content-page timer-layout-editor-page">
+                                <div class="page-heading settings-heading">
+                                    <div><div class="eyebrow">"環境設定 / レイアウト編集"</div><h1>"タイマー画面の位置調整"</h1><p>"プレビュー内の要素を直接ドラッグして配置します。変更は自動保存されます。"</p></div>
+                                    <button class="secondary-button" on:click=move |_| navigate(Page::Settings)>"設定に戻る"</button>
+                                </div>
+                                <section class="panel layout-editor-panel">
+                                    <div class="layout-editor-toolbar">
+                                        <div><strong>"ライブプレビュー"</strong><small>"各要素をドラッグして移動。画面サイズに対する相対位置で保存します。"</small></div>
+                                        <button class="secondary-button" on:click=move |_| {
+                                            let defaults = crate::preferences::TimerLayout::default().positions;
+                                            set_layout_preview_positions.set(defaults.clone());
+                                            update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| current.timer_layout.positions = defaults.clone());
+                                        }>"配置をリセット"</button>
+                                    </div>
+                                    <div class="layout-preview-stage"
+                                        on:pointerdown=move |event: PointerEvent| {
+                                            let Some(mut target) = event.target().and_then(|target| target.dyn_into::<Element>().ok()) else { return; };
+                                            let mut key = None;
+                                            for _ in 0..6 {
+                                                if let Some(value) = target.get_attribute("data-layout-key") { key = Some(value); break; }
+                                                let Some(parent) = target.parent_element() else { break; };
+                                                target = parent;
+                                            }
+                                            let Some(key) = key else { return; };
+                                            event.prevent_default();
+                                            set_selected_timer_layout_item.set(key.clone());
+                                            set_layout_preview_dragging.set(Some((key, event.pointer_id())));
+                                            if let Some(stage) = event.current_target().and_then(|target| target.dyn_into::<Element>().ok()) { let _ = stage.set_pointer_capture(event.pointer_id()); }
+                                        }
+                                        on:pointermove=move |event: PointerEvent| {
+                                            let Some((key, pointer_id)) = layout_preview_dragging.get_untracked() else { return; };
+                                            if pointer_id != event.pointer_id() { return; }
+                                            let Some(stage) = event.current_target().and_then(|target| target.dyn_into::<Element>().ok()) else { return; };
+                                            let bounds = stage.get_bounding_client_rect();
+                                            if bounds.width() <= 0.0 || bounds.height() <= 0.0 { return; }
+                                            let x = (((f64::from(event.client_x()) - bounds.left()) / bounds.width()) * 100.0).round().clamp(0.0, 100.0) as u8;
+                                            let y = (((f64::from(event.client_y()) - bounds.top()) / bounds.height()) * 100.0).round().clamp(0.0, 100.0) as u8;
+                                            set_layout_preview_positions.update(|positions| {
+                                                if let Some(position) = positions.get_mut(&key) { position.x = x; position.y = y; }
+                                            });
+                                        }
+                                        on:pointerup=move |_| {
+                                            if layout_preview_dragging.get_untracked().is_some() {
+                                                let positions = layout_preview_positions.get_untracked();
+                                                update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| current.timer_layout.positions = positions.clone());
+                                                set_layout_preview_dragging.set(None);
+                                            }
+                                        }
+                                        on:pointercancel=move |_| {
+                                            if layout_preview_dragging.get_untracked().is_some() {
+                                                let positions = layout_preview_positions.get_untracked();
+                                                update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| current.timer_layout.positions = positions.clone());
+                                                set_layout_preview_dragging.set(None);
+                                            }
+                                        }
+                                    >
+                                        <div class="layout-preview-grid"></div>
+                                        <div data-layout-key="scramble" class="layout-preview-item layout-preview-scramble" class:layout-preview-selected=move || selected_timer_layout_item.get() == "scramble" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "scramble")><span class="layout-preview-label">"スクランブル手順"</span><div class="scramble-text">"R U R' U' F2 D2 L U2 B' R2"</div></div>
+                                        <div data-layout-key="stats" class="layout-preview-item layout-preview-stats" class:layout-preview-selected=move || selected_timer_layout_item.get() == "stats" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "stats")><span class="layout-preview-label">"統計"</span><div class="timer-side-stats"><div><span>"ao5:"</span><strong>"12.34"</strong></div><div><span>"ao12:"</span><strong>"13.21"</strong></div><div><span>"avg:"</span><strong>"13.02"</strong></div><div><span>"pb:"</span><strong>"10.87"</strong></div></div></div>
+                                        <div data-layout-key="status" class="layout-preview-item layout-preview-status" class:layout-preview-selected=move || selected_timer_layout_item.get() == "status" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "status")><span class="layout-preview-label">"ステータス"</span><div class="timer-status"><span class="status-line"></span><span>"準備完了"</span></div></div>
+                                        <div data-layout-key="timer" class="layout-preview-item layout-preview-timer" class:layout-preview-selected=move || selected_timer_layout_item.get() == "timer" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "timer")><span class="layout-preview-label">"タイマー表示"</span><div class="time-readout">"12.34"</div></div>
+                                        <div data-layout-key="penalty" class="layout-preview-item layout-preview-penalty" class:layout-preview-selected=move || selected_timer_layout_item.get() == "penalty" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "penalty")><span class="layout-preview-label">"判定ボタン"</span><div class="timer-penalty-actions"><button>"OK"</button><button>"+2"</button><button>"DNF"</button></div></div>
+                                        <div data-layout-key="diagram" class="layout-preview-item layout-preview-diagram" class:layout-preview-selected=move || selected_timer_layout_item.get() == "diagram" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "diagram")><span class="layout-preview-label">"スクランブルプレビュー"</span><div class="scramble-diagram">{scramble_diagram}</div></div>
+                                        <div data-layout-key="metronome" class="layout-preview-item layout-preview-metronome" class:layout-preview-selected=move || selected_timer_layout_item.get() == "metronome" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "metronome")><span class="layout-preview-label">"メトロノーム"</span><div class="metronome-indicator"><div class="metronome-beats"><span class="active"></span><span></span><span></span><span></span></div><small>"100 BPM"</small></div></div>
+                                        <div data-layout-key="splits" class="layout-preview-item layout-preview-splits" class:layout-preview-selected=move || selected_timer_layout_item.get() == "splits" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "splits")><span class="layout-preview-label">"区間タイム"</span><div class="phase-split-readout">"1: 4.12 / 2: 3.98 / 3: 4.24"</div></div>
+                                        <div data-layout-key="controls" class="layout-preview-item layout-preview-controls" class:layout-preview-selected=move || selected_timer_layout_item.get() == "controls" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "controls")><span class="layout-preview-label">"区間記録操作"</span><div class="timer-controls"><button class="secondary-button">"区間を記録"</button></div></div>
+                                    </div>
+                                    <div class="layout-editor-selection"><span>"選択中: "</span><strong>{move || match selected_timer_layout_item.get().as_str() { "scramble"=>"スクランブル手順","stats"=>"統計","status"=>"ステータス","timer"=>"タイマー表示","penalty"=>"OK / +2 / DNF","diagram"=>"スクランブルプレビュー","metronome"=>"メトロノーム","splits"=>"区間タイム","controls"=>"区間記録操作",_=>"要素" }}</strong><small>"プレビュー上でドラッグできます。"</small></div>
+                                    <div class="layout-editor-coordinates"><label>"X: "<strong>{move || layout_preview_positions.get().get(&selected_timer_layout_item.get()).map(|position| position.x).unwrap_or(50)}</strong>"%"</label><label>"Y: "<strong>{move || layout_preview_positions.get().get(&selected_timer_layout_item.get()).map(|position| position.y).unwrap_or(50)}</strong>"%"</label></div>
+                                </section>
+                            </section>
+                        }.into_any(),
+
                         Page::Settings => view! {
                             <section class="content-page settings-page">
                                 <div class="page-heading settings-heading">
