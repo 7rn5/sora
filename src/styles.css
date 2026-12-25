@@ -1603,6 +1603,8 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 /* Make the timer readout the visual focal point and center it in the timer stage. */
 .timer-view .timer-stage {
   align-items: center;
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 
 .timer-view .time-readout {
