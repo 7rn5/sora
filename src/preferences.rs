@@ -64,6 +64,7 @@ pub struct Preferences {
     pub ui_font: String,
     pub timer_font: String,
     pub heading_font: String,
+    pub scramble_font_scale: u8,
     pub timer_layout: TimerLayout,
 }
 
@@ -165,6 +166,7 @@ impl Preferences {
         if !valid_font(&self.ui_font)
             || !valid_font(&self.timer_font)
             || !valid_font(&self.heading_font)
+            || !(25..=150).contains(&self.scramble_font_scale)
         {
             return Err("フォント設定が正しくありません".to_string());
         }
@@ -352,6 +354,7 @@ impl Default for Preferences {
             ui_font: "Google Sans".to_string(),
             timer_font: "Roboto Mono".to_string(),
             heading_font: "Oswald".to_string(),
+            scramble_font_scale: 50,
             timer_layout: TimerLayout::default(),
         }
     }
