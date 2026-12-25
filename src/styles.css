@@ -8,11 +8,11 @@ h1, h2, h3,
 .page-heading h1,
 .settings-card-heading h2,
 .tool-card h2 {
-  font-family: "Oswald", "Google Sans", sans-serif;
+  font-family: var(--font-heading, "Oswald"), "Google Sans", sans-serif;
   font-weight: 500;
 }
 
-:root{color-scheme:dark;font-family:"Google Sans",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text,#fff);background:var(--app-bg,#000);font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;--app-bg:#000000;--surface:#111111;--text:#ffffff;--muted:#aaaaaa;--accent:#ffffff;--line:#333333;--timer:#ffffff;--scramble:#ffffff;--timer-surface:#090909;--button:#ffffff;--button-text:#000000;--selection:#292929;--success:#77c99b;--warning:#f1c76e;--danger:#ff7777;--mono:"Roboto Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+:root{color-scheme:dark;font-family:var(--font-ui,"Google Sans"),system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text,#fff);background:var(--app-bg,#000);font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;--app-bg:#000000;--surface:#111111;--text:#ffffff;--muted:#aaaaaa;--accent:#ffffff;--line:#333333;--timer:#ffffff;--scramble:#ffffff;--timer-surface:#090909;--button:#ffffff;--button-text:#000000;--selection:#292929;--success:#77c99b;--warning:#f1c76e;--danger:#ff7777;--mono:var(--font-mono,"Roboto Mono"),ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box}
 html,body{width:100%;height:100%;margin:0;overflow:hidden;background:var(--app-bg);color:var(--text)}
 body{min-width:320px}
@@ -1795,7 +1795,7 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 
 /* Improve timer digit legibility and enlarge the scramble-state diagram. */
 .timer-view .time-readout {
-  font-family: "Roboto Mono", "Google Sans", monospace;
+  font-family: var(--font-mono, "Roboto Mono"), "Google Sans", monospace;
   font-weight: 500;
   letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums lining-nums;
