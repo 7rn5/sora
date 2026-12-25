@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;600;700;800&family=Roboto+Mono:wght@400;500;600;700&display=swap');
 
 :root{color-scheme:dark;font-family:"Noto Sans JP",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text,#fff);background:var(--app-bg,#000);font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;--app-bg:#000000;--surface:#111111;--text:#ffffff;--muted:#aaaaaa;--accent:#ffffff;--line:#333333;--timer:#ffffff;--scramble:#ffffff;--timer-surface:#090909;--button:#ffffff;--button-text:#000000;--selection:#292929;--success:#77c99b;--warning:#f1c76e;--danger:#ff7777;--mono:"DM Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
 *{box-sizing:border-box}
@@ -1777,5 +1777,36 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
     min-width: 54px;
     min-height: 30px;
     padding: 4px 10px;
+  }
+}
+
+
+/* Improve timer digit legibility and enlarge the scramble-state diagram. */
+.timer-view .time-readout {
+  font-family: "Roboto Mono", "Noto Sans JP", monospace;
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.timer-view .timer-scramble-diagram {
+  width: min(230px, 30%);
+  max-height: 132px;
+}
+
+.timer-view .timer-scramble-diagram .scramble-diagram,
+.timer-view .timer-scramble-diagram .scramble-diagram svg {
+  max-height: 132px;
+}
+
+@media (max-width: 560px) {
+  .timer-view .timer-scramble-diagram {
+    width: min(150px, 32vw);
+    max-height: 100px;
+  }
+
+  .timer-view .timer-scramble-diagram .scramble-diagram,
+  .timer-view .timer-scramble-diagram .scramble-diagram svg {
+    max-height: 100px;
   }
 }
