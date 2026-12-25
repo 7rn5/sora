@@ -3291,7 +3291,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let theme_style = move || {
         let current = preferences.get();
         format!(
-            "--app-bg:{};--surface:{};--text:{};--muted:{};--accent:{};--line:{};--timer:{};--scramble:{};--timer-surface:{};--button:{};--button-text:{};--selection:{};--success:{};--warning:{};--danger:{};--font-ui:'{}';--font-mono:'{}';--font-heading:'{}';--scramble-font-scale:{}%",
+            "--app-bg:{};--surface:{};--text:{};--muted:{};--accent:{};--line:{};--timer:{};--scramble:{};--timer-surface:{};--button:{};--button-text:{};--selection:{};--success:{};--warning:{};--danger:{};--font-ui:'{}';--font-mono:'{}';--font-heading:'{}';--scramble-font-scale:{}",
             current.background_color,
             current.surface_color,
             current.text_color,
@@ -3310,7 +3310,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             if matches!(current.ui_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.ui_font.as_str() } else { "Google Sans" },
             if matches!(current.timer_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.timer_font.as_str() } else { "Roboto Mono" },
             if matches!(current.heading_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.heading_font.as_str() } else { "Oswald" },
-            current.scramble_font_scale.clamp(25, 150)
+            current.scramble_font_scale.clamp(25, 150) as f32 / 100.0
         )
     };
 
