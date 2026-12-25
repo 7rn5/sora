@@ -152,7 +152,10 @@ fn mobile_nav_key_from_event(event: &PointerEvent) -> Option<String> {
 
 fn mobile_nav_key_at_point(event: &PointerEvent) -> Option<String> {
     let document = web_sys::window()?.document()?;
-    let mut target = document.element_from_point(event.client_x() as f32, event.client_y() as f32)?;
+    let nav = document.query_selector(".mobile-bottom-nav").ok()??;
+    let nav_bounds = nav.get_bounding_client_rect();
+    let nav_center_y = (nav_bounds.top() + nav_bounds.height() / 2.0) as f32;
+    let mut target = document.element_from_point(event.client_x() as f32, nav_center_y)?;
     for _ in 0..5 {
         if let Some(key) = target.get_attribute("data-nav-key") {
             return Some(key);
