@@ -5226,6 +5226,41 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     </div>
                                 </section>
 
+                                <section class="panel settings-card timer-layout-settings">
+                                    <div class="settings-card-heading"><div class="settings-symbol">"↗"</div><div><h2>"タイマー画面レイアウト"</h2><p>"各要素のX・Y位置を画面領域に対する割合で調整します。画面サイズやアスペクト比が変わっても相対位置を維持します。"</p></div></div>
+                                    <div class="setting-row">
+                                        <div><strong>"配置する要素"</strong><small>"位置を変更するタイマー画面内の要素を選択します。"</small></div>
+                                        <select class="select-input" aria-label="配置する要素" prop:value=move || selected_timer_layout_item.get() on:change=move |event| set_selected_timer_layout_item.set(event_target_value(&event))>
+                                            <option value="scramble">"スクランブル手順"</option><option value="stats">"ao5 / ao12 / avg / pb"</option><option value="status">"ステータス・インスペクション"</option><option value="timer">"タイマー表示"</option><option value="penalty">"OK / +2 / DNF"</option><option value="diagram">"スクランブルプレビュー"</option><option value="metronome">"メトロノーム"</option><option value="splits">"区間タイム"</option><option value="controls">"区間記録ボタン"</option>
+                                        </select>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"横位置 (X)"</strong><small>"左端が0%、右端が100%です。"</small></div>
+                                        <input class="layout-position-range" type="range" min="0" max="100" step="1" prop:value=move || preferences.get().timer_layout.positions.get(&selected_timer_layout_item.get()).map(|position| position.x).unwrap_or(50).to_string() on:input=move |event| {
+                                            if let Ok(value) = event_target_value(&event).parse::<u8>() {
+                                                let key = selected_timer_layout_item.get_untracked();
+                                                update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| {
+                                                    let position = current.timer_layout.positions.entry(key).or_insert(TimerElementPosition { x: 50, y: 50 });
+                                                    position.x = value.min(100);
+                                                });
+                                            }
+                                        } />
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"縦位置 (Y)"</strong><small>"上端が0%、下端が100%です。"</small></div>
+                                        <input class="layout-position-range" type="range" min="0" max="100" step="1" prop:value=move || preferences.get().timer_layout.positions.get(&selected_timer_layout_item.get()).map(|position| position.y).unwrap_or(50).to_string() on:input=move |event| {
+                                            if let Ok(value) = event_target_value(&event).parse::<u8>() {
+                                                let key = selected_timer_layout_item.get_untracked();
+                                                update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| {
+                                                    let position = current.timer_layout.positions.entry(key).or_insert(TimerElementPosition { x: 50, y: 50 });
+                                                    position.y = value.min(100);
+                                                });
+                                            }
+                                        } />
+                                    </div>
+                                    <div class="settings-card-footer"><button class="secondary-button" on:click=move |_| update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.timer_layout = Default::default())>"全配置を初期化"</button></div>
+                                </section>
+
                                 <section class="panel settings-card">
                                     <div class="settings-card-heading"><div class="settings-symbol">"Aa"</div><div><h2>"フォント"</h2><p>"画面全体・タイマー・見出しのフォントを個別に変更できます。選択内容はこのブラウザーに保存されます。"</p></div></div>
                                     <div class="setting-row">
