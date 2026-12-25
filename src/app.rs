@@ -3364,29 +3364,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         class:image-landscape=move || preferences.get().image_orientation == "landscape"
                                     >
                                         <div class="timer-wallpaper" style=timer_wallpaper_style></div>
-                                        <div class="panel-topline">
-                                            <div class="scramble-tools">
-                                                <span class="scramble-index">"履歴"</span>
-                                                <button class="icon-button" aria-label="前のスクランブル" title="前のスクランブル" disabled=move || scramble_history_index.get() == 0 on:click=previous_scramble>"‹"</button>
-                                                <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || { scramble_history_index.get() + 1 >= scramble_history.get().len() } on:click=move |_: web_sys::MouseEvent| {
-                                                    if !matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
-                                                        let history = scramble_history.get_untracked();
-                                                        let index = scramble_history_index.get_untracked();
-                                                        if index + 1 < history.len() {
-                                                            let next_index = index + 1;
-                                                            if let Some(next) = history.get(next_index) {
-                                                                set_scramble_history_index.set(next_index);
-                                                                set_scramble.set(next.clone());
-                                                                set_status_message.set("次のスクランブル".to_string());
-                                                            }
-                                                        }
-                                                    }
-                                                }>"›"</button>
-                                                <button class="icon-button" aria-label="スクランブルをコピー" title="スクランブルをコピー" on:click=move |_| copy_text(&scramble.get_untracked())>"⧉"</button>
-                                                <button class="icon-button" aria-label="新しいスクランブル" title="新しいスクランブル" disabled=move || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=generate_next>"↻"</button>
-                                            </div>
-                                        </div>
-                                        {move || {
+                                                                                {move || {
                                             let errors = [
                                                 solve_storage_error.get(),
                                                 preferences_storage_error.get(),
@@ -3513,6 +3491,30 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 }
                                             }
                                         >
+                                            <div class="timer-layout-item timer-layout-scramble-tools" style=move || timer_layout_style(&preferences.get(), "scramble-tools") on:pointerdown=move |event: PointerEvent| event.stop_propagation()>
+                                                <div class="panel-topline">
+                                            <div class="scramble-tools">
+                                                <span class="scramble-index">"履歴"</span>
+                                                <button class="icon-button" aria-label="前のスクランブル" title="前のスクランブル" disabled=move || scramble_history_index.get() == 0 on:click=previous_scramble>"‹"</button>
+                                                <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || { scramble_history_index.get() + 1 >= scramble_history.get().len() } on:click=move |_: web_sys::MouseEvent| {
+                                                    if !matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
+                                                        let history = scramble_history.get_untracked();
+                                                        let index = scramble_history_index.get_untracked();
+                                                        if index + 1 < history.len() {
+                                                            let next_index = index + 1;
+                                                            if let Some(next) = history.get(next_index) {
+                                                                set_scramble_history_index.set(next_index);
+                                                                set_scramble.set(next.clone());
+                                                                set_status_message.set("次のスクランブル".to_string());
+                                                            }
+                                                        }
+                                                    }
+                                                }>"›"</button>
+                                                <button class="icon-button" aria-label="スクランブルをコピー" title="スクランブルをコピー" on:click=move |_| copy_text(&scramble.get_untracked())>"⧉"</button>
+                                                <button class="icon-button" aria-label="新しいスクランブル" title="新しいスクランブル" disabled=move || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=generate_next>"↻"</button>
+                                            </div>
+                                        </div>
+                                            </div>
                                             <div class="timer-layout-item timer-layout-scramble" style=move || timer_layout_style(&preferences.get(), "scramble")><div class="scramble-text">{scramble}</div></div>
                                             <div class="timer-layout-item timer-layout-stats" style=move || timer_layout_style(&preferences.get(), "stats")><div class="timer-side-stats" aria-label="セッション統計">
                                                 <div><span>"ao5:"</span><strong>{ao5_display}</strong></div>
@@ -5165,6 +5167,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         }
                                     >
                                         <div class="layout-preview-grid"></div>
+                                        <div data-layout-key="scramble-tools" class="layout-preview-item layout-preview-scramble-tools" class:layout-preview-selected=move || selected_timer_layout_item.get() == "scramble-tools" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "scramble-tools")><span class="layout-preview-label">"スクランブル履歴・操作"</span><div class="scramble-tools"><span class="scramble-index">"履歴"</span><button class="icon-button">"‹"</button><button class="icon-button">"›"</button><button class="icon-button">"⧉"</button><button class="icon-button">"↻"</button></div></div>
                                         <div data-layout-key="scramble" class="layout-preview-item layout-preview-scramble" class:layout-preview-selected=move || selected_timer_layout_item.get() == "scramble" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "scramble")><span class="layout-preview-label">"スクランブル手順"</span><div class="scramble-text">"R U R' U' F2 D2 L U2 B' R2"</div></div>
                                         <div data-layout-key="stats" class="layout-preview-item layout-preview-stats" class:layout-preview-selected=move || selected_timer_layout_item.get() == "stats" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "stats")><span class="layout-preview-label">"統計"</span><div class="timer-side-stats"><div><span>"ao5:"</span><strong>"12.34"</strong></div><div><span>"ao12:"</span><strong>"13.21"</strong></div><div><span>"avg:"</span><strong>"13.02"</strong></div><div><span>"pb:"</span><strong>"10.87"</strong></div></div></div>
                                         <div data-layout-key="status" class="layout-preview-item layout-preview-status" class:layout-preview-selected=move || selected_timer_layout_item.get() == "status" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "status")><span class="layout-preview-label">"ステータス"</span><div class="timer-status"><span class="status-line"></span><span>"準備完了"</span></div></div>
@@ -5175,7 +5178,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <div data-layout-key="splits" class="layout-preview-item layout-preview-splits" class:layout-preview-selected=move || selected_timer_layout_item.get() == "splits" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "splits")><span class="layout-preview-label">"区間タイム"</span><div class="phase-split-readout">"1: 4.12 / 2: 3.98 / 3: 4.24"</div></div>
                                         <div data-layout-key="controls" class="layout-preview-item layout-preview-controls" class:layout-preview-selected=move || selected_timer_layout_item.get() == "controls" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "controls")><span class="layout-preview-label">"区間記録操作"</span><div class="timer-controls"><button class="secondary-button">"区間を記録"</button></div></div>
                                     </div>
-                                    <div class="layout-editor-selection"><span>"選択中: "</span><strong>{move || match selected_timer_layout_item.get().as_str() { "scramble"=>"スクランブル手順","stats"=>"統計","status"=>"ステータス","timer"=>"タイマー表示","penalty"=>"OK / +2 / DNF","diagram"=>"スクランブルプレビュー","metronome"=>"メトロノーム","splits"=>"区間タイム","controls"=>"区間記録操作",_=>"要素" }}</strong><small>"プレビュー上でドラッグできます。"</small></div>
+                                    <div class="layout-editor-selection"><span>"選択中: "</span><strong>{move || match selected_timer_layout_item.get().as_str() { "scramble"=>"スクランブル手順","scramble-tools"=>"スクランブル履歴・操作","stats"=>"統計","status"=>"ステータス","timer"=>"タイマー表示","penalty"=>"OK / +2 / DNF","diagram"=>"スクランブルプレビュー","metronome"=>"メトロノーム","splits"=>"区間タイム","controls"=>"区間記録操作",_=>"要素" }}</strong><small>"プレビュー上でドラッグできます。"</small></div>
                                     <div class="layout-editor-coordinates"><label>"X: "<strong>{move || layout_preview_positions.get().get(&selected_timer_layout_item.get()).map(|position| position.x).unwrap_or(50)}</strong>"%"</label><label>"Y: "<strong>{move || layout_preview_positions.get().get(&selected_timer_layout_item.get()).map(|position| position.y).unwrap_or(50)}</strong>"%"</label></div>
                                 </section>
                             </section>
