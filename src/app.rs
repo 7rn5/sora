@@ -3481,11 +3481,12 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             {move || {
                                                 let last_solve = selected_solves().last().cloned();
                                                 if let Some(last) = last_solve {
+                                                    let last_solve_id = last.id;
                                                     view! {
                                                         <div class="timer-penalty-actions" on:pointerdown=move |event: PointerEvent| event.stop_propagation()>
-                                                            <button on:click=move |_| update_solve_penalty(solves, set_solves, set_solve_storage_error, last.id, Penalty::None)>"OK"</button>
-                                                            <button on:click=move |_| update_solve_penalty(solves, set_solves, set_solve_storage_error, last.id, Penalty::PlusTwo)>"+2"</button>
-                                                            <button on:click=move |_| update_solve_penalty(solves, set_solves, set_solve_storage_error, last.id, Penalty::Dnf)>"DNF"</button>
+                                                            <button on:click=move |_| update_solve_penalty(solves, set_solves, set_solve_storage_error, last_solve_id, Penalty::None)>"OK"</button>
+                                                            <button on:click=move |_| update_solve_penalty(solves, set_solves, set_solve_storage_error, last_solve_id, Penalty::PlusTwo)>"+2"</button>
+                                                            <button on:click=move |_| update_solve_penalty(solves, set_solves, set_solve_storage_error, last_solve_id, Penalty::Dnf)>"DNF"</button>
                                                         </div>
                                                     }.into_any()
                                                 } else {
