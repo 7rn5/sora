@@ -3289,13 +3289,21 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     </div>
                 </aside>
 
-                <div class="main-content">
+                <div
+                    class="main-content"
+                    on:click=move |event: web_sys::MouseEvent| {
+                        if active_page.get_untracked() == Page::Timer {
+                            start_or_stop(event);
+                        }
+                    }
+                >
                     {move || match active_page.get() {
                         Page::Timer => view! {
                             <section class="timer-view">
                                 <div class="timer-grid">
                                     <section
                                         class="timer-panel"
+                                        on:click=move |event: web_sys::MouseEvent| event.stop_propagation()
                                         class:image-portrait=move || preferences.get().image_orientation == "portrait"
                                         class:image-landscape=move || preferences.get().image_orientation == "landscape"
                                     >
@@ -3410,7 +3418,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         </div>
                                     </section>
 
-                                    <aside class="side-stack">
+                                    <aside
+                                        class="side-stack"
+                                        on:click=move |event: web_sys::MouseEvent| event.stop_propagation()
+                                    >
                                         <section class="quick-stats panel">
                                             <div class="side-heading"><span>"セッション概要"</span><span class="muted-count">{history_count}" 件"</span></div>
                                             <div class="snapshot-primary">
