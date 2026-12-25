@@ -1846,3 +1846,55 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
     max-height: 120px;
   }
 }
+
+
+/* Timer layout: percentage coordinates adapt to viewport and aspect-ratio changes. */
+.timer-view .timer-stage {
+  position: relative;
+  display: block;
+  min-height: 560px;
+  padding: 0;
+  overflow: hidden;
+}
+.timer-view .timer-layout-item {
+  position: absolute;
+  z-index: 2;
+  width: max-content;
+  max-width: 94%;
+  transform: translate(-50%, -50%);
+}
+.timer-view .timer-layout-scramble { width: min(76%, 900px); }
+.timer-view .timer-layout-stats { max-width: 22%; }
+.timer-view .timer-layout-timer { max-width: 94%; }
+.timer-view .timer-layout-diagram { width: min(24%, 220px); }
+.timer-view .timer-layout-diagram .timer-scramble-diagram {
+  position: static;
+  left: auto;
+  bottom: auto;
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+}
+.timer-view .timer-layout-diagram .scramble-diagram,
+.timer-view .timer-layout-diagram .scramble-diagram svg {
+  max-width: 100%;
+  max-height: none;
+}
+.timer-view .timer-layout-controls,
+.timer-view .timer-layout-penalty { z-index: 4; }
+.timer-layout-settings .layout-position-range {
+  width: min(280px, 42%);
+  accent-color: var(--text);
+}
+@media (max-width: 820px) {
+  .timer-view .timer-stage { min-height: 500px; }
+  .timer-view .timer-layout-stats { max-width: 26%; }
+  .timer-view .timer-layout-diagram { width: min(27%, 150px); }
+}
+@media (max-width: 560px) {
+  .timer-view .timer-stage { min-height: 440px; }
+  .timer-view .timer-layout-scramble { width: 82%; }
+  .timer-view .timer-layout-stats { max-width: 29%; }
+  .timer-view .timer-layout-diagram { width: min(30%, 112px); }
+  .timer-layout-settings .layout-position-range { width: 42%; }
+}
