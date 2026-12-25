@@ -2315,124 +2315,161 @@ body * {
     transform: none;
   }
 
-  /* Five distinct lift animations: start after a brief hold, then follow drag preview. */
-  .mobile-nav-item[data-nav-key="timer"].mobile-nav-pressed .mobile-nav-icon,
-  .mobile-nav-item[data-nav-key="timer"].mobile-nav-preview:not(.mobile-nav-pressed) .mobile-nav-icon {
-    animation: sora-tab-lift-timer 420ms cubic-bezier(.2, .8, .25, 1) 90ms both;
+
+  /* Animate the SVG logo parts themselves; the icon container stays in place. */
+  .mobile-nav-icon {
+    transform: none !important;
+    animation: none !important;
+    will-change: auto;
   }
 
-  .mobile-nav-item[data-nav-key="status"].mobile-nav-pressed .mobile-nav-icon,
-  .mobile-nav-item[data-nav-key="status"].mobile-nav-preview:not(.mobile-nav-pressed) .mobile-nav-icon {
-    animation: sora-tab-lift-status 420ms cubic-bezier(.2, .8, .25, 1) 90ms both;
+  .mobile-tab-svg {
+    display: block;
+    overflow: visible;
+    transform: none;
   }
 
-  .mobile-nav-item[data-nav-key="practice"].mobile-nav-pressed .mobile-nav-icon,
-  .mobile-nav-item[data-nav-key="practice"].mobile-nav-preview:not(.mobile-nav-pressed) .mobile-nav-icon {
-    animation: sora-tab-lift-practice 420ms cubic-bezier(.2, .8, .25, 1) 90ms both;
+  .mobile-tab-part {
+    transform-box: view-box;
   }
 
-  .mobile-nav-item[data-nav-key="tools"].mobile-nav-pressed .mobile-nav-icon,
-  .mobile-nav-item[data-nav-key="tools"].mobile-nav-preview:not(.mobile-nav-pressed) .mobile-nav-icon {
-    animation: sora-tab-lift-tools 420ms cubic-bezier(.2, .8, .25, 1) 90ms both;
+  .mobile-tab-timer-hour,
+  .mobile-tab-timer-minute {
+    transform-origin: 12px 13px;
   }
 
-  .mobile-nav-item[data-nav-key="settings"].mobile-nav-pressed .mobile-nav-icon,
-  .mobile-nav-item[data-nav-key="settings"].mobile-nav-preview:not(.mobile-nav-pressed) .mobile-nav-icon {
-    animation: sora-tab-lift-settings 420ms cubic-bezier(.2, .8, .25, 1) 90ms both;
+  .mobile-tab-status-bar {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
   }
 
-  /* Five distinct selection animations: play when a tab becomes active. */
-  .mobile-nav-item[data-nav-key="timer"].mobile-nav-active .mobile-nav-icon svg {
-    animation: sora-tab-select-timer 540ms cubic-bezier(.2, .9, .25, 1.15) both;
+  .mobile-tab-practice-line {
+    transform-origin: center;
   }
 
-  .mobile-nav-item[data-nav-key="status"].mobile-nav-active .mobile-nav-icon svg {
-    animation: sora-tab-select-status 540ms cubic-bezier(.2, .9, .25, 1.15) both;
+  .mobile-tab-tools-wrench {
+    transform-origin: 6px 18px;
   }
 
-  .mobile-nav-item[data-nav-key="practice"].mobile-nav-active .mobile-nav-icon svg {
-    animation: sora-tab-select-practice 540ms cubic-bezier(.2, .9, .25, 1.15) both;
+  .mobile-tab-settings-gear {
+    transform-origin: 12px 12px;
   }
 
-  .mobile-nav-item[data-nav-key="tools"].mobile-nav-active .mobile-nav-icon svg {
-    animation: sora-tab-select-tools 540ms cubic-bezier(.2, .9, .25, 1.15) both;
+  /* Long press and drag preview: move the individual parts of each logo. */
+  .mobile-nav-item[data-nav-key="timer"].mobile-nav-preview .mobile-tab-timer-hour,
+  .mobile-nav-item[data-nav-key="timer"].mobile-nav-preview .mobile-tab-timer-minute {
+    animation: sora-tab-hold-timer 1100ms linear infinite;
   }
 
-  .mobile-nav-item[data-nav-key="settings"].mobile-nav-active .mobile-nav-icon svg {
-    animation: sora-tab-select-settings 540ms cubic-bezier(.2, .9, .25, 1.15) both;
+  .mobile-nav-item[data-nav-key="status"].mobile-nav-preview .mobile-tab-status-bar {
+    animation: sora-tab-hold-status 720ms cubic-bezier(.4, 0, .2, 1) infinite alternate;
+  }
+
+  .mobile-nav-item[data-nav-key="status"].mobile-nav-preview .status-bar-2 { animation-delay: 100ms; }
+  .mobile-nav-item[data-nav-key="status"].mobile-nav-preview .status-bar-3 { animation-delay: 200ms; }
+
+  .mobile-nav-item[data-nav-key="practice"].mobile-nav-preview .mobile-tab-practice-line {
+    animation: sora-tab-hold-practice 620ms ease-in-out infinite;
+  }
+
+  .mobile-nav-item[data-nav-key="practice"].mobile-nav-preview .practice-line-2 { animation-delay: 90ms; }
+  .mobile-nav-item[data-nav-key="practice"].mobile-nav-preview .practice-line-3 { animation-delay: 180ms; }
+
+  .mobile-nav-item[data-nav-key="tools"].mobile-nav-preview .mobile-tab-tools-wrench {
+    animation: sora-tab-hold-tools 920ms cubic-bezier(.45, 0, .55, 1) infinite;
+  }
+
+  .mobile-nav-item[data-nav-key="settings"].mobile-nav-preview .mobile-tab-settings-gear {
+    animation: sora-tab-hold-settings 1300ms linear infinite;
   }
 }
 
-/* Long-press lift: five individually tuned icon motions. */
-@keyframes sora-tab-lift-timer {
-  0% { transform: translateY(0) scale(1); }
-  42% { transform: translateY(-10px) scale(1.16) rotate(-7deg); }
-  72% { transform: translateY(-5px) scale(1.08) rotate(3deg); }
-  100% { transform: translateY(-6px) scale(1.1) rotate(0); }
+/* Selection confirmation: five more animations, again applied to SVG parts. */
+.mobile-nav-item[data-nav-key="timer"].mobile-nav-active .mobile-tab-timer-hour,
+.mobile-nav-item[data-nav-key="timer"].mobile-nav-active .mobile-tab-timer-minute {
+  animation: sora-tab-select-timer 620ms cubic-bezier(.2, .9, .25, 1.1) both;
 }
 
-@keyframes sora-tab-lift-status {
-  0% { transform: translateY(0) scale(1); }
-  45% { transform: translateY(-9px) scale(1.14) skewY(-5deg); }
-  76% { transform: translateY(-5px) scale(1.08) skewY(2deg); }
-  100% { transform: translateY(-6px) scale(1.1) skewY(0); }
+.mobile-nav-item[data-nav-key="status"].mobile-nav-active .mobile-tab-status-bar {
+  animation: sora-tab-select-status 620ms cubic-bezier(.2, .9, .25, 1.1) both;
 }
 
-@keyframes sora-tab-lift-practice {
-  0% { transform: translateY(0) scale(1); }
-  40% { transform: translateY(-11px) scale(1.16) rotate(8deg); }
-  74% { transform: translateY(-5px) scale(1.08) rotate(-3deg); }
-  100% { transform: translateY(-6px) scale(1.1) rotate(0); }
+.mobile-nav-item[data-nav-key="status"].mobile-nav-active .status-bar-2 { animation-delay: 70ms; }
+.mobile-nav-item[data-nav-key="status"].mobile-nav-active .status-bar-3 { animation-delay: 140ms; }
+
+.mobile-nav-item[data-nav-key="practice"].mobile-nav-active .mobile-tab-practice-line {
+  animation: sora-tab-select-practice 560ms cubic-bezier(.2, .9, .25, 1.1) both;
 }
 
-@keyframes sora-tab-lift-tools {
-  0% { transform: translateY(0) scale(1); }
-  44% { transform: translateY(-10px) scale(1.15) rotate(-12deg); }
-  74% { transform: translateY(-5px) scale(1.08) rotate(5deg); }
-  100% { transform: translateY(-6px) scale(1.1) rotate(0); }
+.mobile-nav-item[data-nav-key="practice"].mobile-nav-active .practice-line-2 { animation-delay: 55ms; }
+.mobile-nav-item[data-nav-key="practice"].mobile-nav-active .practice-line-3 { animation-delay: 110ms; }
+
+.mobile-nav-item[data-nav-key="tools"].mobile-nav-active .mobile-tab-tools-wrench {
+  animation: sora-tab-select-tools 620ms cubic-bezier(.2, .9, .25, 1.1) both;
 }
 
-@keyframes sora-tab-lift-settings {
-  0% { transform: translateY(0) scale(1); }
-  46% { transform: translateY(-9px) scale(1.14) rotate(25deg); }
-  78% { transform: translateY(-5px) scale(1.08) rotate(-8deg); }
-  100% { transform: translateY(-6px) scale(1.1) rotate(0); }
+.mobile-nav-item[data-nav-key="settings"].mobile-nav-active .mobile-tab-settings-gear {
+  animation: sora-tab-select-settings 680ms cubic-bezier(.2, .9, .25, 1.1) both;
 }
 
-/* Selection confirmation: five distinct icon-specific spring motions. */
+/* The ten keyframes operate on the actual SVG drawing components. */
+@keyframes sora-tab-hold-timer {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes sora-tab-hold-status {
+  0% { transform: scaleY(.55); }
+  55% { transform: scaleY(1.22); }
+  100% { transform: scaleY(.72); }
+}
+
+@keyframes sora-tab-hold-practice {
+  0%, 100% { transform: translateX(0); }
+  35% { transform: translateX(2px); }
+  70% { transform: translateX(-1.2px); }
+}
+
+@keyframes sora-tab-hold-tools {
+  0%, 100% { transform: rotate(0deg); }
+  35% { transform: rotate(-22deg); }
+  70% { transform: rotate(13deg); }
+}
+
+@keyframes sora-tab-hold-settings {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 @keyframes sora-tab-select-timer {
-  0% { transform: scale(.76) rotate(-12deg); }
-  48% { transform: scale(1.22) rotate(8deg); }
-  72% { transform: scale(.94) rotate(-3deg); }
-  100% { transform: scale(1) rotate(0); }
+  0% { transform: rotate(-95deg); }
+  62% { transform: rotate(18deg); }
+  100% { transform: rotate(0deg); }
 }
 
 @keyframes sora-tab-select-status {
-  0% { transform: scale(.78, .72); }
-  42% { transform: scale(1.12, 1.2); }
-  70% { transform: scale(.96, .94); }
-  100% { transform: scale(1, 1); }
+  0% { transform: scaleY(.48); }
+  52% { transform: scaleY(1.3); }
+  78% { transform: scaleY(.9); }
+  100% { transform: scaleY(1); }
 }
 
 @keyframes sora-tab-select-practice {
-  0% { transform: scale(.76) rotate(12deg); }
-  44% { transform: scale(1.18) rotate(-9deg); }
-  74% { transform: scale(.95) rotate(3deg); }
-  100% { transform: scale(1) rotate(0); }
+  0% { transform: translateX(-2px); opacity: .45; }
+  55% { transform: translateX(1.8px); opacity: 1; }
+  100% { transform: translateX(0); opacity: 1; }
 }
 
 @keyframes sora-tab-select-tools {
-  0% { transform: scale(.8) rotate(-24deg); }
-  46% { transform: scale(1.16) rotate(13deg); }
-  74% { transform: scale(.95) rotate(-4deg); }
-  100% { transform: scale(1) rotate(0); }
+  0% { transform: rotate(-38deg) scale(.9); }
+  58% { transform: rotate(13deg) scale(1.08); }
+  100% { transform: rotate(0deg) scale(1); }
 }
 
 @keyframes sora-tab-select-settings {
-  0% { transform: scale(.8) rotate(-70deg); }
-  46% { transform: scale(1.17) rotate(18deg); }
-  74% { transform: scale(.96) rotate(-5deg); }
-  100% { transform: scale(1) rotate(0); }
+  0% { transform: rotate(-110deg); }
+  64% { transform: rotate(15deg); }
+  100% { transform: rotate(0deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2441,9 +2478,7 @@ body * {
     transition: none !important;
   }
 
-  .mobile-nav-item[data-nav-key] .mobile-nav-icon,
-  .mobile-nav-item[data-nav-key] .mobile-nav-icon svg {
+  .mobile-tab-part {
     animation: none !important;
   }
 }
-
