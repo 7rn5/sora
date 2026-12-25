@@ -3291,7 +3291,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let theme_style = move || {
         let current = preferences.get();
         format!(
-            "--app-bg:{};--surface:{};--text:{};--muted:{};--accent:{};--line:{};--timer:{};--scramble:{};--timer-surface:{};--button:{};--button-text:{};--selection:{};--success:{};--warning:{};--danger:{};--font-ui:'{}';--font-mono:'{}';--font-heading:'{}'",
+            "--app-bg:{};--surface:{};--text:{};--muted:{};--accent:{};--line:{};--timer:{};--scramble:{};--timer-surface:{};--button:{};--button-text:{};--selection:{};--success:{};--warning:{};--danger:{};--font-ui:'{}';--font-mono:'{}';--font-heading:'{}';--scramble-font-scale:{}%",
             current.background_color,
             current.surface_color,
             current.text_color,
@@ -3309,7 +3309,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             current.danger_color,
             if matches!(current.ui_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.ui_font.as_str() } else { "Google Sans" },
             if matches!(current.timer_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.timer_font.as_str() } else { "Roboto Mono" },
-            if matches!(current.heading_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.heading_font.as_str() } else { "Oswald" }
+            if matches!(current.heading_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.heading_font.as_str() } else { "Oswald" },
+            current.scramble_font_scale.clamp(25, 150)
         )
     };
 
@@ -5435,6 +5436,31 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             <option value="Roboto Mono">"Roboto Mono"</option>
                                             <option value="Oswald">"Oswald"</option>
                                         </select>
+                                    </div>
+                                    <div class="setting-row scramble-font-size-setting">
+                                        <div>
+                                            <strong>"スクランブルの文字サイズ"</strong>
+                                            <small>"タイマー文字サイズに対する割合です。初期設定は50%です。"</small>
+                                        </div>
+                                        <div class="scramble-font-size-control">
+                                            <input
+                                                class="scramble-font-size-slider"
+                                                type="range"
+                                                min="25"
+                                                max="150"
+                                                step="5"
+                                                aria-label="スクランブルの文字サイズ"
+                                                prop:value=move || preferences.get().scramble_font_scale.to_string()
+                                                on:input=move |event| {
+                                                    if let Ok(value) = event_target_value(&event).parse::<u8>() {
+                                                        if (25..=150).contains(&value) {
+                                                            update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| current.scramble_font_scale = value);
+                                                        }
+                                                    }
+                                                }
+                                            />
+                                            <strong>{move || format!("{}%", preferences.get().scramble_font_scale)}</strong>
+                                        </div>
                                     </div>
                                     <div class="setting-row">
                                         <div><strong>"見出しフォント"</strong><small>"ページタイトルや各カードの見出しに使用します。"</small></div>
