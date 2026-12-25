@@ -13,7 +13,7 @@ use crate::timer::{self, TimerPhase};
 use crate::training::{self, ReviewGrade};
 use leptos::prelude::*;
 use wasm_bindgen::{closure::Closure, JsCast};
-use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, PointerEvent};
+use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, MouseEvent, PointerEvent};
 
 
 #[component]
@@ -3346,6 +3346,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         {scramble_diagram}
                                         <div
                                             class="timer-stage"
+                                            on:contextmenu=move |event: MouseEvent| event.prevent_default()
                                             on:pointerdown=move |event: PointerEvent| {
                                                 if !event.is_primary() || event.button() != 0 {
                                                     return;
