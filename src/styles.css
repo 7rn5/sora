@@ -1635,3 +1635,45 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
   text-align: center;
   overflow-wrap: anywhere;
 }
+
+/* Compact session statistics, vertically centered on the left of the timer. */
+.timer-view .timer-stage {
+  position: relative;
+}
+
+.timer-view .timer-side-stats {
+  position: absolute;
+  z-index: 2;
+  left: 18px;
+  top: 50%;
+  display: grid;
+  gap: 12px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font: 10px/1.35 var(--mono);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-view .timer-side-stats > div {
+  display: grid;
+  gap: 3px;
+}
+
+.timer-view .timer-side-stats strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+@media (max-width: 820px) {
+  .timer-view .timer-side-stats {
+    left: 10px;
+    gap: 8px;
+    font-size: 9px;
+  }
+
+  .timer-view .timer-side-stats strong {
+    font-size: 10px;
+  }
+}
