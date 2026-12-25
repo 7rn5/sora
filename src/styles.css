@@ -1598,3 +1598,30 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
   background: transparent !important;
   box-shadow: none !important;
 }
+
+/* Make the timer readout the visual focal point and center it in the timer stage. */
+.timer-view .timer-stage {
+  align-items: center;
+}
+
+.timer-view .time-readout {
+  width: 100%;
+  margin-inline: auto;
+  padding-top: 0;
+  text-align: center;
+  font-size: clamp(96px, 16vw, 220px);
+  line-height: 1.02;
+  letter-spacing: -0.075em;
+}
+
+@media (max-width: 820px) {
+  .timer-view .time-readout {
+    font-size: clamp(72px, 15vw, 144px);
+  }
+}
+
+@media (max-width: 560px) {
+  .timer-view .time-readout {
+    font-size: clamp(64px, 15vw, 112px);
+  }
+}
