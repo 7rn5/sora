@@ -5473,6 +5473,62 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                         }.into_any(),
                     }}
                 </div>
+                <nav
+                    class="mobile-bottom-nav"
+                    aria-label="スマホ版ページ"
+                    on:contextmenu=move |event: MouseEvent| event.prevent_default()
+                >
+                    <button
+                        class="mobile-nav-item"
+                        class:mobile-nav-active=move || active_page.get() == Page::Timer
+                        aria-label="Timer"
+                        title="Timer"
+                        on:click=move |_| navigate(Page::Timer)
+                    >
+                        <span class="mobile-nav-icon"><RailIcon name="timer"/></span>
+                        <span class="mobile-nav-label">"Timer"</span>
+                    </button>
+                    <button
+                        class="mobile-nav-item"
+                        class:mobile-nav-active=move || matches!(active_page.get(), Page::Times | Page::Sessions | Page::Statistics)
+                        aria-label="Status"
+                        title="Status"
+                        on:click=move |_| navigate(Page::Statistics)
+                    >
+                        <span class="mobile-nav-icon"><RailIcon name="statistics"/></span>
+                        <span class="mobile-nav-label">"Status"</span>
+                    </button>
+                    <button
+                        class="mobile-nav-item"
+                        class:mobile-nav-active=move || matches!(active_page.get(), Page::ScrambleInput | Page::ScrambleLibrary | Page::AlgorithmTrainer)
+                        aria-label="Practice"
+                        title="Practice"
+                        on:click=move |_| navigate(Page::AlgorithmTrainer)
+                    >
+                        <span class="mobile-nav-icon"><RailIcon name="algorithm"/></span>
+                        <span class="mobile-nav-label">"Practice"</span>
+                    </button>
+                    <button
+                        class="mobile-nav-item"
+                        class:mobile-nav-active=move || matches!(active_page.get(), Page::ScrambleGenerator | Page::Tools)
+                        aria-label="Tools"
+                        title="Tools"
+                        on:click=move |_| navigate(Page::Tools)
+                    >
+                        <span class="mobile-nav-icon"><RailIcon name="tools"/></span>
+                        <span class="mobile-nav-label">"Tools"</span>
+                    </button>
+                    <button
+                        class="mobile-nav-item"
+                        class:mobile-nav-active=move || matches!(active_page.get(), Page::Settings | Page::TimerLayout)
+                        aria-label="Settings"
+                        title="Settings"
+                        on:click=move |_| navigate(Page::Settings)
+                    >
+                        <span class="mobile-nav-icon"><RailIcon name="settings"/></span>
+                        <span class="mobile-nav-label">"Settings"</span>
+                    </button>
+                </nav>
             </section>
         </main>
     }
