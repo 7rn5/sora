@@ -37,6 +37,9 @@ pub struct Preferences {
     pub target_single_ms: Option<u64>,
     pub target_ao5_ms: Option<u64>,
     pub daily_solve_goal: u32,
+    pub ui_font: String,
+    pub timer_font: String,
+    pub heading_font: String,
 }
 
 impl Preferences {
@@ -133,6 +136,14 @@ impl Preferences {
 
     /// Checks persisted settings before they are accepted during startup or migration.
     pub fn validate_for_storage(&self) -> Result<(), String> {
+        let valid_font = |font: &str| matches!(font, "Google Sans" | "Roboto Mono" | "Oswald");
+        if !valid_font(&self.ui_font)
+            || !valid_font(&self.timer_font)
+            || !valid_font(&self.heading_font)
+        {
+            return Err("フォント設定が正しくありません".to_string());
+        }
+
         if self.sessions.is_empty() || self.sessions.len() > 50 {
             return Err("セッション数が正しくありません".to_string());
         }
@@ -313,6 +324,9 @@ impl Default for Preferences {
             target_single_ms: None,
             target_ao5_ms: None,
             daily_solve_goal: 0,
+            ui_font: "Google Sans".to_string(),
+            timer_font: "Roboto Mono".to_string(),
+            heading_font: "Oswald".to_string(),
         }
     }
 }
