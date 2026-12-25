@@ -3537,20 +3537,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         class="side-stack"
                                         on:click=move |event: web_sys::MouseEvent| event.stop_propagation()
                                     >
-                                        <section class="quick-stats panel">
-                                            <div class="side-heading"><span>"セッション概要"</span><span class="muted-count">{history_count}" 件"</span></div>
-                                            <div class="snapshot-primary">
-                                                <span class="snapshot-label">"ベストシングル"</span>
-                                                <strong class="snapshot-value">{best_display}</strong>
-                                            </div>
-                                            <div class="snapshot-grid">
-                                                <div><span>"AO5"</span><strong>{ao5_display}</strong></div>
-                                                <div><span>"AO12"</span><strong>{ao12_display}</strong></div>
-                                                <div><span>"平均"</span><strong>{mean_display}</strong></div>
-                                                <div><span>"DNF"</span><strong>{move || stat().dnf_count}</strong></div>
-                                            </div>
-                                            <button class="text-link" on:click=move |_| navigate(Page::Statistics)>"統計を確認する　↗"</button>
-                                        </section>
                                         <section class="last-solve panel">
                                             <div class="side-heading"><span>"直近のタイム"</span></div>
                                             <strong class="last-solve-value">{move || selected_solves().last().map(solve_label).unwrap_or_else(|| "—".to_string())}</strong>
@@ -3572,24 +3558,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 }>"DNF"</button>
                                             </div>
                                             <div class="panel-note">"直近の記録にペナルティを適用"</div>
-                                        </section>
-                                        <section class="recent-solves panel">
-                                            <div class="side-heading"><span>"最近の記録"</span><button class="text-link" on:click=move |_| navigate(Page::Times)>"すべて ↗"</button></div>
-                                            {move || {
-                                                let entries = selected_solves();
-                                                if entries.is_empty() {
-                                                    view! { <div class="recent-empty">"記録はまだありません"</div> }.into_any()
-                                                } else {
-                                                    entries.iter().rev().take(3).enumerate().map(|(index, solve)| {
-                                                        view! {
-                                                            <div class="recent-row">
-                                                                <span>{format!("{:02}", entries.len() - index)}</span>
-                                                                <strong>{solve_label(solve)}</strong>
-                                                            </div>
-                                                        }
-                                                    }).collect_view().into_any()
-                                                }
-                                            }}
                                         </section>
                                     </aside>
                                 </div>
