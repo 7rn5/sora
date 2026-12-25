@@ -5,7 +5,7 @@ use solve_actions::*;
 
 use crate::export;
 use crate::models::{BackupDocument, Penalty, SavedAlgorithm, SavedScramble, Session, Solve};
-use crate::preferences::Preferences;
+use crate::preferences::{Preferences, TimerElementPosition};
 use crate::scramble::{self, PuzzleChoice, PUZZLES};
 use crate::stats;
 use crate::storage;
@@ -86,6 +86,12 @@ fn RailIcon(name: &'static str) -> impl IntoView {
     icon
 }
 
+fn timer_layout_style(preferences: &Preferences, key: &str) -> String {
+    let fallback = TimerElementPosition { x: 50, y: 50 };
+    let position = preferences.timer_layout.positions.get(key).copied().unwrap_or(fallback);
+    format!("left:{}%;top:{}%;", position.x.min(100), position.y.min(100))
+}
+
 thread_local! {
     static TIMER_TICK_CALLBACK: std::cell::RefCell<Option<Closure<dyn FnMut()>>> =
         const { std::cell::RefCell::new(None) };
@@ -158,6 +164,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let (practice_algorithm_revealed, set_practice_algorithm_revealed) = signal(false);
     let (batch_results, set_batch_results) = signal(Vec::<String>::new());
     let (preview_large, set_preview_large) = signal(false);
+    let (selected_timer_layout_item, set_selected_timer_layout_item) = signal("scramble".to_string());
     let (preview_position, set_preview_position) = signal(None::<(i32, i32)>);
     let (preview_drag, set_preview_drag) = signal(None::<(i32, i32, i32, f64, f64)>);
     let (new_session_name, set_new_session_name) = signal(String::new());
@@ -3494,50 +3501,50 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 }
                                             }
                                         >
-                                            <div class="scramble-text">{scramble}</div>
-                                            <div class="timer-side-stats" aria-label="セッション統計">
+                                            <div class="timer-layout-item timer-layout-scramble" style=move || timer_layout_style(&preferences.get(), "scramble")><div class="scramble-text">{scramble}</div></div>
+                                            <div class="timer-layout-item timer-layout-stats" style=move || timer_layout_style(&preferences.get(), "stats")><div class="timer-side-stats" aria-label="セッション統計">
                                                 <div><span>"ao5:"</span><strong>{ao5_display}</strong></div>
                                                 <div><span>"ao12:"</span><strong>{ao12_display}</strong></div>
                                                 <div><span>"avg:"</span><strong>{mean_display}</strong></div>
                                                 <div><span>"pb:"</span><strong>{best_display}</strong></div>
-                                            </div>
-                                            <div class="timer-status">
+                                            </div></div>
+                                            <div class="timer-layout-item timer-layout-status" style=move || timer_layout_style(&preferences.get(), "status")><div class="timer-status">
                                                 <span class="status-line"></span>
                                                 <span>{move || if phase.get() == TimerPhase::Inspection { "インスペクション".to_string() } else { status_message.get() }}</span>
                                                 {move || if phase.get() == TimerPhase::Inspection && inspection_elapsed_ms.get() >= 15_000.0 {
                                                     view! { <span class="penalty-warning">"+2 判定"</span> }.into_any()
                                                 } else { view! {}.into_any() }}
-                                            </div>
-                                            <div
+                                            </div></div>
+                                            <div class="timer-layout-item timer-layout-timer" style=move || timer_layout_style(&preferences.get(), "timer")><div
                                                 class="time-readout"
                                                 class:time-armed=move || phase.get() == TimerPhase::Armed
                                                 class:time-running=move || phase.get() == TimerPhase::Running
                                                 class:time-inspection=move || phase.get() == TimerPhase::Inspection
                                             >
                                                 {timer_display}
-                                            </div>
+                                            </div></div>
                                             {move || {
                                                 let last_solve = selected_solves().last().cloned();
                                                 if let Some(last) = last_solve {
                                                     let last_solve_id = last.id;
                                                     view! {
-                                                        <div class="timer-penalty-actions" on:pointerdown=move |event: PointerEvent| event.stop_propagation()>
+                                                        <div class="timer-layout-item timer-layout-penalty" style=move || timer_layout_style(&preferences.get(), "penalty")><div class="timer-penalty-actions" on:pointerdown=move |event: PointerEvent| event.stop_propagation()>
                                                             <button on:click=move |_| update_solve_penalty(solves, set_solves, set_solve_storage_error, last_solve_id, Penalty::None)>"OK"</button>
                                                             <button on:click=move |_| update_solve_penalty(solves, set_solves, set_solve_storage_error, last_solve_id, Penalty::PlusTwo)>"+2"</button>
                                                             <button on:click=move |_| update_solve_penalty(solves, set_solves, set_solve_storage_error, last_solve_id, Penalty::Dnf)>"DNF"</button>
-                                                        </div>
+                                                        </div></div>
                                                     }.into_any()
                                                 } else {
                                                     view! {}.into_any()
                                                 }
                                             }}
-                                            <div class="timer-scramble-diagram">{scramble_diagram}</div>
+                                            <div class="timer-layout-item timer-layout-diagram" style=move || timer_layout_style(&preferences.get(), "diagram")><div class="timer-scramble-diagram">{scramble_diagram}</div></div>
                                             {move || {
                                                 if !preferences.get().metronome_vibration_enabled {
                                                     view! {}.into_any()
                                                 } else {
                                                     view! {
-                                                        <div class="metronome-indicator" aria-label="メトロノームの拍">
+                                                        <div class="timer-layout-item timer-layout-metronome" style=move || timer_layout_style(&preferences.get(), "metronome")><div class="metronome-indicator" aria-label="メトロノームの拍">
                                                             <div class="metronome-beats">
                                                                 <span class:active=move || metronome_beat.get() == 0></span>
                                                                 <span class:active=move || metronome_beat.get() == 1></span>
@@ -3545,7 +3552,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                                 <span class:active=move || metronome_beat.get() == 3></span>
                                                             </div>
                                                             <small>{move || format!("{} BPM", preferences.get().metronome_bpm)}</small>
-                                                        </div>
+                                                        </div></div>
                                                     }.into_any()
                                                 }
                                             }}
@@ -3559,10 +3566,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 if labels.is_empty() {
                                                     view! {}.into_any()
                                                 } else {
-                                                    view! { <div class="phase-split-readout">{labels.join(" / ")}</div> }.into_any()
+                                                    view! { <div class="timer-layout-item timer-layout-splits" style=move || timer_layout_style(&preferences.get(), "splits")><div class="phase-split-readout">{labels.join(" / ")}</div></div> }.into_any()
                                                 }
                                             }}
-                                            <div class="timer-controls">
+                                            <div class="timer-layout-item timer-layout-controls" style=move || timer_layout_style(&preferences.get(), "controls")><div class="timer-controls">
                                                 {move || if phase.get() == TimerPhase::Running {
                                                     view! {
                                                         <button
@@ -3579,7 +3586,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 } else {
                                                     view! {}.into_any()
                                                 }}
-                                            </div>
+                                            </div></div>
                                         </div>
                                     </section>
 
