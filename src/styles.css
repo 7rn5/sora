@@ -1625,3 +1625,13 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
     font-size: clamp(64px, 15vw, 112px);
   }
 }
+
+/* Keep the scramble directly above the centered timer readout. */
+.timer-view .timer-stage > .scramble-text {
+  width: min(100%, 900px);
+  min-height: 0;
+  margin: 0 auto 14px;
+  padding: 8px 12px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
