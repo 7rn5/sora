@@ -2018,3 +2018,65 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 }
 .layout-preview-scramble-tools .scramble-index { font-size:8px; }
 .layout-preview-scramble-tools .icon-button { width:25px; height:25px; }
+
+
+/* App-like motion: keep every existing route and link unchanged. */
+@keyframes sora-page-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sora-rail-label-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(-5px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* The view is mounted by the existing page switch, so its entrance animation
+   runs on navigation without changing routing or browser history. */
+.main-content > .timer-view,
+.main-content > .content-page {
+  animation: sora-page-enter 240ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.main-content > .timer-view {
+  animation-duration: 180ms;
+}
+
+.nav-expanded .rail-text {
+  animation: sora-rail-label-enter 180ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+/* Small tactile response for mouse, touch, and keyboard activation. */
+.app-shell button:not(:disabled) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app-shell button:not(:disabled):active {
+  transform: scale(0.975);
+  filter: brightness(1.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main-content > .timer-view,
+  .main-content > .content-page,
+  .nav-expanded .rail-text {
+    animation: none !important;
+  }
+
+  .app-shell button:not(:disabled):active {
+    transform: none;
+    filter: none;
+  }
+}
