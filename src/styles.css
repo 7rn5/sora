@@ -1588,3 +1588,13 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
   user-select: none !important;
   -webkit-touch-callout: none;
 }
+
+/* Remove the visual card treatment from the three summary cards below the timer. */
+.timer-view .side-stack > .quick-stats,
+.timer-view .side-stack > .last-solve,
+.timer-view .side-stack > .recent-solves {
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
