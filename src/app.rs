@@ -327,6 +327,38 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         });
     }
 
+    // Advance to the next scramble immediately after a timed solve is recorded.
+    // generate_next consumes the prefetch queue when available and replenishes it in the background.
+    let advance_scramble = move || {
+        let choice = selected_puzzle.get_untracked();
+        let current_scramble_history = scramble_history;
+        let set_history = set_scramble_history;
+        let history_index = scramble_history_index;
+        let set_history_index = set_scramble_history_index;
+        let set_next_scramble = set_scramble;
+
+        wasm_bindgen_futures::spawn_local(async move {
+            match crate::scramble_worker::generate_next(choice).await {
+                Ok(next) => {
+                    let mut history = current_scramble_history.get_untracked();
+                    let current_index = history_index.get_untracked();
+                    history.truncate(current_index.saturating_add(1));
+                    history.push(next.clone());
+                    if history.len() > 100 {
+                        history.remove(0);
+                    }
+                    set_history_index.set(history.len().saturating_sub(1));
+                    set_history.set(history);
+                    set_next_scramble.set(next);
+                }
+                Err(error) => {
+                    web_sys::console::error_1(&error.clone().into());
+                    set_status_message.set(format!("次のスクランブル生成に失敗しました: {error}"));
+                }
+            }
+        });
+    };
+
     let navigate = move |page: Page| {
         set_editing_solve_id.set(None);
         set_manual_time.set(String::new());
@@ -559,6 +591,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     );
                     set_elapsed_ms.set(duration as f64);
                     set_phase.set(TimerPhase::Stopped);
+                    advance_scramble();
                     set_status_message.set(if is_new_personal_best {
                         "自己ベスト更新！".to_string()
                     } else {
@@ -658,6 +691,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 );
                 set_elapsed_ms.set(duration as f64);
                 set_phase.set(TimerPhase::Stopped);
+                advance_scramble();
                 set_status_message.set(if is_new_personal_best {
                     "自己ベスト更新！".to_string()
                 } else {
@@ -3380,6 +3414,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                             );
                                                             set_elapsed_ms.set(duration as f64);
                                                             set_phase.set(TimerPhase::Stopped);
+                                                            advance_scramble();
                                                             set_status_message.set(if is_new_personal_best {
                                                                 "自己ベスト更新！".to_string()
                                                             } else {
