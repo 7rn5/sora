@@ -3156,7 +3156,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let theme_style = move || {
         let current = preferences.get();
         format!(
-            "--app-bg:{};--surface:{};--text:{};--muted:{};--accent:{};--line:{};--timer:{};--scramble:{};--timer-surface:{};--button:{};--button-text:{};--selection:{};--success:{};--warning:{};--danger:{}",
+            "--app-bg:{};--surface:{};--text:{};--muted:{};--accent:{};--line:{};--timer:{};--scramble:{};--timer-surface:{};--button:{};--button-text:{};--selection:{};--success:{};--warning:{};--danger:{};--font-ui:'{}';--font-mono:'{}';--font-heading:'{}'",
             current.background_color,
             current.surface_color,
             current.text_color,
@@ -3171,7 +3171,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             current.selection_color,
             current.success_color,
             current.warning_color,
-            current.danger_color
+            current.danger_color,
+            if matches!(current.ui_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.ui_font.as_str() } else { "Google Sans" },
+            if matches!(current.timer_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.timer_font.as_str() } else { "Roboto Mono" },
+            if matches!(current.heading_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.heading_font.as_str() } else { "Oswald" }
         )
     };
 
@@ -5178,6 +5181,58 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <button class="secondary-button" disabled=move || preferences.get().timer_background.is_none()
                                             on:click=move |_| update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.timer_background = None)
                                         >"画像を削除"</button>
+                                    </div>
+                                </section>
+
+                                <section class="panel settings-card">
+                                    <div class="settings-card-heading"><div class="settings-symbol">"Aa"</div><div><h2>"フォント"</h2><p>"画面全体・タイマー・見出しのフォントを個別に変更できます。選択内容はこのブラウザーに保存されます。"</p></div></div>
+                                    <div class="setting-row">
+                                        <div><strong>"基本フォント"</strong><small>"メニュー、説明文、設定項目などに使用します。"</small></div>
+                                        <select class="select-input" aria-label="基本フォント"
+                                            prop:value=move || preferences.get().ui_font
+                                            on:change=move |event| {
+                                                let value = event_target_value(&event);
+                                                if matches!(value.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") {
+                                                    update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.ui_font = value);
+                                                }
+                                            }
+                                        >
+                                            <option value="Google Sans">"Google Sans"</option>
+                                            <option value="Roboto Mono">"Roboto Mono"</option>
+                                            <option value="Oswald">"Oswald"</option>
+                                        </select>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"タイマーフォント"</strong><small>"タイム、数値、スクランブルなどに使用します。"</small></div>
+                                        <select class="select-input" aria-label="タイマーフォント"
+                                            prop:value=move || preferences.get().timer_font
+                                            on:change=move |event| {
+                                                let value = event_target_value(&event);
+                                                if matches!(value.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") {
+                                                    update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.timer_font = value);
+                                                }
+                                            }
+                                        >
+                                            <option value="Google Sans">"Google Sans"</option>
+                                            <option value="Roboto Mono">"Roboto Mono"</option>
+                                            <option value="Oswald">"Oswald"</option>
+                                        </select>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"見出しフォント"</strong><small>"ページタイトルや各カードの見出しに使用します。"</small></div>
+                                        <select class="select-input" aria-label="見出しフォント"
+                                            prop:value=move || preferences.get().heading_font
+                                            on:change=move |event| {
+                                                let value = event_target_value(&event);
+                                                if matches!(value.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") {
+                                                    update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.heading_font = value);
+                                                }
+                                            }
+                                        >
+                                            <option value="Google Sans">"Google Sans"</option>
+                                            <option value="Roboto Mono">"Roboto Mono"</option>
+                                            <option value="Oswald">"Oswald"</option>
+                                        </select>
                                     </div>
                                 </section>
 
