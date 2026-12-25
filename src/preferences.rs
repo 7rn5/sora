@@ -19,7 +19,7 @@ pub struct TimerLayout {
 impl Default for TimerLayout {
     fn default() -> Self {
         let positions = [
-            ("scramble", 50, 10), ("scramble-tools", 88, 10), ("stats", 12, 40), ("status", 50, 27),
+            ("scramble", 50, 10), ("scramble-tools", 80, 10), ("stats", 12, 40), ("status", 50, 27),
             ("timer", 50, 49), ("penalty", 50, 66), ("diagram", 12, 86),
             ("metronome", 88, 86), ("splits", 50, 78), ("controls", 50, 93),
         ].into_iter().map(|(key, x, y)| (key.to_string(), TimerElementPosition { x, y })).collect();
