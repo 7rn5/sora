@@ -3414,9 +3414,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 } else {
                                                     view! {}.into_any()
                                                 }}
-                                                <button class="start-button" on:click=start_or_stop>
-                                                    <span class="start-icon">{move || if phase.get() == TimerPhase::Running { "■" } else { "▶" }}</span>
-                                                </button>
                                             </div>
                                         </div>
                                         <div class="timer-panel-footer">
