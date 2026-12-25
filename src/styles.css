@@ -2242,3 +2242,208 @@ body * {
   }
 }
 
+/* iOS-inspired tab selection: a solid, non-blurred pill slides between tabs. */
+@media (max-width: 560px) {
+  .mobile-bottom-nav {
+    position: relative;
+    isolation: isolate;
+    overflow: visible;
+    padding-inline: 0;
+    touch-action: none;
+  }
+
+  .mobile-nav-indicator {
+    position: absolute;
+    z-index: 0;
+    top: 8px;
+    left: var(--mobile-nav-indicator-left, 0%);
+    width: calc(20% - 10px);
+    height: 34px;
+    margin-left: 5px;
+    border: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 11%, transparent);
+    pointer-events: none;
+    transition:
+      left 420ms cubic-bezier(.22, 1.35, .42, 1),
+      background-color 180ms ease,
+      border-color 180ms ease;
+    will-change: left;
+  }
+
+  .mobile-nav-item {
+    z-index: 1;
+    overflow: visible;
+    touch-action: none;
+    transform: none;
+  }
+
+  .mobile-nav-item::before {
+    display: none;
+  }
+
+  .mobile-nav-icon {
+    position: relative;
+    z-index: 1;
+    transform-origin: 50% 80%;
+    will-change: transform;
+  }
+
+  .mobile-nav-icon svg {
+    overflow: visible;
+    transform-origin: 50% 50%;
+  }
+
+  .mobile-nav-label {
+    position: relative;
+    z-index: 1;
+    transition: opacity 180ms ease, transform 180ms ease;
+  }
+
+  .mobile-nav-item.mobile-nav-active .mobile-nav-label {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+
+  .mobile-nav-item.mobile-nav-preview .mobile-nav-label {
+    opacity: .92;
+  }
+
+  .mobile-nav-item:active {
+    background: transparent;
+    filter: none;
+    transform: none;
+  }
+
+  /* Five distinct lift animations: start after a brief hold, then follow drag preview. */
+  .mobile-nav-item[data-nav-key="timer"].mobile-nav-pressed .mobile-nav-icon,
+  .mobile-nav-item[data-nav-key="timer"].mobile-nav-preview:not(.mobile-nav-pressed) .mobile-nav-icon {
+    animation: sora-tab-lift-timer 420ms cubic-bezier(.2, .8, .25, 1) 90ms both;
+  }
+
+  .mobile-nav-item[data-nav-key="status"].mobile-nav-pressed .mobile-nav-icon,
+  .mobile-nav-item[data-nav-key="status"].mobile-nav-preview:not(.mobile-nav-pressed) .mobile-nav-icon {
+    animation: sora-tab-lift-status 420ms cubic-bezier(.2, .8, .25, 1) 90ms both;
+  }
+
+  .mobile-nav-item[data-nav-key="practice"].mobile-nav-pressed .mobile-nav-icon,
+  .mobile-nav-item[data-nav-key="practice"].mobile-nav-preview:not(.mobile-nav-pressed) .mobile-nav-icon {
+    animation: sora-tab-lift-practice 420ms cubic-bezier(.2, .8, .25, 1) 90ms both;
+  }
+
+  .mobile-nav-item[data-nav-key="tools"].mobile-nav-pressed .mobile-nav-icon,
+  .mobile-nav-item[data-nav-key="tools"].mobile-nav-preview:not(.mobile-nav-pressed) .mobile-nav-icon {
+    animation: sora-tab-lift-tools 420ms cubic-bezier(.2, .8, .25, 1) 90ms both;
+  }
+
+  .mobile-nav-item[data-nav-key="settings"].mobile-nav-pressed .mobile-nav-icon,
+  .mobile-nav-item[data-nav-key="settings"].mobile-nav-preview:not(.mobile-nav-pressed) .mobile-nav-icon {
+    animation: sora-tab-lift-settings 420ms cubic-bezier(.2, .8, .25, 1) 90ms both;
+  }
+
+  /* Five distinct selection animations: play when a tab becomes active. */
+  .mobile-nav-item[data-nav-key="timer"].mobile-nav-active .mobile-nav-icon svg {
+    animation: sora-tab-select-timer 540ms cubic-bezier(.2, .9, .25, 1.15) both;
+  }
+
+  .mobile-nav-item[data-nav-key="status"].mobile-nav-active .mobile-nav-icon svg {
+    animation: sora-tab-select-status 540ms cubic-bezier(.2, .9, .25, 1.15) both;
+  }
+
+  .mobile-nav-item[data-nav-key="practice"].mobile-nav-active .mobile-nav-icon svg {
+    animation: sora-tab-select-practice 540ms cubic-bezier(.2, .9, .25, 1.15) both;
+  }
+
+  .mobile-nav-item[data-nav-key="tools"].mobile-nav-active .mobile-nav-icon svg {
+    animation: sora-tab-select-tools 540ms cubic-bezier(.2, .9, .25, 1.15) both;
+  }
+
+  .mobile-nav-item[data-nav-key="settings"].mobile-nav-active .mobile-nav-icon svg {
+    animation: sora-tab-select-settings 540ms cubic-bezier(.2, .9, .25, 1.15) both;
+  }
+}
+
+/* Long-press lift: five individually tuned icon motions. */
+@keyframes sora-tab-lift-timer {
+  0% { transform: translateY(0) scale(1); }
+  42% { transform: translateY(-10px) scale(1.16) rotate(-7deg); }
+  72% { transform: translateY(-5px) scale(1.08) rotate(3deg); }
+  100% { transform: translateY(-6px) scale(1.1) rotate(0); }
+}
+
+@keyframes sora-tab-lift-status {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-9px) scale(1.14) skewY(-5deg); }
+  76% { transform: translateY(-5px) scale(1.08) skewY(2deg); }
+  100% { transform: translateY(-6px) scale(1.1) skewY(0); }
+}
+
+@keyframes sora-tab-lift-practice {
+  0% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-11px) scale(1.16) rotate(8deg); }
+  74% { transform: translateY(-5px) scale(1.08) rotate(-3deg); }
+  100% { transform: translateY(-6px) scale(1.1) rotate(0); }
+}
+
+@keyframes sora-tab-lift-tools {
+  0% { transform: translateY(0) scale(1); }
+  44% { transform: translateY(-10px) scale(1.15) rotate(-12deg); }
+  74% { transform: translateY(-5px) scale(1.08) rotate(5deg); }
+  100% { transform: translateY(-6px) scale(1.1) rotate(0); }
+}
+
+@keyframes sora-tab-lift-settings {
+  0% { transform: translateY(0) scale(1); }
+  46% { transform: translateY(-9px) scale(1.14) rotate(25deg); }
+  78% { transform: translateY(-5px) scale(1.08) rotate(-8deg); }
+  100% { transform: translateY(-6px) scale(1.1) rotate(0); }
+}
+
+/* Selection confirmation: five distinct icon-specific spring motions. */
+@keyframes sora-tab-select-timer {
+  0% { transform: scale(.76) rotate(-12deg); }
+  48% { transform: scale(1.22) rotate(8deg); }
+  72% { transform: scale(.94) rotate(-3deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+@keyframes sora-tab-select-status {
+  0% { transform: scale(.78, .72); }
+  42% { transform: scale(1.12, 1.2); }
+  70% { transform: scale(.96, .94); }
+  100% { transform: scale(1, 1); }
+}
+
+@keyframes sora-tab-select-practice {
+  0% { transform: scale(.76) rotate(12deg); }
+  44% { transform: scale(1.18) rotate(-9deg); }
+  74% { transform: scale(.95) rotate(3deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+@keyframes sora-tab-select-tools {
+  0% { transform: scale(.8) rotate(-24deg); }
+  46% { transform: scale(1.16) rotate(13deg); }
+  74% { transform: scale(.95) rotate(-4deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+@keyframes sora-tab-select-settings {
+  0% { transform: scale(.8) rotate(-70deg); }
+  46% { transform: scale(1.17) rotate(18deg); }
+  74% { transform: scale(.96) rotate(-5deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-nav-indicator,
+  .mobile-nav-label {
+    transition: none !important;
+  }
+
+  .mobile-nav-item[data-nav-key] .mobile-nav-icon,
+  .mobile-nav-item[data-nav-key] .mobile-nav-icon svg {
+    animation: none !important;
+  }
+}
+
