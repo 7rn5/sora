@@ -1416,3 +1416,165 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
     left: 178px;
   }
 }
+
+
+/* Timer layout: keep the timer above the three side cards. */
+.timer-view .timer-grid {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.timer-view .timer-panel {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+.timer-view .side-stack {
+  grid-column: 1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 12px;
+}
+.timer-view .quick-stats,
+.timer-view .last-solve,
+.timer-view .recent-solves {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  flex: none;
+}
+
+/* Keep all three cards usable on tablet and phone layouts. */
+@media (max-width: 820px) {
+  .timer-view .timer-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .timer-view .side-stack {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .timer-view .side-stack .last-solve,
+  .timer-view .side-stack .recent-solves {
+    display: block;
+  }
+  .timer-view .quick-stats {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 5px;
+    min-height: 0;
+    padding: 9px;
+  }
+  .timer-view .quick-stats .side-heading {
+    display: flex;
+    grid-column: auto;
+  }
+  .timer-view .snapshot-primary {
+    min-width: 0;
+    padding: 5px 0;
+  }
+  .timer-view .snapshot-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    padding: 6px 0;
+  }
+  .timer-view .snapshot-grid > div:nth-child(n + 3) {
+    display: block;
+  }
+  .timer-view .quick-stats .text-link {
+    align-self: flex-start;
+    justify-self: auto;
+    padding-top: 5px;
+    white-space: normal;
+  }
+  .timer-view .last-solve,
+  .timer-view .recent-solves {
+    padding: 9px;
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 560px) {
+  .timer-view .timer-grid {
+    grid-template-rows: minmax(0, 1fr) 108px;
+    gap: 6px;
+  }
+  .timer-view .side-stack {
+    gap: 5px;
+  }
+  .timer-view .quick-stats,
+  .timer-view .last-solve,
+  .timer-view .recent-solves {
+    padding: 7px;
+    border-radius: 9px;
+  }
+  .timer-view .side-heading {
+    gap: 4px;
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+  .timer-view .muted-count {
+    font-size: 8px;
+  }
+  .timer-view .snapshot-primary {
+    padding: 3px 0;
+  }
+  .timer-view .snapshot-label,
+  .timer-view .snapshot-grid span {
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+  .timer-view .snapshot-value {
+    margin-top: 2px;
+    font-size: 18px;
+  }
+  .timer-view .snapshot-grid {
+    gap: 3px 5px;
+    padding: 4px 0;
+  }
+  .timer-view .snapshot-grid > div:nth-child(n + 3) {
+    display: none;
+  }
+  .timer-view .snapshot-grid strong {
+    margin-top: 2px;
+    font-size: 11px;
+  }
+  .timer-view .quick-stats .text-link {
+    padding-top: 3px;
+    font-size: 8px;
+  }
+  .timer-view .last-solve-value {
+    padding: 5px 0;
+    font-size: 18px;
+  }
+  .timer-view .penalty-actions {
+    gap: 3px;
+  }
+  .timer-view .penalty-actions button {
+    min-height: 30px;
+    padding: 2px;
+    font-size: 9px;
+  }
+  .timer-view .panel-note {
+    margin-top: 4px;
+    font-size: 8px;
+    line-height: 1.25;
+  }
+  .timer-view .recent-row {
+    gap: 4px;
+    padding-top: 5px;
+    font-size: 8px;
+  }
+  .timer-view .recent-row strong {
+    font-size: 9px;
+  }
+  .timer-view .recent-solves .text-link {
+    padding-top: 0;
+    font-size: 8px;
+  }
+}
