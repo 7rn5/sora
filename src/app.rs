@@ -3369,8 +3369,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     </a>
                 </div>
                 <div class="topbar-center">
-                    <span class="live-dot"></span>
-                    <span>{current_session_name}</span>
+                    <img class="topbar-brand-logo" src="/sora_logo.svg" alt="sora" />
                     <span class="topbar-divider" style:display=move || if active_page.get() == Page::Timer { "inline-block" } else { "none" }></span>
                     <select
                         class="topbar-puzzle-select"
