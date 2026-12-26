@@ -3310,7 +3310,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             if matches!(current.ui_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.ui_font.as_str() } else { "Google Sans" },
             if matches!(current.timer_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.timer_font.as_str() } else { "Roboto Mono" },
             if matches!(current.heading_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.heading_font.as_str() } else { "Oswald" },
-            current.scramble_font_scale.clamp(25, 150) as f32 / 100.0
+            current.scramble_font_scale.clamp(25, 150) as f32 / 200.0
         )
     };
 
@@ -5350,6 +5350,13 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <button on:click=move |_| apply_color_preset("dark")>"ダーク"</button>
                                         <button on:click=move |_| apply_color_preset("ocean")>"オーシャン"</button>
                                         <button on:click=move |_| apply_color_preset("violet")>"バイオレット"</button>
+                                        <button on:click=move |_| apply_color_preset("midnight")>"ミッドナイト"</button>
+                                        <button on:click=move |_| apply_color_preset("forest")>"フォレスト"</button>
+                                        <button on:click=move |_| apply_color_preset("rose")>"ローズ"</button>
+                                        <button on:click=move |_| apply_color_preset("amber")>"アンバー"</button>
+                                        <button on:click=move |_| apply_color_preset("graphite")>"グラファイト"</button>
+                                        <button on:click=move |_| apply_color_preset("mint")>"ミント"</button>
+                                        <button on:click=move |_| apply_color_preset("sand")>"サンド"</button>
                                     </div>
                                     <div class="color-grid">
                                         <label class="color-control"><span>"背景"</span><input type="color" prop:value=move || preferences.get().background_color on:input=move |event| update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.background_color = event_target_value(&event)) /></label>
@@ -5440,7 +5447,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <div class="setting-row scramble-font-size-setting">
                                         <div>
                                             <strong>"スクランブルの文字サイズ"</strong>
-                                            <small>"タイマー文字サイズに対する割合です。初期設定は50%です。"</small>
+                                            <small>"設定50%がタイマー文字サイズの25%に相当します。"</small>
                                         </div>
                                         <div class="scramble-font-size-control">
                                             <input
@@ -5583,6 +5590,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 </div>
                 <nav
                     class="mobile-bottom-nav"
+                    class:mobile-nav-glass-moving=move || !mobile_nav_pressed.get().is_empty()
                     aria-label="スマホ版ページ"
                     style=move || {
                         let drag_target = mobile_nav_drag_target.get();
