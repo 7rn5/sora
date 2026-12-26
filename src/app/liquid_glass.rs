@@ -224,6 +224,7 @@ impl LiquidGlassController {
         let gl_onload = gl.clone();
         let texture_onload = backdrop_texture.clone();
         let image = HtmlImageElement::new()?;
+        let image_for_load = image.clone();
         let image_onload = Closure::wrap(Box::new(move || {
             gl_onload.bind_texture(WebGl2RenderingContext::TEXTURE_2D, Some(&texture_onload));
             gl_onload.pixel_storei(WebGl2RenderingContext::UNPACK_FLIP_Y_WEBGL, 1);
@@ -233,7 +234,7 @@ impl LiquidGlassController {
                 WebGl2RenderingContext::RGBA as i32,
                 WebGl2RenderingContext::RGBA,
                 WebGl2RenderingContext::UNSIGNED_BYTE,
-                &image,
+                &image_for_load,
             );
             if upload.is_ok() {
                 ready_onload.set(true);
