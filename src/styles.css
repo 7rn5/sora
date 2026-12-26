@@ -1920,7 +1920,7 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 .layout-preview-stage {
   position:relative;
   width:100%;
-  height:clamp(440px, 66vh, 720px);
+  height:clamp(440px, 68vh, 760px);
   min-height:440px;
   overflow:hidden;
   border:1px solid var(--line);
@@ -1941,9 +1941,10 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 .layout-preview-item {
   position:absolute;
   z-index:1;
+  box-sizing:border-box;
   width:max-content;
-  max-width:92%;
-  padding:5px;
+  max-width:94%;
+  padding:0;
   border:1px dashed transparent;
   border-radius:8px;
   transform:translate(-50%,-50%);
@@ -1960,22 +1961,30 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
   box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 18%,transparent);
 }
 .layout-preview-label {
+  position:absolute;
+  left:50%;
+  bottom:calc(100% + 4px);
   display:block;
-  margin:0 0 4px;
+  width:max-content;
+  max-width:80vw;
+  margin:0;
+  transform:translateX(-50%);
   color:var(--muted);
   font:9px/1.2 var(--mono);
   text-align:center;
   white-space:nowrap;
+  pointer-events:none;
 }
-.layout-preview-scramble { width:min(72%,760px); }
+.layout-preview-scramble { width:min(76%,900px); }
 .layout-preview-scramble .scramble-text { min-height:0; padding:9px 12px; border:1px solid var(--line); border-radius:8px; background:color-mix(in srgb,var(--surface) 75%,transparent); font-size:11px; }
+.layout-preview-stats { max-width:22%; }
 .layout-preview-stats .timer-side-stats { position:static; left:auto; top:auto; transform:none; display:grid; gap:6px; }
 .layout-preview-stats .timer-side-stats strong { font-size:11px; }
 .layout-preview-status .timer-status { justify-content:center; white-space:nowrap; }
 .layout-preview-timer .time-readout { font-size:clamp(42px,7vw,92px); padding:0; line-height:1; white-space:nowrap; }
 .layout-preview-penalty .timer-penalty-actions { margin:0; }
 .layout-preview-penalty .timer-penalty-actions button { min-width:48px; min-height:30px; padding:4px 9px; }
-.layout-preview-diagram { width:min(23%,190px); }
+.layout-preview-diagram { width:min(24%,220px); }
 .layout-preview-diagram .scramble-diagram { max-width:100%; max-height:130px; overflow:hidden; }
 .layout-preview-diagram .scramble-diagram svg { display:block; max-width:100%; max-height:130px; }
 .layout-preview-metronome .metronome-indicator { margin:0; }
@@ -1987,13 +1996,19 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 .layout-editor-selection small { margin-left:auto; color:var(--muted); }
 .layout-editor-coordinates { display:flex; gap:18px; margin-top:8px; color:var(--muted); font:11px var(--mono); }
 .layout-editor-coordinates strong { color:var(--text); }
+@media (max-width:820px) {
+  .layout-preview-stage { height:clamp(440px,64vh,620px); min-height:440px; }
+  .layout-preview-stats { max-width:26%; }
+  .layout-preview-diagram { width:min(27%,150px); }
+}
 @media(max-width:560px) {
-  .layout-preview-stage { height:clamp(420px,60vh,600px); min-height:420px; }
+  .layout-preview-stage { height:clamp(420px,62vh,560px); min-height:420px; }
   .layout-editor-toolbar { align-items:flex-start; flex-direction:column; }
-  .layout-preview-item { max-width:96%; padding:3px; }
+  .layout-preview-item { max-width:94%; padding:0; }
   .layout-preview-label { font-size:8px; }
-  .layout-preview-scramble { width:84%; }
-  .layout-preview-diagram { width:27%; }
+  .layout-preview-scramble { width:82%; }
+  .layout-preview-stats { max-width:29%; }
+  .layout-preview-diagram { width:min(30%,112px); }
   .layout-preview-timer .time-readout { font-size:clamp(38px,11vw,68px); }
   .layout-preview-stats .timer-side-stats { font-size:8px; gap:4px; }
   .layout-preview-stats .timer-side-stats strong { font-size:9px; }
@@ -2523,7 +2538,7 @@ body * {
   }
 }
 
-/* Keep scramble text proportional to the timer digits, with a 50% default. */
+/* Timer and scramble typography use independent, explicit sizes. */
 .timer-view {
   --timer-display-size: clamp(96px, 16vw, 220px);
 }
@@ -2531,7 +2546,7 @@ body * {
   font-size: var(--timer-display-size);
 }
 .timer-view .timer-layout-scramble .scramble-text {
-  font-size: calc(var(--timer-display-size) * var(--scramble-font-scale, 0.5));
+  font-size: var(--scramble-font-size, 50px);
 }
 @media (max-width: 820px) {
   .timer-view {
@@ -2839,9 +2854,4 @@ body * {
   }
 }
 
-/* On desktop, render the scramble at twice the mobile scale. */
-@media (min-width: 821px) {
-  .timer-view .timer-layout-scramble .scramble-text {
-    font-size: calc(var(--timer-display-size) * var(--scramble-font-scale, 0.5) * 2);
-  }
-}
+
