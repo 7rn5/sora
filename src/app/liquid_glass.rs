@@ -167,6 +167,12 @@ struct GlassFrame {
     accent: [f32; 3],
 }
 
+impl Drop for GlassFrame {
+    fn drop(&mut self) {
+        self.image.set_onload(None);
+    }
+}
+
 struct AnimationLoop {
     callback: Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>>,
     frame_id: Rc<Cell<i32>>,
