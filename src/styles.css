@@ -2148,14 +2148,12 @@ body * {
     min-width: 0;
     min-height: 70px;
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
-    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+    border: 0;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--surface) 48%, transparent);
-    box-shadow:
-      0 8px 26px color-mix(in srgb, #000 18%, transparent),
-      inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent);
-    -webkit-backdrop-filter: blur(22px) saturate(1.65);
-    backdrop-filter: blur(22px) saturate(1.65);
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     touch-action: manipulation;
     isolation: isolate;
   }
@@ -2256,6 +2254,23 @@ body * {
     overflow: visible;
     padding-inline: 0;
     touch-action: none;
+  }
+
+  /* Keep the bar's frost on a sibling layer so the moving lens can sample the page behind it. */
+  .mobile-bottom-nav::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--surface) 34%, transparent);
+    box-shadow:
+      0 8px 26px color-mix(in srgb, #000 18%, transparent),
+      inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent);
+    -webkit-backdrop-filter: blur(22px) saturate(1.65);
+    backdrop-filter: blur(22px) saturate(1.65);
+    pointer-events: none;
   }
 
   .mobile-nav-indicator {
