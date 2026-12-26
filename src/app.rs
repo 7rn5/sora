@@ -185,7 +185,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let (preview_large, set_preview_large) = signal(false);
     let (selected_timer_layout_item, set_selected_timer_layout_item) = signal("scramble".to_string());
     let (layout_preview_positions, set_layout_preview_positions) = signal(preferences.get_untracked().timer_layout.positions.clone());
-    let (layout_preview_dragging, set_layout_preview_dragging) = signal(None::<(String, i32)>);
+    let (layout_preview_dragging, set_layout_preview_dragging) = signal(None::<(String, i32, f64, f64)>);
     let (preview_position, set_preview_position) = signal(None::<(i32, i32)>);
     let (preview_drag, set_preview_drag) = signal(None::<(i32, i32, i32, f64, f64)>);
     let (new_session_name, set_new_session_name) = signal(String::new());
@@ -3222,7 +3222,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let theme_style = move || {
         let current = preferences.get();
         format!(
-            "--app-bg:{};--surface:{};--text:{};--muted:{};--accent:{};--line:{};--timer:{};--scramble:{};--timer-surface:{};--button:{};--button-text:{};--selection:{};--success:{};--warning:{};--danger:{};--font-ui:'{}';--font-mono:'{}';--font-heading:'{}';--scramble-font-scale:{}",
+            "--app-bg:{};--surface:{};--text:{};--muted:{};--accent:{};--line:{};--timer:{};--scramble:{};--timer-surface:{};--button:{};--button-text:{};--selection:{};--success:{};--warning:{};--danger:{};--font-ui:'{}';--font-mono:'{}';--font-heading:'{}';--scramble-font-size:{}px",
             current.background_color,
             current.surface_color,
             current.text_color,
@@ -3241,7 +3241,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             if matches!(current.ui_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.ui_font.as_str() } else { "Google Sans" },
             if matches!(current.timer_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.timer_font.as_str() } else { "Roboto Mono" },
             if matches!(current.heading_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.heading_font.as_str() } else { "Oswald" },
-            current.scramble_font_scale.clamp(25, 150) as f32 / 200.0
+            current.scramble_font_size_px.clamp(12, 200)
         )
     };
 
@@ -5148,7 +5148,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                 </div>
                                 <section class="panel layout-editor-panel">
                                     <div class="layout-editor-toolbar">
-                                        <div><strong>"ライブプレビュー"</strong><small>"各要素をドラッグして移動。画面サイズに対する相対位置で保存します。"</small></div>
+                                        <div><strong>"ライブプレビュー"</strong><small>"各要素をドラッグして移動。つかんだ位置を保ったまま、ステージ内の相対位置で保存します。"</small></div>
                                         <button class="secondary-button" on:click=move |_| {
                                             let defaults = crate::preferences::TimerLayout::default().positions;
                                             set_layout_preview_positions.set(defaults.clone());
@@ -5167,17 +5167,23 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             let Some(key) = key else { return; };
                                             event.prevent_default();
                                             set_selected_timer_layout_item.set(key.clone());
-                                            set_layout_preview_dragging.set(Some((key, event.pointer_id())));
-                                            if let Some(stage) = event.current_target().and_then(|target| target.dyn_into::<Element>().ok()) { let _ = stage.set_pointer_capture(event.pointer_id()); }
+                                            let Some(stage) = event.current_target().and_then(|target| target.dyn_into::<Element>().ok()) else { return; };
+                                            let item_bounds = target.get_bounding_client_rect();
+                                            let offset_x = f64::from(event.client_x()) - (item_bounds.left() + item_bounds.width() / 2.0);
+                                            let offset_y = f64::from(event.client_y()) - (item_bounds.top() + item_bounds.height() / 2.0);
+                                            set_layout_preview_dragging.set(Some((key, event.pointer_id(), offset_x, offset_y)));
+                                            let _ = stage.set_pointer_capture(event.pointer_id());
                                         }
                                         on:pointermove=move |event: PointerEvent| {
-                                            let Some((key, pointer_id)) = layout_preview_dragging.get_untracked() else { return; };
+                                            let Some((key, pointer_id, offset_x, offset_y)) = layout_preview_dragging.get_untracked() else { return; };
                                             if pointer_id != event.pointer_id() { return; }
                                             let Some(stage) = event.current_target().and_then(|target| target.dyn_into::<Element>().ok()) else { return; };
                                             let bounds = stage.get_bounding_client_rect();
                                             if bounds.width() <= 0.0 || bounds.height() <= 0.0 { return; }
-                                            let x = (((f64::from(event.client_x()) - bounds.left()) / bounds.width()) * 100.0).round().clamp(0.0, 100.0) as u8;
-                                            let y = (((f64::from(event.client_y()) - bounds.top()) / bounds.height()) * 100.0).round().clamp(0.0, 100.0) as u8;
+                                            let center_x = f64::from(event.client_x()) - offset_x;
+                                            let center_y = f64::from(event.client_y()) - offset_y;
+                                            let x = (((center_x - bounds.left()) / bounds.width()) * 100.0).round().clamp(0.0, 100.0) as u8;
+                                            let y = (((center_y - bounds.top()) / bounds.height()) * 100.0).round().clamp(0.0, 100.0) as u8;
                                             set_layout_preview_positions.update(|positions| {
                                                 if let Some(position) = positions.get_mut(&key) { position.x = x; position.y = y; }
                                             });
@@ -5395,26 +5401,26 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <div class="setting-row scramble-font-size-setting">
                                         <div>
                                             <strong>"スクランブルの文字サイズ"</strong>
-                                            <small>"PCでは設定値と同じ比率、スマホではその半分のサイズになります。"</small>
+                                            <small>"スクランブル手順の文字サイズをピクセル単位で指定します。"</small>
                                         </div>
                                         <div class="scramble-font-size-control">
                                             <input
                                                 class="scramble-font-size-slider"
                                                 type="range"
-                                                min="25"
-                                                max="150"
-                                                step="5"
-                                                aria-label="スクランブルの文字サイズ"
-                                                prop:value=move || preferences.get().scramble_font_scale.to_string()
+                                                min="12"
+                                                max="200"
+                                                step="1"
+                                                aria-label="スクランブルの文字サイズ（px）"
+                                                prop:value=move || preferences.get().scramble_font_size_px.to_string()
                                                 on:input=move |event| {
-                                                    if let Ok(value) = event_target_value(&event).parse::<u8>() {
-                                                        if (25..=150).contains(&value) {
-                                                            update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| current.scramble_font_scale = value);
+                                                    if let Ok(value) = event_target_value(&event).parse::<u16>() {
+                                                        if (12..=200).contains(&value) {
+                                                            update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| current.scramble_font_size_px = value);
                                                         }
                                                     }
                                                 }
                                             />
-                                            <strong>{move || format!("{}%", preferences.get().scramble_font_scale)}</strong>
+                                            <strong>{move || format!("{} px", preferences.get().scramble_font_size_px)}</strong>
                                         </div>
                                     </div>
                                     <div class="setting-row">
