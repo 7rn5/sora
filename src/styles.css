@@ -28,7 +28,7 @@ a{color:inherit;text-decoration:none}
 .nav-toggle:hover{background:var(--app-bg);border-color:var(--text)}
 .brand{display:flex;align-items:center;gap:9px}
 .brand-logo{width:42px;height:42px;flex:0 0 42px;display:block;object-fit:contain;object-position:center}
-.brand-word{font-size:14px;font-weight:800;letter-spacing:.04em}
+.brand-word,.topbar-brand-word{font-size:16px;font-weight:800;letter-spacing:.04em;background:linear-gradient(105deg,#c4eaff 0%,#70c8fc 48%,#9270fc 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 0 18px rgba(112,200,252,.12)}
 .topbar-center{display:flex;align-items:center;gap:9px;color:var(--muted);font:10px var(--mono);letter-spacing:.08em}
 .topbar-brand-logo{display:block;width:40px;height:40px;flex:0 0 40px;object-fit:contain;object-position:center}
 .live-dot,.pulse-dot{width:6px;height:6px;border-radius:50%;background:var(--success);display:inline-block}
