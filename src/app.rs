@@ -5543,6 +5543,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         </select>
                                     </div>
                                 </section>
+                                <div class="settings-version">
+                                    <small>"sora"</small>
+                                    <span>{env!("CARGO_PKG_VERSION").trim_end_matches(".0")}</span>
+                                </div>
                             </section>
 
                             <div
