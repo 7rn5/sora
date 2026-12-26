@@ -2789,6 +2789,37 @@ body * {
   .rail-scroll > button.rail-active .mobile-tab-settings-gear {
     animation: sora-tab-select-settings 680ms cubic-bezier(.2, .9, .25, 1.1) both;
   }
+
+  /* Hover/hold must take priority over the one-shot active selection animation. */
+  .rail-scroll > button.rail-active:hover .mobile-tab-timer-hour {
+    animation: sora-tab-hold-timer 1100ms linear infinite;
+  }
+
+  .rail-scroll > button.rail-active:hover .mobile-tab-timer-minute {
+    animation: sora-tab-hold-timer 1100ms linear infinite reverse;
+  }
+
+  .rail-scroll > button.rail-active:hover .mobile-tab-status-bar {
+    animation: sora-tab-hold-status 720ms cubic-bezier(.4, 0, .2, 1) infinite alternate;
+  }
+
+  .rail-scroll > button.rail-active:hover .status-bar-2 { animation-delay: 100ms; }
+  .rail-scroll > button.rail-active:hover .status-bar-3 { animation-delay: 200ms; }
+
+  .rail-scroll > button.rail-active:hover .mobile-tab-practice-line {
+    animation: sora-tab-hold-practice 620ms ease-in-out infinite;
+  }
+
+  .rail-scroll > button.rail-active:hover .practice-line-2 { animation-delay: 90ms; }
+  .rail-scroll > button.rail-active:hover .practice-line-3 { animation-delay: 180ms; }
+
+  .rail-scroll > button.rail-active:hover .mobile-tab-tools-wrench {
+    animation: sora-tab-hold-tools 920ms cubic-bezier(.45, 0, .55, 1) infinite;
+  }
+
+  .rail-scroll > button.rail-active:hover .mobile-tab-settings-gear {
+    animation: sora-tab-hold-settings 1300ms linear infinite;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) and (min-width: 821px) {
