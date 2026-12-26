@@ -223,6 +223,7 @@ impl LiquidGlassController {
         let ready_onload = backdrop_ready.clone();
         let gl_onload = gl.clone();
         let texture_onload = backdrop_texture.clone();
+        let nav_onload = nav.clone();
         let image = HtmlImageElement::new()?;
         let image_for_load = image.clone();
         let image_onload = Closure::wrap(Box::new(move || {
@@ -238,6 +239,10 @@ impl LiquidGlassController {
             );
             if upload.is_ok() {
                 ready_onload.set(true);
+                let current_class = nav_onload.get_attribute("class").unwrap_or_default();
+                if !current_class.split_whitespace().any(|name| name == "mobile-nav-webgl-active") {
+                    nav_onload.set_class_name(&format!("{current_class} mobile-nav-webgl-active"));
+                }
             }
         }) as Box<dyn FnMut()>);
         image.set_onload(Some(image_onload.as_ref().unchecked_ref()));
@@ -266,7 +271,7 @@ impl LiquidGlassController {
         let computed = window.get_computed_style(&nav)?.ok_or_else(|| JsValue::from_str("Navigation styles are unavailable"))?;
         let left = indicator_left(&computed);
         let bounds = nav.get_bounding_client_rect();
-        let initial_x = (bounds.width() * (left + 10.0) / 100.0) as f32;
+        let initial_x = (bounds.width() * (left + 10.0) / 100.0 * window.device_pixel_ratio().clamp(1.0, 2.0)) as f32;
         let tint = css_color(&computed, "--surface", [0.08, 0.10, 0.14]);
         let accent = css_color(&computed, "--accent", [0.62, 0.79, 1.0]);
         let reduced_motion = window
@@ -303,14 +308,12 @@ impl LiquidGlassController {
         let state = Rc::new(RefCell::new(frame));
         let callback: Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>> = Rc::new(RefCell::new(None));
         let frame_id = Rc::new(Cell::new(0));
-        let weak_state = Rc::downgrade(&state);
+        let state_for_callback = state.clone();
         let weak_callback: Weak<RefCell<Option<Closure<dyn FnMut(f64)>>>> = Rc::downgrade(&callback);
         let frame_id_for_callback = frame_id.clone();
 
         let animation_callback = Closure::wrap(Box::new(move |timestamp: f64| {
-            if let Some(state) = weak_state.upgrade() {
-                render_frame(&mut state.borrow_mut(), timestamp);
-            }
+            render_frame(&mut state_for_callback.borrow_mut(), timestamp);
 
             if let Some(callback) = weak_callback.upgrade() {
                 if let Some(window) = web_sys::window() {
@@ -350,12 +353,8 @@ pub fn LiquidGlassCanvas() -> impl IntoView {
         };
 
         match LiquidGlassController::start(canvas, nav.clone()) {
-            Ok(controller) => {
-                nav.set_class_name(&format!(
-                    "{} mobile-nav-webgl-active",
-                    nav.get_attribute("class").unwrap_or_default()
-                ));
-                *controller.borrow_mut() = Some(controller);
+            Ok(glass_controller) => {
+                *controller.borrow_mut() = Some(glass_controller);
             }
             Err(error) => {
                 web_sys::console::warn_1(&JsValue::from_str(&format!(
@@ -502,7 +501,7 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
             0,
         );
         frame.gl.bind_framebuffer(WebGl2RenderingContext::FRAMEBUFFER, None);
-        frame.last_snapshot = 0.0;
+        frame.last_snapshot = -2000.0;
     }
 
     let window = match web_sys::window() {
@@ -514,6 +513,8 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
         _ => return,
     };
 
+    frame.tint = css_color(&computed, "--surface", frame.tint);
+    frame.accent = css_color(&computed, "--accent", frame.accent);
     let left = indicator_left(&computed);
     let target_x = (bounds.width() * (left + 10.0) / 100.0) as f32 * dpr as f32;
     let class_name = frame.nav.get_attribute("class").unwrap_or_default();
@@ -556,8 +557,6 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
 
     let gl = &frame.gl;
     gl.viewport(0, 0, frame.width as i32, frame.height as i32);
-    gl.enable(WebGl2RenderingContext::BLEND);
-    gl.blend_func(WebGl2RenderingContext::ONE, WebGl2RenderingContext::ONE_MINUS_SRC_ALPHA);
 
     gl.bind_framebuffer(
         WebGl2RenderingContext::FRAMEBUFFER,
