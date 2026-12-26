@@ -81,6 +81,34 @@ pub(super) fn copy_text(text: &str) {
 
 pub(super) fn apply_palette(current: &mut Preferences, preset: &str) {
     let colors: [&str; 15] = match preset {
+        "midnight" => [
+            "#080f1c", "#101d30", "#edf5ff", "#91a6c2", "#78baff", "#263b57", "#ffffff", "#c8e4ff",
+            "#0c1728", "#78baff", "#07111f", "#1b304a", "#73d6ae", "#ffd27a", "#ff8295",
+        ],
+        "forest" => [
+            "#07140f", "#10251b", "#effaf2", "#9ab7a4", "#82d6a0", "#294b38", "#f3fff5", "#c2edce",
+            "#0b1c14", "#82d6a0", "#07140f", "#1b3929", "#82d6a0", "#e8c76e", "#ff8b82",
+        ],
+        "rose" => [
+            "#1b0d16", "#2b1724", "#fff0f6", "#c5a2b2", "#ff91bd", "#563044", "#fff4f8", "#ffd0e2",
+            "#24121d", "#ff91bd", "#210d18", "#402337", "#8bd8b0", "#f5c878", "#ff8295",
+        ],
+        "amber" => [
+            "#1b1308", "#2a1e10", "#fff5e5", "#c4ad8d", "#ffc36b", "#554027", "#fff3dd", "#ffe0a8",
+            "#24190c", "#ffc36b", "#1d1308", "#44301a", "#91d2a2", "#ffc36b", "#ff8878",
+        ],
+        "graphite" => [
+            "#17191d", "#22262c", "#f3f5f7", "#a4abb5", "#c4ccd6", "#3a414b", "#ffffff", "#d8dee8",
+            "#1d2026", "#c4ccd6", "#17191d", "#303640", "#83c7a2", "#e4c27b", "#f08b8b",
+        ],
+        "mint" => [
+            "#eaf7f2", "#ffffff", "#183b32", "#66877d", "#23866b", "#c6e4d9", "#183b32", "#2d6e5b",
+            "#e0f1ea", "#23866b", "#ffffff", "#d0ebe0", "#23845c", "#a27622", "#bd4d5a",
+        ],
+        "sand" => [
+            "#f6f0e5", "#fffaf1", "#3b3024", "#817362", "#9a7041", "#e4d7c2", "#3b3024", "#725536",
+            "#efe6d8", "#9a7041", "#fffaf1", "#eadcc7", "#4c875f", "#a27622", "#b94c43",
+        ],
         "dark" => [
             "#101010", "#1b1b1b", "#f5f5f5", "#a0a0a0", "#f5f5f5", "#353535", "#ffffff", "#f5f5f5",
             "#181818", "#ffffff", "#111111", "#2c2c2c", "#77c99b", "#f1c76e", "#ff7777",
