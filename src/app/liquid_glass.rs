@@ -4,7 +4,7 @@ use std::rc::{Rc, Weak};
 use leptos::prelude::*;
 use wasm_bindgen::{closure::Closure, JsCast, JsValue};
 use web_sys::{
-    CssStyleDeclaration, Element, HtmlCanvasElement, HtmlImageElement, WebGl2RenderingContext,
+    CanvasRenderingContext2d, CssStyleDeclaration, Element, HtmlCanvasElement, HtmlImageElement, WebGl2RenderingContext,
     WebGlBuffer, WebGlFramebuffer, WebGlProgram, WebGlTexture, WebGlUniformLocation, Window,
 };
 
@@ -152,6 +152,8 @@ struct GlassFrame {
     blurred_texture: WebGlTexture,
     framebuffer: WebGlFramebuffer,
     image: HtmlImageElement,
+    snapshot_canvas: HtmlCanvasElement,
+    snapshot_context: CanvasRenderingContext2d,
     _image_onload: Closure<dyn FnMut()>,
     backdrop_ready: Rc<Cell<bool>>,
     width: u32,
@@ -225,6 +227,17 @@ impl LiquidGlassController {
             .create_framebuffer()
             .ok_or_else(|| JsValue::from_str("Could not create WebGL framebuffer"))?;
 
+        let document = window
+            .document()
+            .ok_or_else(|| JsValue::from_str("Document is unavailable"))?;
+        let snapshot_canvas = document
+            .create_element("canvas")?
+            .dyn_into::<HtmlCanvasElement>()?;
+        let snapshot_context = snapshot_canvas
+            .get_context("2d")?
+            .ok_or_else(|| JsValue::from_str("Canvas 2D is unavailable"))?
+            .dyn_into::<CanvasRenderingContext2d>()?;
+
         let backdrop_ready = Rc::new(Cell::new(false));
         let ready_onload = backdrop_ready.clone();
         let gl_onload = gl.clone();
@@ -232,17 +245,33 @@ impl LiquidGlassController {
         let nav_onload = nav.clone();
         let image = HtmlImageElement::new()?;
         let image_for_load = image.clone();
+        let snapshot_canvas_for_load = snapshot_canvas.clone();
+        let snapshot_context_for_load = snapshot_context.clone();
         let image_onload = Closure::wrap(Box::new(move || {
             gl_onload.active_texture(WebGl2RenderingContext::TEXTURE0);
             gl_onload.bind_texture(WebGl2RenderingContext::TEXTURE_2D, Some(&texture_onload));
+            snapshot_context_for_load.clear_rect(
+                0.0,
+                0.0,
+                snapshot_canvas_for_load.width() as f64,
+                snapshot_canvas_for_load.height() as f64,
+            );
+            let draw = snapshot_context_for_load.draw_image_with_html_image_element(
+                &image_for_load,
+                0.0,
+                0.0,
+            );
+            if draw.is_err() {
+                return;
+            }
             gl_onload.pixel_storei(WebGl2RenderingContext::UNPACK_FLIP_Y_WEBGL, 1);
-            let upload = gl_onload.tex_image_2d_with_u32_and_u32_and_html_image_element(
+            let upload = gl_onload.tex_image_2d_with_u32_and_u32_and_html_canvas_element(
                 WebGl2RenderingContext::TEXTURE_2D,
                 0,
                 WebGl2RenderingContext::RGBA8 as i32,
                 WebGl2RenderingContext::RGBA,
                 WebGl2RenderingContext::UNSIGNED_BYTE,
-                &image_for_load,
+                &snapshot_canvas_for_load,
             );
             if upload.is_ok() {
                 ready_onload.set(true);
@@ -297,6 +326,8 @@ impl LiquidGlassController {
             blurred_texture,
             framebuffer,
             image,
+            snapshot_canvas,
+            snapshot_context,
             _image_onload: image_onload,
             backdrop_ready,
             width: 0,
@@ -550,7 +581,28 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
     }
 
     if timestamp - frame.last_snapshot > 1000.0 {
-        if let Ok(svg) = snapshot_nav_svg(&window, bounds.width(), bounds.height(), dpr) {
+        let viewport_width = window
+            .inner_width()
+            .ok()
+            .and_then(|value| value.as_f64())
+            .unwrap_or(bounds.width());
+        let viewport_height = window
+            .inner_height()
+            .ok()
+            .and_then(|value| value.as_f64())
+            .unwrap_or(bounds.height());
+        frame.snapshot_canvas.set_width(width);
+        frame.snapshot_canvas.set_height(height);
+        if let Ok(svg) = snapshot_page_svg(
+            &window,
+            bounds.left(),
+            bounds.top(),
+            bounds.width(),
+            bounds.height(),
+            viewport_width,
+            viewport_height,
+            dpr,
+        ) {
             frame.image.set_src(&svg_data_url(&svg));
             frame.last_snapshot = timestamp;
         }
@@ -650,10 +702,14 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
     gl.draw_arrays(WebGl2RenderingContext::TRIANGLE_STRIP, 0, 4);
 }
 
-fn snapshot_nav_svg(
+fn snapshot_page_svg(
     window: &Window,
-    width: f64,
-    height: f64,
+    crop_left: f64,
+    crop_top: f64,
+    crop_width: f64,
+    crop_height: f64,
+    viewport_width: f64,
+    viewport_height: f64,
     dpr: f64,
 ) -> Result<String, JsValue> {
     let document = window
@@ -662,24 +718,30 @@ fn snapshot_nav_svg(
     let app_shell = document
         .query_selector(".app-shell")?
         .ok_or_else(|| JsValue::from_str("Application shell is unavailable"))?;
-    let style = window
-        .get_computed_style(&app_shell)?
-        .ok_or_else(|| JsValue::from_str("Application background style is unavailable"))?;
-    let background = style
-        .get_property_value("--app-bg")?
-        .trim()
-        .to_string();
-    let background = if background.is_empty() {
-        "#000000"
-    } else {
-        background.as_str()
-    };
-    let background = escape_svg_attribute(background);
+    let clone = app_shell.clone_node_with_deep(true)?.dyn_into::<Element>()?;
+    inline_tree_styles(window, &app_shell, &clone)?;
 
-    let pixel_width = (width * dpr).round().max(1.0);
-    let pixel_height = (height * dpr).round().max(1.0);
+    if let Some(nav) = clone.query_selector(".mobile-bottom-nav")? {
+        nav.set_attribute("style", "display:none !important;")?;
+    }
+    if let Some(canvas) = clone.query_selector(".mobile-nav-webgl-canvas")? {
+        canvas.set_attribute("style", "display:none !important;")?;
+    }
+
+    let root_style = format!(
+        "position:absolute !important;left:0 !important;top:0 !important;width:{viewport_width}px !important;height:{viewport_height}px !important;min-height:{viewport_height}px !important;max-height:{viewport_height}px !important;margin:0 !important;overflow:hidden !important;transform:none !important;pointer-events:none !important;"
+    );
+    let existing_style = clone.get_attribute("style").unwrap_or_default();
+    clone.set_attribute("style", &format!("{existing_style};{root_style}"))?;
+
+    let markup = js_sys::Reflect::get(clone.as_ref(), &JsValue::from_str("outerHTML"))?
+        .as_string()
+        .ok_or_else(|| JsValue::from_str("Could not serialize page snapshot"))?;
+
+    let pixel_width = (crop_width * dpr).round().max(1.0);
+    let pixel_height = (crop_height * dpr).round().max(1.0);
     Ok(format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{pixel_width}" height="{pixel_height}" viewBox="0 0 {width} {height}"><rect x="0" y="0" width="{width}" height="{height}" fill="{background}"/></svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="{pixel_width}" height="{pixel_height}" viewBox="0 0 {crop_width} {crop_height}"><foreignObject x="-{crop_left}" y="-{crop_top}" width="{viewport_width}" height="{viewport_height}"><div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;width:{viewport_width}px;height:{viewport_height}px;overflow:hidden;">{markup}</div></foreignObject></svg>"#
     ))
 }
 
