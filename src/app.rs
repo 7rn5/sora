@@ -3364,7 +3364,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                         {move || if sidebar_expanded.get() { "◧" } else { "☰" }}
                     </button>
                     <a class="brand" href="/" aria-label="sora ホーム">
-                        <span class="brand-mark">"s"<span>"."</span></span>
+                        <img class="brand-logo" src="/sora_logo.svg" alt="" aria-hidden="true" />
                         <span class="brand-word">"sora"</span>
                     </a>
                 </div>
