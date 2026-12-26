@@ -2568,3 +2568,42 @@ body * {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+
+/* Rust/WebGL2 liquid-glass renderer for the mobile tab bar. */
+@media (max-width: 560px) {
+  .mobile-nav-webgl-canvas {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease;
+  }
+
+  .mobile-bottom-nav.mobile-nav-webgl-active .mobile-nav-webgl-canvas {
+    opacity: 1;
+  }
+
+  .mobile-bottom-nav.mobile-nav-webgl-active::before {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .mobile-bottom-nav.mobile-nav-webgl-active .mobile-nav-indicator {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-nav-webgl-canvas {
+    transition: none;
+  }
+}
