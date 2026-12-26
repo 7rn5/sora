@@ -261,7 +261,10 @@ impl LiquidGlassController {
                 0.0,
                 0.0,
             );
-            if draw.is_err() {
+            if let Err(error) = draw {
+                web_sys::console::warn_1(&JsValue::from_str(&format!(
+                    "Liquid Glass Canvas 2D snapshot draw failed: {error:?}"
+                )));
                 return;
             }
             gl_onload.pixel_storei(WebGl2RenderingContext::UNPACK_FLIP_Y_WEBGL, 1);
@@ -273,12 +276,16 @@ impl LiquidGlassController {
                 WebGl2RenderingContext::UNSIGNED_BYTE,
                 &snapshot_canvas_for_load,
             );
-            if upload.is_ok() {
-                ready_onload.set(true);
-                let current_class = nav_onload.get_attribute("class").unwrap_or_default();
-                if !current_class.split_whitespace().any(|name| name == "mobile-nav-webgl-active") {
-                    nav_onload.set_class_name(&format!("{current_class} mobile-nav-webgl-active"));
-                }
+            if let Err(error) = upload {
+                web_sys::console::warn_1(&JsValue::from_str(&format!(
+                    "Liquid Glass WebGL texture upload failed: {error:?}"
+                )));
+                return;
+            }
+            ready_onload.set(true);
+            let current_class = nav_onload.get_attribute("class").unwrap_or_default();
+            if !current_class.split_whitespace().any(|name| name == "mobile-nav-webgl-active") {
+                nav_onload.set_class_name(&format!("{current_class} mobile-nav-webgl-active"));
             }
         }) as Box<dyn FnMut()>);
         image.set_onload(Some(image_onload.as_ref().unchecked_ref()));
@@ -743,14 +750,6 @@ fn snapshot_page_svg(
     Ok(format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="{pixel_width}" height="{pixel_height}" viewBox="0 0 {crop_width} {crop_height}"><foreignObject x="-{crop_left}" y="-{crop_top}" width="{viewport_width}" height="{viewport_height}"><div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;width:{viewport_width}px;height:{viewport_height}px;overflow:hidden;">{markup}</div></foreignObject></svg>"#
     ))
-}
-
-fn escape_svg_attribute(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('"', "&quot;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
 }
 
 fn svg_data_url(svg: &str) -> String {
