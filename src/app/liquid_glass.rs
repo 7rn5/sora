@@ -110,7 +110,7 @@ void main() {
     float upper_light = exp(-pow((local.y - 0.83) * 11.0, 2.0))
         * (1.0 - smoothstep(0.45, 1.0, abs(local.x)));
     float lower_light = exp(-pow((local.y + 0.88) * 15.0, 2.0))
-        * smoothstep(1.0, 0.4, abs(local.x));
+        * (1.0 - smoothstep(0.4, 1.0, abs(local.x)));
 
     lens_color += vec3(0.16, 0.19, 0.24) * rim;
     lens_color += vec3(1.0) * upper_light * 0.23;
@@ -227,6 +227,7 @@ impl LiquidGlassController {
         let image = HtmlImageElement::new()?;
         let image_for_load = image.clone();
         let image_onload = Closure::wrap(Box::new(move || {
+            gl_onload.active_texture(WebGl2RenderingContext::TEXTURE0);
             gl_onload.bind_texture(WebGl2RenderingContext::TEXTURE_2D, Some(&texture_onload));
             gl_onload.pixel_storei(WebGl2RenderingContext::UNPACK_FLIP_Y_WEBGL, 1);
             let upload = gl_onload.tex_image_2d_with_u32_and_u32_and_html_image_element(
@@ -543,7 +544,7 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
     }
 
     if timestamp - frame.last_snapshot > 1000.0 {
-        if let Ok(svg) = snapshot_nav_svg(&window, &frame.nav, bounds.width(), bounds.height(), dpr) {
+        if let Ok(svg) = snapshot_nav_svg(&window, bounds.width(), bounds.height(), dpr) {
             frame.image.set_src(&svg_data_url(&svg));
             frame.last_snapshot = timestamp;
         }
@@ -642,85 +643,43 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
 
 fn snapshot_nav_svg(
     window: &Window,
-    nav: &Element,
     width: f64,
     height: f64,
     dpr: f64,
 ) -> Result<String, JsValue> {
-    let clone = nav.clone_node_with_deep(true)?.dyn_into::<Element>()?;
-    inline_tree_styles(window, nav, &clone)?;
-
-    if let Some(canvas) = clone.query_selector("canvas")? {
-        canvas.set_attribute("style", "display:none !important;")?;
-    }
-    if let Some(indicator) = clone.query_selector(".mobile-nav-indicator")? {
-        indicator.set_attribute("style", "display:none !important;")?;
-    }
-
-    let root_style = format!(
-        "width:{width}px;height:{height}px;min-height:{height}px;max-height:{height}px;overflow:hidden;position:relative;"
-    );
-    let existing_style = clone.get_attribute("style").unwrap_or_default();
-    clone.set_attribute("style", &format!("{existing_style};{root_style}"))?;
-
-    let markup = js_sys::Reflect::get(clone.as_ref(), &JsValue::from_str("outerHTML"))?
-        .as_string()
-        .ok_or_else(|| JsValue::from_str("Could not serialize navigation SVG snapshot"))?;
+    let document = window
+        .document()
+        .ok_or_else(|| JsValue::from_str("Document is unavailable"))?;
+    let app_shell = document
+        .query_selector(".app-shell")?
+        .ok_or_else(|| JsValue::from_str("Application shell is unavailable"))?;
+    let style = window
+        .get_computed_style(&app_shell)?
+        .ok_or_else(|| JsValue::from_str("Application background style is unavailable"))?;
+    let background = style
+        .get_property_value("background-color")?
+        .trim()
+        .to_string();
+    let background = if background.is_empty() || background == "rgba(0, 0, 0, 0)" {
+        "#000000"
+    } else {
+        background.as_str()
+    };
+    let background = escape_svg_attribute(background);
 
     let pixel_width = (width * dpr).round().max(1.0);
     let pixel_height = (height * dpr).round().max(1.0);
     Ok(format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" width="{pixel_width}" height="{pixel_height}" viewBox="0 0 {width} {height}"><foreignObject x="0" y="0" width="{width}" height="{height}"><div xmlns="http://www.w3.org/1999/xhtml" style="width:{width}px;height:{height}px;overflow:hidden;">{markup}</div></foreignObject></svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{pixel_width}" height="{pixel_height}" viewBox="0 0 {width} {height}"><rect x="0" y="0" width="{width}" height="{height}" fill="{background}"/></svg>"#
     ))
 }
 
-fn inline_tree_styles(
-    window: &Window,
-    source_root: &Element,
-    clone_root: &Element,
-) -> Result<(), JsValue> {
-    inline_element_style(window, source_root, clone_root)?;
-
-    let source_nodes = source_root.query_selector_all("*")?;
-    let clone_nodes = clone_root.query_selector_all("*")?;
-    let count = source_nodes.length().min(clone_nodes.length());
-
-    for index in 0..count {
-        let Some(source) = source_nodes.item(index).and_then(|node| node.dyn_into::<Element>().ok()) else {
-            continue;
-        };
-        let Some(clone) = clone_nodes.item(index).and_then(|node| node.dyn_into::<Element>().ok()) else {
-            continue;
-        };
-        inline_element_style(window, &source, &clone)?;
-    }
-    Ok(())
-}
-
-fn inline_element_style(
-    window: &Window,
-    source: &Element,
-    clone: &Element,
-) -> Result<(), JsValue> {
-    let Some(computed) = window.get_computed_style(source)? else {
-        return Ok(());
-    };
-    let mut declarations = String::new();
-
-    for index in 0..computed.length() {
-        let property = computed.item(index);
-        let value = computed.get_property_value(&property)?;
-        if !value.is_empty() {
-            declarations.push_str(&property);
-            declarations.push(':');
-            declarations.push_str(&value);
-            declarations.push(';');
-        }
-    }
-    if !declarations.is_empty() {
-        clone.set_attribute("style", &declarations)?;
-    }
-    Ok(())
+fn escape_svg_attribute(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn svg_data_url(svg: &str) -> String {
