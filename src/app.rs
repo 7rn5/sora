@@ -3395,39 +3395,52 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             <section class="workspace" class:nav-expanded=move || sidebar_expanded.get()>
                 <aside class="left-rail">
                     <nav id="primary-navigation" class="rail-scroll" aria-label="ページ">
-                        <button class:rail-active=move || active_page.get() == Page::Timer on:click=move |_| navigate(Page::Timer) title="タイマー">
-                            <span class="rail-icon"><RailIcon name="timer"/></span><span class="rail-text">"タイマー"</span>
+                        <button
+                            class:rail-active=move || active_page.get() == Page::Timer
+                            on:click=move |_| navigate(Page::Timer)
+                            title="Timer"
+                            aria-label="Timer"
+                        >
+                            <span class="rail-icon"><MobileTabIcon name="timer"/></span>
+                            <span class="rail-text">"Timer"</span>
                         </button>
-                        <button class:rail-active=move || active_page.get() == Page::ScrambleInput on:click=move |_| navigate(Page::ScrambleInput) title="スクランブル入力">
-                            <span class="rail-icon"><RailIcon name="scramble"/></span><span class="rail-text">"スクランブル入力"</span>
+                        <button
+                            class:rail-active=move || matches!(active_page.get(), Page::Times | Page::Sessions | Page::Statistics)
+                            on:click=move |_| navigate(Page::Statistics)
+                            title="Status"
+                            aria-label="Status"
+                        >
+                            <span class="rail-icon"><MobileTabIcon name="status"/></span>
+                            <span class="rail-text">"Status"</span>
                         </button>
-                        <button class:rail-active=move || active_page.get() == Page::ScrambleLibrary on:click=move |_| navigate(Page::ScrambleLibrary) title="スクランブルライブラリ">
-                            <span class="rail-icon"><RailIcon name="library"/></span><span class="rail-text">"スクランブルライブラリ"</span>
+                        <button
+                            class:rail-active=move || matches!(active_page.get(), Page::ScrambleInput | Page::ScrambleLibrary | Page::AlgorithmTrainer)
+                            on:click=move |_| navigate(Page::AlgorithmTrainer)
+                            title="Practice"
+                            aria-label="Practice"
+                        >
+                            <span class="rail-icon"><MobileTabIcon name="practice"/></span>
+                            <span class="rail-text">"Practice"</span>
                         </button>
-                        <button class:rail-active=move || active_page.get() == Page::AlgorithmTrainer on:click=move |_| navigate(Page::AlgorithmTrainer) title="アルゴリズム練習">
-                            <span class="rail-icon"><RailIcon name="algorithm"/></span><span class="rail-text">"アルゴリズム練習"</span>
+                        <button
+                            class:rail-active=move || matches!(active_page.get(), Page::ScrambleGenerator | Page::Tools)
+                            on:click=move |_| navigate(Page::Tools)
+                            title="Tools"
+                            aria-label="Tools"
+                        >
+                            <span class="rail-icon"><MobileTabIcon name="tools"/></span>
+                            <span class="rail-text">"Tools"</span>
                         </button>
-                        <button class:rail-active=move || active_page.get() == Page::Times on:click=move |_| navigate(Page::Times) title="タイム詳細">
-                            <span class="rail-icon"><RailIcon name="times"/></span><span class="rail-text">"タイム詳細"</span>
-                        </button>
-                        <button class:rail-active=move || active_page.get() == Page::Sessions on:click=move |_| navigate(Page::Sessions) title="セッション">
-                            <span class="rail-icon"><RailIcon name="sessions"/></span><span class="rail-text">"セッション"</span>
-                        </button>
-                        <button class:rail-active=move || active_page.get() == Page::Statistics on:click=move |_| navigate(Page::Statistics) title="統計">
-                            <span class="rail-icon"><RailIcon name="statistics"/></span><span class="rail-text">"統計"</span>
-                        </button>
-                        <button class:rail-active=move || active_page.get() == Page::ScrambleGenerator on:click=move |_| navigate(Page::ScrambleGenerator) title="スクランブル生成">
-                            <span class="rail-icon"><RailIcon name="generator"/></span><span class="rail-text">"スクランブル生成"</span>
-                        </button>
-                        <button class:rail-active=move || active_page.get() == Page::Tools on:click=move |_| navigate(Page::Tools) title="ツール">
-                            <span class="rail-icon"><RailIcon name="tools"/></span><span class="rail-text">"ツール"</span>
+                        <button
+                            class:rail-active=move || matches!(active_page.get(), Page::Settings | Page::TimerLayout)
+                            on:click=move |_| navigate(Page::Settings)
+                            title="Settings"
+                            aria-label="Settings"
+                        >
+                            <span class="rail-icon"><MobileTabIcon name="settings"/></span>
+                            <span class="rail-text">"Settings"</span>
                         </button>
                     </nav>
-                    <div class="rail-bottom">
-                        <button class:rail-active=move || active_page.get() == Page::Settings on:click=move |_| navigate(Page::Settings) title="設定">
-                            <span class="rail-icon"><RailIcon name="settings"/></span><span class="rail-text">"設定"</span>
-                        </button>
-                    </div>
                 </aside>
 
                 <div
