@@ -108,7 +108,7 @@ void main() {
 
     float rim = exp(-pow((radial - 0.90) * 17.0, 2.0));
     float upper_light = exp(-pow((local.y - 0.83) * 11.0, 2.0))
-        * smoothstep(1.0, 0.45, abs(local.x));
+        * (1.0 - smoothstep(0.45, 1.0, abs(local.x)));
     float lower_light = exp(-pow((local.y + 0.88) * 15.0, 2.0))
         * smoothstep(1.0, 0.4, abs(local.x));
 
@@ -294,7 +294,7 @@ impl LiquidGlassController {
             velocity_x: 0.0,
             scale: 1.0,
             last_frame: 0.0,
-            last_snapshot: 0.0,
+            last_snapshot: -2000.0,
             reduced_motion,
             tint,
             accent,
@@ -612,7 +612,7 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
     if let Some(location) = &frame.glass.lens_half_size {
         gl.uniform2f(
             Some(location),
-            (frame.width as f32 * 0.1 - 4.0).max(12.0) * frame.scale,
+            (frame.width as f32 * 0.1 - 4.0 * dpr as f32).max(12.0) * frame.scale,
             (27.0 * dpr as f32).min(frame.height as f32 * 0.46) * frame.scale,
         );
     }
