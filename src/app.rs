@@ -1,6 +1,8 @@
 mod helpers;
+mod liquid_glass;
 mod solve_actions;
 use helpers::*;
+use liquid_glass::LiquidGlassCanvas;
 use solve_actions::*;
 
 use crate::export;
@@ -5688,6 +5690,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     }
                     on:contextmenu=move |event: MouseEvent| event.prevent_default()
                 >
+                    <LiquidGlassCanvas />
                     <span class="mobile-nav-indicator" aria-hidden="true"></span>
                     <button
                         class="mobile-nav-item"
