@@ -179,6 +179,7 @@ a{color:inherit;text-decoration:none}
 .color-control{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--muted);font-size:10px}
 .color-control input{width:36px;height:25px;border:0;padding:0;background:transparent;cursor:pointer}
 .settings-card-footer{display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:12px}
+.settings-version{display:flex;justify-content:center;align-items:center;gap:8px;padding:18px 0 8px;color:var(--muted);font-size:11px;letter-spacing:.08em}.settings-version span{color:var(--text);font-weight:600}
 .setting-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
 .setting-row:last-child{border-bottom:0;padding-bottom:0}
 .setting-row strong,.setting-row small{display:block}
