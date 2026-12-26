@@ -19,77 +19,6 @@ use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, Mouse
 
 
 #[component]
-fn RailIcon(name: &'static str) -> impl IntoView {
-    let icon = match name {
-        "timer" => view! {
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2" />
-                <path d="M12 9v4l2.5 1.5M9.5 2.5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-            </svg>
-        }.into_any(),
-        "scramble" => view! {
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 7h3c4 0 6 10 10 10h3M16.5 14.5 20 17l-3.5 2.5M4 17h3c1.5 0 2.5-1.2 3.5-2.5M16.5 4.5 20 7l-3.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-        }.into_any(),
-        "library" => view! {
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 4.5h12v15H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2ZM8 8h8M8 12h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-        }.into_any(),
-        "algorithm" => view! {
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 5h12M6 12h12M6 19h8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
-            </svg>
-        }.into_any(),
-        "times" => view! {
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 6h14M5 12h14M5 18h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-                <circle cx="9" cy="6" r="2" fill="currentColor" />
-                <circle cx="15" cy="12" r="2" fill="currentColor" />
-                <circle cx="11" cy="18" r="2" fill="currentColor" />
-            </svg>
-        }.into_any(),
-        "sessions" => view! {
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2" />
-                <path d="M8 9h8M8 15h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-            </svg>
-        }.into_any(),
-        "statistics" => view! {
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="5" y="13" width="3.5" height="6" rx="1.5" fill="currentColor" />
-                <rect x="10.25" y="9" width="3.5" height="10" rx="1.5" fill="currentColor" />
-                <rect x="15.5" y="5" width="3.5" height="14" rx="1.5" fill="currentColor" />
-            </svg>
-        }.into_any(),
-        "generator" => view! {
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m8 6-6 6 6 6M16 6l6 6-6 6M14 4l-4 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-        }.into_any(),
-        "tools" => view! {
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M14.5 6a5 5 0 0 0-6.8 6.8l-4.2 4.1a2 2 0 0 0 2.8 2.8l4.2-4.1A5 5 0 0 0 17.5 9l-3 3-3-3 3-3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-        }.into_any(),
-        "settings" => view! {
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" />
-                <circle cx="12" cy="12" r="2.5" fill="currentColor" />
-            </svg>
-        }.into_any(),
-        _ => view! {
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" />
-            </svg>
-        }.into_any(),
-    };
-    icon
-}
-
-
-#[component]
 fn MobileTabIcon(name: &'static str) -> impl IntoView {
     let icon = match name {
         "timer" => view! {
@@ -3840,6 +3769,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <span class="session-pill">{move || algorithm_review_summary().2}" Again"</span>
                                         <span class="session-pill">{move || format!("Lv. {}", algorithm_training_progress().level)}</span>
                                         <span class="session-pill">{move || format!("{} XP", algorithm_training_progress().experience)}</span>
+                                        <button class="secondary-button" on:click=move |_| navigate(Page::ScrambleLibrary)>"スクランブルライブラリ"</button>
                                     </div>
                                     <div class="algorithm-xp-progress">
                                         <div><strong>{move || format!("レベル {} · 次のレベルまで {} XP", algorithm_training_progress().level, 100 - algorithm_training_progress().level_progress)}</strong><small>{move || format!("習得済み {} ケース · 最高連続成功 {} 回", algorithm_training_progress().mastered_algorithms, algorithm_training_progress().current_streak)}</small></div>
@@ -4649,15 +4579,18 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                             <section class="content-page">
                                 <div class="page-heading">
                                     <div><div class="eyebrow">"分析 / パフォーマンス"</div><h1>"統計"</h1><p>"記録の傾向と自己ベストをまとめて確認します。"</p></div>
-                                    <select
-                                        class="select-input stats-scope-select"
-                                        aria-label="統計の集計範囲"
-                                        prop:value=move || stats_scope.get()
-                                        on:change=move |event| set_stats_scope.set(event_target_value(&event))
-                                    >
-                                        <option value="session">"現在のセッション"</option>
-                                        <option value="all">"全セッション"</option>
-                                    </select>
+                                    <div class="times-toolbar">
+                                        <select
+                                            class="select-input stats-scope-select"
+                                            aria-label="統計の集計範囲"
+                                            prop:value=move || stats_scope.get()
+                                            on:change=move |event| set_stats_scope.set(event_target_value(&event))
+                                        >
+                                            <option value="session">"現在のセッション"</option>
+                                            <option value="all">"全セッション"</option>
+                                        </select>
+                                        <button class="secondary-button" on:click=move |_| navigate(Page::Sessions)>"セッション管理"</button>
+                                    </div>
                                 </div>
                                 <div class="stats-overview">
                                     <div class="stat-tile panel"><span>"記録数"</span><strong>{analysis_history_count}</strong><small>"選択した集計範囲の試技"</small></div>
@@ -5462,7 +5395,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <div class="setting-row scramble-font-size-setting">
                                         <div>
                                             <strong>"スクランブルの文字サイズ"</strong>
-                                            <small>"設定50%がタイマー文字サイズの25%に相当します。"</small>
+                                            <small>"PCでは設定値と同じ比率、スマホではその半分のサイズになります。"</small>
                                         </div>
                                         <div class="scramble-font-size-control">
                                             <input
