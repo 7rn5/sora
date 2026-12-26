@@ -2838,3 +2838,10 @@ body * {
     animation: none !important;
   }
 }
+
+/* On desktop, render the scramble at twice the mobile scale. */
+@media (min-width: 821px) {
+  .timer-view .timer-layout-scramble .scramble-text {
+    font-size: calc(var(--timer-display-size) * var(--scramble-font-scale, 0.5) * 2);
+  }
+}
