@@ -633,7 +633,10 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
         gl.uniform1f(Some(location), if dragging { 1.0 } else { 0.0 });
     }
     if let Some(location) = &frame.glass.time {
-        gl.uniform1f(Some(location), (timestamp / 1000.0) as f32);
+        gl.uniform1f(
+            Some(location),
+            if frame.reduced_motion { 0.0 } else { (timestamp / 1000.0) as f32 },
+        );
     }
 
     gl.clear_color(0.0, 0.0, 0.0, 0.0);
