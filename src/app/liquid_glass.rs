@@ -657,10 +657,10 @@ fn snapshot_nav_svg(
         .get_computed_style(&app_shell)?
         .ok_or_else(|| JsValue::from_str("Application background style is unavailable"))?;
     let background = style
-        .get_property_value("background-color")?
+        .get_property_value("--app-bg")?
         .trim()
         .to_string();
-    let background = if background.is_empty() || background == "rgba(0, 0, 0, 0)" {
+    let background = if background.is_empty() {
         "#000000"
     } else {
         background.as_str()
