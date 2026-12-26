@@ -314,7 +314,7 @@ impl LiquidGlassController {
         let computed = window.get_computed_style(&nav)?.ok_or_else(|| JsValue::from_str("Navigation styles are unavailable"))?;
         let left = indicator_left(&computed);
         let bounds = nav.get_bounding_client_rect();
-        let initial_x = (bounds.width() * (left + 10.0) / 100.0 * window.device_pixel_ratio().clamp(1.0, 2.0)) as f32;
+        let initial_x = (bounds.width() * (left as f64 + 10.0) / 100.0 * window.device_pixel_ratio().clamp(1.0, 2.0)) as f32;
         let tint = css_color(&computed, "--surface", [0.08, 0.10, 0.14]);
         let accent = css_color(&computed, "--accent", [0.62, 0.79, 1.0]);
         let reduced_motion = window
@@ -561,7 +561,7 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
     frame.tint = css_color(&computed, "--surface", frame.tint);
     frame.accent = css_color(&computed, "--accent", frame.accent);
     let left = indicator_left(&computed);
-    let target_x = (bounds.width() * (left + 10.0) / 100.0) as f32 * dpr as f32;
+    let target_x = (bounds.width() * (left as f64 + 10.0) / 100.0) as f32 * dpr as f32;
     let class_name = frame.nav.get_attribute("class").unwrap_or_default();
     let dragging = class_name.contains("mobile-nav-glass-moving");
     let drag_target = if dragging { 1.0_f32 } else { 0.0_f32 };
@@ -707,6 +707,34 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
     gl.clear_color(0.0, 0.0, 0.0, 0.0);
     gl.clear(WebGl2RenderingContext::COLOR_BUFFER_BIT);
     gl.draw_arrays(WebGl2RenderingContext::TRIANGLE_STRIP, 0, 4);
+}
+
+fn inline_tree_styles(window: &Window, source: &Element, target: &Element) -> Result<(), JsValue> {
+    let source_style = window
+        .get_computed_style(source)?
+        .ok_or_else(|| JsValue::from_str("Root element styles are unavailable"))?;
+    target.set_attribute("style", &source_style.css_text())?;
+
+    let source_nodes = source.query_selector_all("*")?;
+    let target_nodes = target.query_selector_all("*")?;
+    let node_count = source_nodes.length().min(target_nodes.length());
+
+    for index in 0..node_count {
+        let source_node = source_nodes
+            .item(index)
+            .ok_or_else(|| JsValue::from_str("Source snapshot node is unavailable"))?
+            .dyn_into::<Element>()?;
+        let target_node = target_nodes
+            .item(index)
+            .ok_or_else(|| JsValue::from_str("Cloned snapshot node is unavailable"))?
+            .dyn_into::<Element>()?;
+
+        if let Some(style) = window.get_computed_style(&source_node)? {
+            target_node.set_attribute("style", &style.css_text())?;
+        }
+    }
+
+    Ok(())
 }
 
 fn snapshot_page_svg(
