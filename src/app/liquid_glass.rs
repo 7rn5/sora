@@ -155,6 +155,7 @@ struct GlassFrame {
     snapshot_canvas: HtmlCanvasElement,
     _image_onload: Closure<dyn FnMut()>,
     backdrop_ready: Rc<Cell<bool>>,
+    backdrop_dirty: Rc<Cell<bool>>,
     width: u32,
     height: u32,
     dpr: f64,
@@ -238,7 +239,9 @@ impl LiquidGlassController {
             .dyn_into::<CanvasRenderingContext2d>()?;
 
         let backdrop_ready = Rc::new(Cell::new(false));
+        let backdrop_dirty = Rc::new(Cell::new(false));
         let ready_onload = backdrop_ready.clone();
+        let dirty_onload = backdrop_dirty.clone();
         let gl_onload = gl.clone();
         let texture_onload = backdrop_texture.clone();
         let nav_onload = nav.clone();
@@ -282,6 +285,7 @@ impl LiquidGlassController {
                 return;
             }
             ready_onload.set(true);
+            dirty_onload.set(true);
             let current_class = nav_onload.get_attribute("class").unwrap_or_default();
             if !current_class.split_whitespace().any(|name| name == "mobile-nav-webgl-active") {
                 nav_onload.set_class_name(&format!("{current_class} mobile-nav-webgl-active"));
@@ -335,6 +339,7 @@ impl LiquidGlassController {
             snapshot_canvas,
             _image_onload: image_onload,
             backdrop_ready,
+            backdrop_dirty,
             width: 0,
             height: 0,
             dpr: 1.0,
@@ -622,25 +627,29 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
     let gl = &frame.gl;
     gl.viewport(0, 0, frame.width as i32, frame.height as i32);
 
-    gl.bind_framebuffer(
-        WebGl2RenderingContext::FRAMEBUFFER,
-        Some(&frame.framebuffer),
-    );
-    gl.use_program(Some(&frame.blur.program));
-    gl.active_texture(WebGl2RenderingContext::TEXTURE0);
-    gl.bind_texture(
-        WebGl2RenderingContext::TEXTURE_2D,
-        Some(&frame.backdrop_texture),
-    );
-    if let Some(location) = &frame.blur.source {
-        gl.uniform1i(Some(location), 0);
+    if frame.backdrop_dirty.replace(false) {
+        gl.bind_framebuffer(
+            WebGl2RenderingContext::FRAMEBUFFER,
+            Some(&frame.framebuffer),
+        );
+        gl.use_program(Some(&frame.blur.program));
+        gl.active_texture(WebGl2RenderingContext::TEXTURE0);
+        gl.bind_texture(
+            WebGl2RenderingContext::TEXTURE_2D,
+            Some(&frame.backdrop_texture),
+        );
+        if let Some(location) = &frame.blur.source {
+            gl.uniform1i(Some(location), 0);
+        }
+        if let Some(location) = &frame.blur.direction {
+            gl.uniform2f(Some(location), 1.0 / frame.width as f32, 0.0);
+        }
+        gl.draw_arrays(WebGl2RenderingContext::TRIANGLE_STRIP, 0, 4);
+    
+        gl.bind_framebuffer(WebGl2RenderingContext::FRAMEBUFFER, None);
+    } else {
+        gl.bind_framebuffer(WebGl2RenderingContext::FRAMEBUFFER, None);
     }
-    if let Some(location) = &frame.blur.direction {
-        gl.uniform2f(Some(location), 1.0 / frame.width as f32, 0.0);
-    }
-    gl.draw_arrays(WebGl2RenderingContext::TRIANGLE_STRIP, 0, 4);
-
-    gl.bind_framebuffer(WebGl2RenderingContext::FRAMEBUFFER, None);
     gl.use_program(Some(&frame.glass.program));
     gl.active_texture(WebGl2RenderingContext::TEXTURE0);
     gl.bind_texture(
@@ -775,12 +784,10 @@ fn snapshot_page_svg(
     let document = window
         .document()
         .ok_or_else(|| JsValue::from_str("Document is unavailable"))?;
-    // GlassTabBar in the reference kit snapshots document.body, not an
-    // application-specific wrapper, so fixed backgrounds and overlays remain visible.
+    // Limit snapshot work to the app surface instead of unrelated body nodes.
     let page_root = document
-        .body()
-        .ok_or_else(|| JsValue::from_str("Document body is unavailable"))?
-        .dyn_into::<Element>()?;
+        .query_selector(".app-shell")?
+        .ok_or_else(|| JsValue::from_str("Application shell is unavailable"))?;
     let clone = page_root.clone_node_with_deep(true)?.dyn_into::<Element>()?;
     inline_tree_styles(window, &page_root, &clone)?;
 
