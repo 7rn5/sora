@@ -2600,3 +2600,26 @@ body * {
     transition: none;
   }
 }
+
+/* Slowly move the sora wordmark gradient to create a calm, continuous shimmer. */
+.topbar-brand-word {
+  background-size: 220% 100%;
+  background-position: 0% 50%;
+  animation: sora-wordmark-gradient 7s ease-in-out infinite;
+}
+
+@keyframes sora-wordmark-gradient {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar-brand-word {
+    animation: none;
+    background-position: 50% 50%;
+  }
+}
