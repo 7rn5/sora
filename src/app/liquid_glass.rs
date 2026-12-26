@@ -707,11 +707,38 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
     gl.draw_arrays(WebGl2RenderingContext::TRIANGLE_STRIP, 0, 4);
 }
 
+// Adapted from the DOM-to-canvas snapshot approach used by
+// https://github.com/bilalgursen/liquid-glass (MIT).
+// Computed styles must be serialized property-by-property: cssText on a
+// getComputedStyle() result is empty in browsers that expose it as read-only.
+fn computed_style_text(style: &CssStyleDeclaration) -> String {
+    let mut declarations = String::new();
+
+    for index in 0..style.length() {
+        let property = style.item(index);
+        if property.is_empty() {
+            continue;
+        }
+
+        let value = style.get_property_value(&property).unwrap_or_default();
+        if value.is_empty() {
+            continue;
+        }
+
+        declarations.push_str(&property);
+        declarations.push(':');
+        declarations.push_str(&value);
+        declarations.push(';');
+    }
+
+    declarations
+}
+
 fn inline_tree_styles(window: &Window, source: &Element, target: &Element) -> Result<(), JsValue> {
     let source_style = window
         .get_computed_style(source)?
         .ok_or_else(|| JsValue::from_str("Root element styles are unavailable"))?;
-    target.set_attribute("style", &source_style.css_text())?;
+    target.set_attribute("style", &computed_style_text(&source_style))?;
 
     let source_nodes = source.query_selector_all("*")?;
     let target_nodes = target.query_selector_all("*")?;
@@ -728,7 +755,7 @@ fn inline_tree_styles(window: &Window, source: &Element, target: &Element) -> Re
             .dyn_into::<Element>()?;
 
         if let Some(style) = window.get_computed_style(&source_node)? {
-            target_node.set_attribute("style", &style.css_text())?;
+            target_node.set_attribute("style", &computed_style_text(&style))?;
         }
     }
 
@@ -748,11 +775,14 @@ fn snapshot_page_svg(
     let document = window
         .document()
         .ok_or_else(|| JsValue::from_str("Document is unavailable"))?;
-    let app_shell = document
-        .query_selector(".app-shell")?
-        .ok_or_else(|| JsValue::from_str("Application shell is unavailable"))?;
-    let clone = app_shell.clone_node_with_deep(true)?.dyn_into::<Element>()?;
-    inline_tree_styles(window, &app_shell, &clone)?;
+    // GlassTabBar in the reference kit snapshots document.body, not an
+    // application-specific wrapper, so fixed backgrounds and overlays remain visible.
+    let page_root = document
+        .body()
+        .ok_or_else(|| JsValue::from_str("Document body is unavailable"))?
+        .dyn_into::<Element>()?;
+    let clone = page_root.clone_node_with_deep(true)?.dyn_into::<Element>()?;
+    inline_tree_styles(window, &page_root, &clone)?;
 
     if let Some(nav) = clone.query_selector(".mobile-bottom-nav")? {
         nav.set_attribute("style", "display:none !important;")?;
