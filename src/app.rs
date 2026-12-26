@@ -3364,12 +3364,12 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                         {move || if sidebar_expanded.get() { "◧" } else { "☰" }}
                     </button>
                     <a class="brand" href="/" aria-label="sora ホーム">
-                        <img class="brand-logo" src="/sora_logo.svg?v=2" alt="" aria-hidden="true" />
+                        <img class="brand-logo" src="/sora_logo_light.svg" alt="" aria-hidden="true" />
                         <span class="brand-word">"sora"</span>
                     </a>
                 </div>
                 <div class="topbar-center">
-                    <img class="topbar-brand-logo" src="/sora_logo.svg?v=2" alt="sora" />
+                    <img class="topbar-brand-logo" src="/sora_logo_light.svg" alt="sora" />
                     <span class="topbar-divider" style:display=move || if active_page.get() == Page::Timer { "inline-block" } else { "none" }></span>
                     <select
                         class="topbar-puzzle-select"
