@@ -119,7 +119,7 @@ void main() {
 
     vec3 final_color = mix(panel_color, lens_color, lens_mask);
     float alpha = outer_mask * (0.74 + lens_mask * 0.15);
-    out_color = vec4(final_color, alpha);
+    out_color = vec4(final_color * alpha, alpha);
 }"#;
 
 struct BlurUniforms {
@@ -228,7 +228,7 @@ impl LiquidGlassController {
         let image_onload = Closure::wrap(Box::new(move || {
             gl_onload.bind_texture(WebGl2RenderingContext::TEXTURE_2D, Some(&texture_onload));
             gl_onload.pixel_storei(WebGl2RenderingContext::UNPACK_FLIP_Y_WEBGL, 1);
-            let upload = gl_onload.tex_image_2d_with_u32_and_u32_and_image(
+            let upload = gl_onload.tex_image_2d_with_u32_and_u32_and_html_image_element(
                 WebGl2RenderingContext::TEXTURE_2D,
                 0,
                 WebGl2RenderingContext::RGBA as i32,
@@ -338,10 +338,8 @@ impl LiquidGlassController {
 pub fn LiquidGlassCanvas() -> impl IntoView {
     let canvas_ref = NodeRef::<leptos::html::Canvas>::new();
     let controller: Rc<RefCell<Option<LiquidGlassController>>> = Rc::new(RefCell::new(None));
-    let controller_for_effect = controller.clone();
-
-    Effect::new(move |_| {
-        if controller_for_effect.borrow().is_some() {
+    Effect::new(move || {
+        if controller.borrow().is_some() {
             return;
         }
         let Some(canvas) = canvas_ref.get() else {
@@ -357,7 +355,7 @@ pub fn LiquidGlassCanvas() -> impl IntoView {
                     "{} mobile-nav-webgl-active",
                     nav.get_attribute("class").unwrap_or_default()
                 ));
-                *controller_for_effect.borrow_mut() = Some(controller);
+                *controller.borrow_mut() = Some(controller);
             }
             Err(error) => {
                 web_sys::console::warn_1(&JsValue::from_str(&format!(
@@ -367,9 +365,6 @@ pub fn LiquidGlassCanvas() -> impl IntoView {
         }
     });
 
-    on_cleanup(move || {
-        controller.borrow_mut().take();
-    });
 
     view! {
         <canvas
@@ -561,6 +556,8 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
 
     let gl = &frame.gl;
     gl.viewport(0, 0, frame.width as i32, frame.height as i32);
+    gl.enable(WebGl2RenderingContext::BLEND);
+    gl.blend_func(WebGl2RenderingContext::ONE, WebGl2RenderingContext::ONE_MINUS_SRC_ALPHA);
 
     gl.bind_framebuffer(
         WebGl2RenderingContext::FRAMEBUFFER,
@@ -606,7 +603,7 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
         gl.uniform2f(
             Some(location),
             frame.current_x,
-            frame.height as f32 * 0.5,
+            frame.height as f32 - 32.0 * dpr as f32,
         );
     }
     if let Some(location) = &frame.glass.lens_half_size {
