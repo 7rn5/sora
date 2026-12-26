@@ -233,7 +233,7 @@ impl LiquidGlassController {
             let upload = gl_onload.tex_image_2d_with_u32_and_u32_and_html_image_element(
                 WebGl2RenderingContext::TEXTURE_2D,
                 0,
-                WebGl2RenderingContext::RGBA as i32,
+                WebGl2RenderingContext::RGBA8 as i32,
                 WebGl2RenderingContext::RGBA,
                 WebGl2RenderingContext::UNSIGNED_BYTE,
                 &image_for_load,
@@ -482,7 +482,7 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
         let _ = frame.gl.tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_u8_array(
             WebGl2RenderingContext::TEXTURE_2D,
             0,
-            WebGl2RenderingContext::RGBA as i32,
+            WebGl2RenderingContext::RGBA8 as i32,
             width as i32,
             height as i32,
             0,
