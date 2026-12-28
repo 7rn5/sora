@@ -37,6 +37,9 @@ IndexedDBのPromise、トランザクション、同一キー書き込みキュ�
 | src/main.rs | panic hook、初期データロード、Leptosマウント |
 | src/lib.rs | モジュール公開とWASM専用モジュール |
 | src/app.rs | Appの状態、画面、Leptosイベント、ページ構築 |
+| src/app/keyboard.rs | 入力・操作要素上でタイマーのグローバルショートカットを抑止 |
+| src/app/layout.rs | タイマー画面と配置プレビューの要素位置スタイル |
+| src/app/navigation.rs | モバイルナビゲーションのアイコン・ポインター判定 |
 | src/app/helpers.rs | App内で共有するページ型、日付・時刻・表示補助 |
 | src/app/solve_actions.rs | 履歴追加・編集・削除、タイマー開始、区間計測、保存呼び出し |
 | src/models.rs | Solve、Penalty、Session、バックアップ構造、履歴検証 |
@@ -52,7 +55,7 @@ IndexedDBのPromise、トランザクション、同一キー書き込みキュ�
 | src/export.rs | JSONバックアップ、CSV、csTimer / Twisty Timer解析 |
 | src/api.rs | wasm-bindgen公開関数、window.sora登録 |
 
-画面本体はまだ `src/app.rs` に大きく残っています。履歴操作と共通補助関数を別モジュールへ移しましたが、全画面を一度に分割する大規模リファクタリングは行っていません。
+画面本体はまだ `src/app.rs` に大きく残っています。共通補助関数、履歴操作、キーボード判定、配置スタイル、ナビゲーションを別モジュールへ移しました。画面単位のコンポーネント分割とセッション／インポート処理の独立化は、動作を確認しながら段階的に進めます。
 
 ## 4. 起動とリアクティブ状態
 1. `main.rs` がpanic hookを設定します。
@@ -97,18 +100,19 @@ RustポートにはJava版と完全一致しない内部挙動があり、その
 ## 7. データモデルとIndexedDB
 データベース名は `sora-binary-storage`、object storeは `records` です。試技履歴とPreferencesは別キーに保存します。
 
-- 試技は `CompactSolveHistory` としてPostcard化
-- 設定は `CompactPreferences` としてPostcard化
+- 試技は100件単位の `CompactSolveChunk` としてPostcard化し、チャンク数を別キーで管理
+- 設定はバージョン2の `CompactPreferences` としてPostcard化
+- 旧Preferencesの複数のフィールド配置・型に対応するデコーダーを用意し、新形式の保存成功後に旧IndexedDBキーを整理
 - スクランブル文字列は独自の可逆辞書エンコード
 - 同じキーへの非同期書き込みはPromise queueで直列化
 - 書き込みの成否はPromise完了後にRustへ返す
 - 履歴削除は試技キーだけを削除
 - 全削除は保存キューの完了を待ってからobject storeをclear
-- 容量情報はsoraの2データキーのバイト数と、ブラウザーが報告するオリジン保存枠を別々に表示
+- 容量情報は試技チャンク・設定・旧形式データの概算バイト数と、ブラウザーが報告するオリジン保存枠を別々に表示
 
 旧LocalStorageのJSON／Base64 Postcardは移行用に読み取ります。新規保存はIndexedDBのみです。
 
-試技履歴は単一のPostcardレコードにまとめて保存します。2,000件というアプリ固有上限は撤廃しましたが、履歴変更時にはその時点の履歴全体を再シリアライズするため、非常に大きな履歴では保存時間と一時メモリーの負荷が増えます。
+試技履歴は100件単位のPostcardチャンクとして保存します。チャンク群と件数メタデータはIndexedDBの同一トランザクションで更新されるため、途中までのチャンクだけが新しい状態になることを防ぎます。現在の保存APIは変更後の履歴全体を受け取るため、チャンク化してもRust側で全履歴を再分割・シリアライズする処理は残ります。
 
 ## 8. JSONバックアップ
 JSONバックアップはバージョン2で出力します。対象は試技、セッション、選択中パズル・セッション、保存スクランブル、保存アルゴリズム、非画像設定です。
