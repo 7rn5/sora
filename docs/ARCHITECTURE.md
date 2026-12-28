@@ -50,6 +50,7 @@ IndexedDBのPromise、トランザクション、同一キー書き込みキュ�
 | public/scramble-worker.js | Worker側WASM初期化、スクランブル生成、応答 |
 | src/compact_scramble.rs | スクランブル文字列の可逆エンコード |
 | src/storage.rs | IndexedDB、Postcard、旧形式移行、非同期保存・削除・容量測定 |
+| src/storage/legacy_preferences.rs | 旧PreferencesのPostcard構造を判別し、現行設定へ変換 |
 | src/stats.rs | 平均、ローリング平均、PB、TPS、活動日数、区間統計 |
 | src/training.rs | 復習間隔、XP、レベル、練習時間 |
 | src/export.rs | JSONバックアップ、CSV、csTimer / Twisty Timer解析 |

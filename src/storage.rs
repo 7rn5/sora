@@ -4,6 +4,8 @@ use crate::preferences::Preferences;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
+mod legacy_preferences;
+
 const SOLVES_KEY: &str = "sora.solves.v1";
 const PREFERENCES_KEY: &str = "sora.preferences.v1";
 const SOLVES_POSTCARD_KEY: &str = "sora.solves.postcard.v1";
@@ -80,131 +82,6 @@ struct CompactPreferences {
     preferences: Preferences,
     saved_scrambles: Vec<CompactSavedScramble>,
     saved_algorithms: Vec<CompactSavedAlgorithm>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct LegacyCompactPreferences<P> {
-    version: u8,
-    preferences: P,
-    saved_scrambles: Vec<CompactSavedScramble>,
-    saved_algorithms: Vec<CompactSavedAlgorithm>,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-struct LegacyPreferencesWithScale {
-    background_color: String,
-    surface_color: String,
-    text_color: String,
-    muted_color: String,
-    accent_color: String,
-    border_color: String,
-    timer_color: String,
-    scramble_color: String,
-    timer_surface_color: String,
-    button_color: String,
-    button_text_color: String,
-    selection_color: String,
-    success_color: String,
-    warning_color: String,
-    danger_color: String,
-    inspection_enabled: bool,
-    inspection_vibration_enabled: bool,
-    metronome_vibration_enabled: bool,
-    metronome_bpm: u16,
-    compact_mode: bool,
-    show_scramble_diagram: bool,
-    timer_background: Option<String>,
-    image_orientation: String,
-    sessions: Vec<crate::models::Session>,
-    saved_scrambles: Vec<SavedScramble>,
-    saved_algorithms: Vec<SavedAlgorithm>,
-    active_session_id: String,
-    active_puzzle_key: String,
-    target_single_ms: Option<u64>,
-    target_ao5_ms: Option<u64>,
-    daily_solve_goal: u32,
-    ui_font: String,
-    timer_font: String,
-    heading_font: String,
-    scramble_font_scale: u8,
-    timer_layout: crate::preferences::TimerLayout,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-struct LegacyPreferencesWithoutScale {
-    background_color: String,
-    surface_color: String,
-    text_color: String,
-    muted_color: String,
-    accent_color: String,
-    border_color: String,
-    timer_color: String,
-    scramble_color: String,
-    timer_surface_color: String,
-    button_color: String,
-    button_text_color: String,
-    selection_color: String,
-    success_color: String,
-    warning_color: String,
-    danger_color: String,
-    inspection_enabled: bool,
-    inspection_vibration_enabled: bool,
-    metronome_vibration_enabled: bool,
-    metronome_bpm: u16,
-    compact_mode: bool,
-    show_scramble_diagram: bool,
-    timer_background: Option<String>,
-    image_orientation: String,
-    sessions: Vec<crate::models::Session>,
-    saved_scrambles: Vec<SavedScramble>,
-    saved_algorithms: Vec<SavedAlgorithm>,
-    active_session_id: String,
-    active_puzzle_key: String,
-    target_single_ms: Option<u64>,
-    target_ao5_ms: Option<u64>,
-    daily_solve_goal: u32,
-    ui_font: String,
-    timer_font: String,
-    heading_font: String,
-    timer_layout: crate::preferences::TimerLayout,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-struct LegacyPreferencesBeforeTimerLayout {
-    background_color: String,
-    surface_color: String,
-    text_color: String,
-    muted_color: String,
-    accent_color: String,
-    border_color: String,
-    timer_color: String,
-    scramble_color: String,
-    timer_surface_color: String,
-    button_color: String,
-    button_text_color: String,
-    selection_color: String,
-    success_color: String,
-    warning_color: String,
-    danger_color: String,
-    inspection_enabled: bool,
-    inspection_vibration_enabled: bool,
-    metronome_vibration_enabled: bool,
-    metronome_bpm: u16,
-    compact_mode: bool,
-    show_scramble_diagram: bool,
-    timer_background: Option<String>,
-    image_orientation: String,
-    sessions: Vec<crate::models::Session>,
-    saved_scrambles: Vec<SavedScramble>,
-    saved_algorithms: Vec<SavedAlgorithm>,
-    active_session_id: String,
-    active_puzzle_key: String,
-    target_single_ms: Option<u64>,
-    target_ao5_ms: Option<u64>,
-    daily_solve_goal: u32,
-    ui_font: String,
-    timer_font: String,
-    heading_font: String,
 }
 
 impl TryFrom<&Solve> for CompactSolve {
@@ -656,6 +533,7 @@ async fn load_chunked_solves_async() -> Result<Option<Vec<Solve>>, String> {
             .map_err(|error| format!("履歴チャンク{}を解析できません: {error}", index + 1))?;
         if chunk.version != STORAGE_FORMAT_VERSION
             || chunk.index != index as u32
+            || chunk.solves.is_empty()
             || chunk.solves.len() > MAX_SOLVES_PER_CHUNK
             || (index + 1 < count && chunk.solves.len() != MAX_SOLVES_PER_CHUNK)
         {
@@ -790,62 +668,6 @@ async fn load_solves_async() -> Vec<Solve> {
     }
 }
 
-fn restore_legacy_preferences<P: Serialize>(
-    legacy: LegacyCompactPreferences<P>,
-) -> Result<Preferences, String> {
-    if legacy.version != STORAGE_FORMAT_VERSION {
-        return Err(format!("未対応の旧設定保存形式です: {}", legacy.version));
-    }
-    let mut preferences: Preferences = serde_json::from_value(
-        serde_json::to_value(legacy.preferences)
-            .map_err(|error| format!("旧設定を変換できません: {error}"))?,
-    )
-    .map_err(|error| format!("旧設定を現在の形式へ変換できません: {error}"))?;
-    preferences.saved_scrambles = legacy
-        .saved_scrambles
-        .into_iter()
-        .map(SavedScramble::try_from)
-        .collect::<Result<Vec<_>, _>>()?;
-    preferences.saved_algorithms = legacy
-        .saved_algorithms
-        .into_iter()
-        .map(SavedAlgorithm::try_from)
-        .collect::<Result<Vec<_>, _>>()?;
-    preferences.validate_for_storage()?;
-    Ok(preferences)
-}
-
-fn decode_legacy_preferences(bytes: &[u8]) -> Result<Preferences, String> {
-    if let Ok(value) = postcard::from_bytes::<CompactPreferences>(bytes) {
-        if value.version == STORAGE_FORMAT_VERSION {
-            let mut preferences = value.preferences;
-            preferences.saved_scrambles = value.saved_scrambles.into_iter()
-                .map(SavedScramble::try_from).collect::<Result<Vec<_>, _>>()?;
-            preferences.saved_algorithms = value.saved_algorithms.into_iter()
-                .map(SavedAlgorithm::try_from).collect::<Result<Vec<_>, _>>()?;
-            if preferences.validate_for_storage().is_ok() {
-                return Ok(preferences);
-            }
-        }
-    }
-    if let Ok(value) = postcard::from_bytes::<LegacyCompactPreferences<LegacyPreferencesWithScale>>(bytes) {
-        if let Ok(preferences) = restore_legacy_preferences(value) {
-            return Ok(preferences);
-        }
-    }
-    if let Ok(value) = postcard::from_bytes::<LegacyCompactPreferences<LegacyPreferencesWithoutScale>>(bytes) {
-        if let Ok(preferences) = restore_legacy_preferences(value) {
-            return Ok(preferences);
-        }
-    }
-    if let Ok(value) = postcard::from_bytes::<LegacyCompactPreferences<LegacyPreferencesBeforeTimerLayout>>(bytes) {
-        if let Ok(preferences) = restore_legacy_preferences(value) {
-            return Ok(preferences);
-        }
-    }
-    Err("既知の旧Postcard設定形式に一致しません".to_string())
-}
-
 async fn load_preferences_async() -> Preferences {
     match load_postcard::<CompactPreferences>(PREFERENCES_POSTCARD_KEY).await {
         Ok(Some(compact)) => match Preferences::try_from(compact).and_then(|preferences| {
@@ -866,7 +688,7 @@ async fn load_preferences_async() -> Preferences {
     }
 
     match read_idb_bytes(LEGACY_PREFERENCES_POSTCARD_KEY).await {
-        Ok(Some(bytes)) => match decode_legacy_preferences(&bytes) {
+        Ok(Some(bytes)) => match legacy_preferences::decode(&bytes) {
             Ok(preferences) => {
                 match save_preferences_async(&preferences).await {
                     Ok(()) => {
@@ -891,7 +713,7 @@ async fn load_preferences_async() -> Preferences {
             .map_err(|error| format!("旧Postcard設定を読み込めません: {error:?}"))
     });
     if let Ok(Some(encoded)) = legacy_local {
-        match decode_legacy_base64(&encoded).and_then(|bytes| decode_legacy_preferences(&bytes)) {
+        match decode_legacy_base64(&encoded).and_then(|bytes| legacy_preferences::decode(&bytes)) {
             Ok(preferences) => {
                 if let Err(error) = save_preferences_async(&preferences).await {
                     log_storage_error("旧LocalStorage設定の移行に失敗しました", &error);
