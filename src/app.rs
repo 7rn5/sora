@@ -2147,6 +2147,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let timer_display = move || match phase.get() {
         TimerPhase::Inspection => timer::format_inspection(inspection_elapsed_ms.get()),
         TimerPhase::Armed => "0.00".to_string(),
+        TimerPhase::Stopped if pending_penalty.get() == Penalty::Dnf => "DNF".to_string(),
         _ => timer::format_time_ms(elapsed_ms.get().max(0.0) as u64),
     };
 
