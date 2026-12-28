@@ -677,7 +677,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
     };
     let on_key_up = move |event: KeyboardEvent| {
-        if event.code() != "Space" || phase.get_untracked() != TimerPhase::Armed {
+        if event.code() != "Space"
+            || phase.get_untracked() != TimerPhase::Armed
+            || pointer_armed_id.get_untracked().is_some()
+        {
             return;
         }
         event.prevent_default();
@@ -3396,6 +3399,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 if let Some(element) = event.current_target().and_then(|target| target.dyn_into::<Element>().ok()) {
                                                     let _ = element.set_pointer_capture(event.pointer_id());
                                                 }
+                                                set_pointer_armed_id.set(Some(event.pointer_id()));
                                                 set_armed_from_inspection.set(phase.get_untracked() == TimerPhase::Inspection);
                                                 set_armed_started_at_ms.set(browser_now());
                                                 set_hold_ready.set(false);
@@ -3403,13 +3407,22 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 set_status_message.set("400ms以上押し続けて、準備完了後に離してください".to_string());
                                             }
                                             on:pointerup=move |event: PointerEvent| {
-                                                if !event.is_primary() || phase.get_untracked() != TimerPhase::Armed {
+                                                if !event.is_primary()
+                                                    || pointer_armed_id.get_untracked() != Some(event.pointer_id())
+                                                {
                                                     return;
                                                 }
-                                                event.prevent_default();
-                                                release_hold();
+                                                set_pointer_armed_id.set(None);
+                                                if phase.get_untracked() == TimerPhase::Armed {
+                                                    event.prevent_default();
+                                                    release_hold();
+                                                }
                                             }
-                                            on:pointercancel=move |_| {
+                                            on:pointercancel=move |event: PointerEvent| {
+                                                if pointer_armed_id.get_untracked() != Some(event.pointer_id()) {
+                                                    return;
+                                                }
+                                                set_pointer_armed_id.set(None);
                                                 if phase.get_untracked() == TimerPhase::Armed {
                                                     set_hold_ready.set(false);
                                                     set_phase.set(if armed_from_inspection.get_untracked() {
