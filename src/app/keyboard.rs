@@ -9,7 +9,7 @@ pub(super) fn is_interactive_target(event: &KeyboardEvent) -> bool {
 
     target
         .closest(
-            "input, textarea, select, button, a, [role='button'], [contenteditable]:not([contenteditable='false'])",
+            "input, textarea, select, button, a, [role='button'], [role='slider'], [role='spinbutton'], [role='textbox'], [role='combobox'], [role='menuitem'], [contenteditable]:not([contenteditable='false'])",
         )
         .ok()
         .flatten()

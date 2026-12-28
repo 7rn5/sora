@@ -180,6 +180,7 @@ a{color:inherit;text-decoration:none}
 .color-control input{width:36px;height:25px;border:0;padding:0;background:transparent;cursor:pointer}
 .settings-card-footer{display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:12px}
 .settings-version{display:flex;justify-content:center;align-items:center;gap:8px;padding:18px 0 8px;color:var(--muted);font-size:11px;letter-spacing:.08em}.settings-version span{color:var(--text);font-weight:600}
+.settings-legal-link{display:flex;justify-content:center;padding:4px 0 14px;font-size:11px;letter-spacing:.04em}.settings-legal-link a{color:var(--muted);text-decoration:none;transition:color .18s ease}.settings-legal-link a:hover,.settings-legal-link a:focus-visible{color:var(--text);text-decoration:underline}
 .setting-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
 .setting-row:last-child{border-bottom:0;padding-bottom:0}
 .setting-row strong,.setting-row small{display:block}
