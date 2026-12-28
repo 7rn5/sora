@@ -852,7 +852,13 @@ async fn load_preferences_async() -> Preferences {
             preferences.validate_for_storage()?;
             Ok(preferences)
         }) {
-            Ok(preferences) => return preferences,
+            Ok(preferences) => {
+                if let Err(error) = idb_delete(LEGACY_PREFERENCES_POSTCARD_KEY).await {
+                    log_storage_error("旧IndexedDB設定を整理できません", &format!("{error:?}"));
+                }
+                remove_legacy_keys(LEGACY_PREFERENCES_POSTCARD_KEY, PREFERENCES_KEY);
+                return preferences;
+            },
             Err(error) => log_storage_error("IndexedDB設定を復元できません", &error),
         },
         Ok(None) => {}
@@ -923,13 +929,14 @@ async fn load_preferences_async() -> Preferences {
     preferences
 }
 
-async fn save_solves_async(solves: &[Solve]) -> Result<(), String> {
-    save_solves_chunked_async(solves).await
-}
-
 async fn save_preferences_async(preferences: &Preferences) -> Result<(), String> {
     let compact = CompactPreferences::try_from(preferences)?;
-    save_postcard(PREFERENCES_POSTCARD_KEY, &compact).await
+    save_postcard(PREFERENCES_POSTCARD_KEY, &compact).await?;
+    idb_delete(LEGACY_PREFERENCES_POSTCARD_KEY)
+        .await
+        .map_err(|error| format!("旧設定データを整理できません: {error:?}"))?;
+    remove_legacy_keys(LEGACY_PREFERENCES_POSTCARD_KEY, PREFERENCES_KEY);
+    Ok(())
 }
 
 pub async fn load_initial_data() -> (Vec<Solve>, Preferences) {
@@ -941,8 +948,7 @@ pub async fn save_solves(solves: Vec<Solve>) -> Result<(), String> {
 }
 
 pub async fn save_preferences(preferences: &Preferences) -> Result<(), String> {
-    let compact = CompactPreferences::try_from(preferences)?;
-    save_postcard(PREFERENCES_POSTCARD_KEY, &compact).await
+    save_preferences_async(preferences).await
 }
 
 /// Removes only the solve history. Preferences and saved algorithms remain untouched.
@@ -964,7 +970,13 @@ pub async fn clear_solves() -> Result<(), String> {
 pub async fn clear_all_data() -> Result<(), String> {
     idb_clear().await.map_err(|error| format!("保存データをすべて削除できません: {error:?}"))?;
     if let Ok(storage) = browser_storage() {
-        for key in [SOLVES_KEY, PREFERENCES_KEY, SOLVES_POSTCARD_KEY, PREFERENCES_POSTCARD_KEY] {
+        for key in [
+            SOLVES_KEY,
+            PREFERENCES_KEY,
+            SOLVES_POSTCARD_KEY,
+            LEGACY_PREFERENCES_POSTCARD_KEY,
+            PREFERENCES_POSTCARD_KEY,
+        ] {
             storage
                 .remove_item(key)
                 .map_err(|error| format!("旧保存データを削除できません: {error:?}"))?;
