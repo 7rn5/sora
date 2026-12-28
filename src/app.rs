@@ -530,6 +530,18 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
     let on_key_down = move |event: KeyboardEvent| {
         if phase.get_untracked() == TimerPhase::Running {
+            if !event.repeat()
+                && (event.ctrl_key() || event.meta_key())
+                && event.code() == "Enter"
+            {
+                event.prevent_default();
+                match record_phase_split(phase, started_at, phase_splits_ms, set_phase_splits_ms) {
+                    Ok(count) => set_status_message.set(format!("第{}区間を記録しました", count)),
+                    Err(message) => set_status_message.set(message.to_string()),
+                }
+                return;
+            }
+
             if event.repeat()
                 || matches!(
                     event.code().as_str(),
@@ -3488,7 +3500,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                                     Err(message) => set_status_message.set(message.to_string()),
                                                                 }
                                                             }
-                                                        >"区間を記録 (Enter)"</button>
+                                                        >"区間を記録 (Ctrl + Enter)"</button>
                                                     }.into_any()
                                                 } else {
                                                     view! {}.into_any()
@@ -4798,11 +4810,11 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <span>"区間タイム分析"</span>
                                         <span class="muted-count">"区間記録がある試技のみ"</span>
                                     </div>
-                                    <p class="comparison-description">"Enterで記録した区間タイムを、各区間の平均・中央値・ベスト・ワーストで比較します。"</p>
+                                    <p class="comparison-description">"Ctrl + Enterで記録した区間タイムを、各区間の平均・中央値・ベスト・ワーストで比較します。"</p>
                                     {move || {
                                         let phases = phase_statistics();
                                         if phases.is_empty() {
-                                            view! { <div class="empty-state"><span>"区間タイムの記録がありません。計測中にEnterで区間を記録すると分析できます。"</span></div> }.into_any()
+                                            view! { <div class="empty-state"><span>"区間タイムの記録がありません。計測中にCtrl + Enterで区間を記録すると分析できます。"</span></div> }.into_any()
                                         } else {
                                             let rows = phases.into_iter().map(|phase| {
                                                 let mean = phase.mean_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
@@ -4997,10 +5009,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     </section>
                                     <section class="panel tool-card">
                                         <div class="tool-icon">"⌨"</div><h2>"キーボード操作"</h2>
-                                        <div class="shortcut-row"><span>"Space"</span><strong>"押して準備・離して開始 / 計測中に停止"</strong></div>
+                                        <div class="shortcut-row"><span>"Space"</span><strong>"400ms以上押して離すと開始 / 計測中は任意キーで停止"</strong></div>
                                         <div class="shortcut-row"><span>"Ctrl / ⌘ + 1 / 2 / 3"</span><strong>"直近の記録をOK / +2 / DNFに設定"</strong></div>
                                         <div class="shortcut-row"><span>"Alt + ← / →"</span><strong>"スクランブル履歴を切り替え"</strong></div>
-                                        <div class="shortcut-row"><span>"Enter"</span><strong>"計測中に区間タイムを記録"</strong></div>
+                                        <div class="shortcut-row"><span>"Ctrl / ⌘ + Enter"</span><strong>"計測中に区間タイムを記録"</strong></div>
                                     </section>
                                 </div>
                             </section>
