@@ -507,27 +507,40 @@ export async function soraIdbClear() {
     });
 }
 export async function soraIdbReplaceSolveChunks(chunks) {
-    const db = await soraOpenDb();
-    await new Promise((resolve, reject) => {
-        const transaction = db.transaction("records", "readwrite");
-        const store = transaction.objectStore("records");
-        const keysRequest = store.getAllKeys();
-        keysRequest.onsuccess = () => {
-            for (const key of keysRequest.result) {
-                if (typeof key === "string" && key.startsWith("sora.solves.chunk.v2.")) {
-                    store.delete(key);
+    const queueKey = "sora.solves.chunk.v2";
+    const previousWrite = soraIdbWriteQueues.get(queueKey) || Promise.resolve();
+    const currentWrite = previousWrite.catch(() => undefined).then(async () => {
+        const db = await soraOpenDb();
+        await new Promise((resolve, reject) => {
+            const transaction = db.transaction("records", "readwrite");
+            const store = transaction.objectStore("records");
+            const keysRequest = store.getAllKeys();
+            keysRequest.onsuccess = () => {
+                for (const key of keysRequest.result) {
+                    if (typeof key === "string" && key.startsWith("sora.solves.chunk.v2.")) {
+                        store.delete(key);
+                    }
                 }
-            }
-            for (let index = 0; index < chunks.length; index += 1) {
-                store.put(chunks[index], "sora.solves.chunk.v2." + index);
-            }
-            store.put(chunks.length, "sora.solves.chunks.v2");
-        };
-        keysRequest.onerror = () => transaction.abort();
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error || new Error("履歴チャンクの保存に失敗しました"));
-        transaction.onabort = () => reject(transaction.error || new Error("履歴チャンクの保存が中断されました"));
+                for (let index = 0; index < chunks.length; index += 1) {
+                    store.put(chunks[index], "sora.solves.chunk.v2." + index);
+                }
+                store.put(chunks.length, "sora.solves.chunks.v2");
+            };
+            keysRequest.onerror = () => transaction.abort();
+            transaction.oncomplete = () => resolve();
+            transaction.onerror = () => reject(transaction.error || new Error("履歴チャンクの保存に失敗しました"));
+            transaction.onabort = () => reject(transaction.error || new Error("履歴チャンクの保存が中断されました"));
+        });
     });
+
+    soraIdbWriteQueues.set(queueKey, currentWrite);
+    try {
+        await currentWrite;
+    } finally {
+        if (soraIdbWriteQueues.get(queueKey) === currentWrite) {
+            soraIdbWriteQueues.delete(queueKey);
+        }
+    }
 }
 export async function soraIdbEstimate() {
     const db = await soraOpenDb();
