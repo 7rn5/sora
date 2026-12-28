@@ -13,7 +13,7 @@ use solve_actions::*;
 
 use crate::export;
 use crate::models::{BackupDocument, Penalty, SavedAlgorithm, SavedScramble, Session, Solve};
-use crate::preferences::{Preferences, TimerElementPosition};
+use crate::preferences::Preferences;
 use crate::scramble::{self, PuzzleChoice, PUZZLES};
 use crate::stats;
 use crate::storage;
@@ -3489,8 +3489,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 class:time-hold-ready=move || phase.get() == TimerPhase::Armed && hold_ready.get()
                                                 class:time-running=move || phase.get() == TimerPhase::Running
                                                 class:time-inspection=move || phase.get() == TimerPhase::Inspection
-                                                class:time-inspection-warning=move || (phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get())) && inspection_elapsed_ms.get() >= 8_000.0 && inspection_elapsed_ms.get() < 12_000.0
-                                                class:time-inspection-critical=move || (phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get())) && inspection_elapsed_ms.get() >= 12_000.0 && inspection_elapsed_ms.get() < 15_000.0
+                                                class:time-inspection-warning=move || { let elapsed = inspection_elapsed_ms.get(); (phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get())) && (8_000.0..12_000.0).contains(&elapsed) }
+                                                class:time-inspection-critical=move || { let elapsed = inspection_elapsed_ms.get(); (phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get())) && (12_000.0..15_000.0).contains(&elapsed) }
                                                 class:time-inspection-over=move || (phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get())) && inspection_elapsed_ms.get() >= 15_000.0
                                             >
                                                 {timer_display}
