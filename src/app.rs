@@ -3250,6 +3250,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
                 <div
                     class="main-content"
+                    on:contextmenu=move |event: MouseEvent| event.prevent_default()
                     on:pointerdown=move |event: PointerEvent| {
                         if active_page.get_untracked() != Page::Timer
                             || !event.is_primary()
