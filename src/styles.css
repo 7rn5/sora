@@ -2856,3 +2856,208 @@ body * {
 }
 
 
+
+
+/* Timer interaction: clear 400ms hold readiness and visible inspection warnings. */
+.time-readout.time-armed {
+  color: var(--warning);
+}
+
+.time-readout.time-hold-ready {
+  color: var(--success);
+  text-shadow: 0 0 28px color-mix(in srgb, var(--success) 28%, transparent);
+}
+
+.time-readout.time-inspection-warning {
+  color: var(--warning);
+}
+
+.time-readout.time-inspection-critical {
+  color: var(--danger);
+  animation: sora-inspection-pulse 620ms ease-in-out infinite alternate;
+}
+
+.time-readout.time-inspection-over {
+  color: var(--danger);
+  text-shadow: 0 0 24px color-mix(in srgb, var(--danger) 28%, transparent);
+}
+
+.inspection-alert {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 7px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.inspection-alert-warning {
+  color: var(--warning);
+}
+
+.inspection-alert-critical,
+.inspection-alert-dnf {
+  color: var(--danger);
+}
+
+@keyframes sora-inspection-pulse {
+  from { opacity: .72; }
+  to { opacity: 1; }
+}
+
+/* While the timer is running, fade the surrounding interface away and center the time. */
+.app-shell.timer-focus .topbar {
+  height: 0;
+  min-height: 0;
+  flex-basis: 0;
+  padding-block: 0;
+  border-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  overflow: hidden;
+  transition: height 180ms ease, flex-basis 180ms ease, opacity 180ms ease, visibility 0s linear 180ms;
+}
+
+.app-shell.timer-focus .workspace,
+.app-shell.timer-focus .workspace.nav-expanded {
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.app-shell.timer-focus .left-rail {
+  position: absolute;
+  width: 0;
+  min-width: 0;
+  height: 0;
+  opacity: 0;
+  visibility: hidden;
+  overflow: hidden;
+  transition: opacity 180ms ease, visibility 0s linear 180ms;
+}
+
+.app-shell.timer-focus .mobile-bottom-nav,
+.app-shell.timer-focus .timer-page-heading,
+.app-shell.timer-focus .event-selector,
+.app-shell.timer-focus .side-stack,
+.app-shell.timer-focus .topbar-status {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  visibility: hidden;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 180ms ease, visibility 0s linear 180ms;
+}
+
+.app-shell.timer-focus .main-content {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+
+.app-shell.timer-focus .timer-view,
+.app-shell.timer-focus .timer-grid {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  gap: 0;
+}
+
+.app-shell.timer-focus .timer-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell.timer-focus .timer-panel {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--app-bg);
+}
+
+.app-shell.timer-focus .timer-panel > .panel-topline,
+.app-shell.timer-focus .timer-panel .storage-save-error,
+.app-shell.timer-focus .timer-panel .timer-layout-scramble-tools,
+.app-shell.timer-focus .timer-panel .timer-layout-scramble,
+.app-shell.timer-focus .timer-panel .timer-layout-stats,
+.app-shell.timer-focus .timer-panel .timer-layout-status,
+.app-shell.timer-focus .timer-panel .timer-layout-penalty,
+.app-shell.timer-focus .timer-panel .timer-layout-diagram,
+.app-shell.timer-focus .timer-panel .timer-layout-metronome,
+.app-shell.timer-focus .timer-panel .timer-layout-splits,
+.app-shell.timer-focus .timer-panel .timer-layout-controls {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 180ms ease, visibility 0s linear 180ms;
+}
+
+.app-shell.timer-focus .timer-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.app-shell.timer-focus .timer-layout-timer {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: auto;
+  max-width: 100%;
+  pointer-events: none;
+}
+
+.app-shell.timer-focus .time-readout {
+  margin: 0;
+  padding: 0;
+  font-size: clamp(72px, 16vw, min(32vh, 300px));
+  line-height: 1.05;
+  letter-spacing: -.055em;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .app-shell.timer-focus .workspace,
+  .app-shell.timer-focus .workspace.nav-expanded {
+    height: 100dvh;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .app-shell.timer-focus .mobile-bottom-nav {
+    display: none;
+  }
+
+  .app-shell.timer-focus .main-content {
+    padding: 0;
+  }
+
+  .app-shell.timer-focus .time-readout {
+    font-size: clamp(64px, 18vw, min(30vh, 220px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .time-readout.time-inspection-critical {
+    animation: none;
+  }
+
+  .app-shell.timer-focus *,
+  .app-shell.timer-focus *::before,
+  .app-shell.timer-focus *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
