@@ -139,6 +139,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let tick_previous_inspection_elapsed = inspection_elapsed_ms;
     let tick_inspection_started = inspection_started_at;
     let tick_armed_started_at = armed_started_at_ms;
+    let tick_armed_from_inspection = armed_from_inspection;
     let tick_hold_ready = hold_ready;
     let tick_set_hold_ready = set_hold_ready;
     let tick_set_status_message = set_status_message;
@@ -189,11 +190,48 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 }
             }
             TimerPhase::Armed => {
-                let ready = timer::hold_is_ready(tick_armed_started_at.get_untracked(), now);
-                if tick_hold_ready.get_untracked() != ready {
-                    tick_set_hold_ready.set(ready);
-                    if ready {
-                        tick_set_status_message.set("準備完了・離すと計測開始".to_string());
+                if tick_armed_from_inspection.get_untracked() {
+                    let previous_spent = tick_previous_inspection_elapsed.get_untracked();
+                    let spent = timer::elapsed_since(tick_inspection_started.get_untracked(), now);
+                    if tick_preferences.get_untracked().inspection_vibration_enabled {
+                        let vibration_duration = if previous_spent < 12_000.0 && spent >= 12_000.0 {
+                            Some(80)
+                        } else if previous_spent < 8_000.0 && spent >= 8_000.0 {
+                            Some(45)
+                        } else {
+                            None
+                        };
+                        if let (Some(duration), Some(window)) = (vibration_duration, web_sys::window()) {
+                            let _ = window.navigator().vibrate_with_duration(duration);
+                        }
+                    }
+                    tick_inspection_elapsed.set(spent);
+                    if spent >= 17_000.0 {
+                        append_solve(
+                            tick_solves,
+                            tick_set_solves,
+                            set_solve_storage_error,
+                            0,
+                            tick_scramble.get_untracked(),
+                            tick_selected_puzzle.get_untracked().key.to_string(),
+                            tick_preferences.get_untracked().active_session_id.clone(),
+                            Penalty::Dnf,
+                            Vec::new(),
+                        );
+                        tick_set_pending.set(Penalty::Dnf);
+                        tick_set_phase.set(TimerPhase::Stopped);
+                        tick_set_hold_ready.set(false);
+                        tick_set_status_message.set("インスペクション DNF".to_string());
+                    }
+                }
+
+                if tick_phase.get_untracked() == TimerPhase::Armed {
+                    let ready = timer::hold_is_ready(tick_armed_started_at.get_untracked(), now);
+                    if tick_hold_ready.get_untracked() != ready {
+                        tick_set_hold_ready.set(ready);
+                        if ready {
+                            tick_set_status_message.set("準備完了・離すと計測開始".to_string());
+                        }
                     }
                 }
             }
@@ -2158,6 +2196,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
     let timer_display = move || match phase.get() {
         TimerPhase::Inspection => timer::format_inspection(inspection_elapsed_ms.get()),
+        TimerPhase::Armed if armed_from_inspection.get() => timer::format_inspection(inspection_elapsed_ms.get()),
         TimerPhase::Armed => "0.00".to_string(),
         TimerPhase::Stopped if pending_penalty.get() == Penalty::Dnf => "DNF".to_string(),
         _ => timer::format_time_ms(elapsed_ms.get().max(0.0) as u64),
@@ -3415,8 +3454,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             </div></div>
                                             <div class="timer-layout-item timer-layout-status" style=move || timer_layout_style(&preferences.get(), "status")><div class="timer-status" role="status" aria-live="polite">
                                                 <span class="status-line"></span>
-                                                <span>{move || if phase.get() == TimerPhase::Inspection { "インスペクション".to_string() } else { status_message.get() }}</span>
-                                                {move || if phase.get() == TimerPhase::Inspection {
+                                                <span>{move || if phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get()) { "インスペクション".to_string() } else { status_message.get() }}</span>
+                                                {move || if phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get()) {
                                                     let elapsed = inspection_elapsed_ms.get();
                                                     if elapsed >= 17_000.0 {
                                                         view! { <span class="inspection-alert inspection-alert-dnf">"DNF"</span> }.into_any()
@@ -3437,9 +3476,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 class:time-hold-ready=move || phase.get() == TimerPhase::Armed && hold_ready.get()
                                                 class:time-running=move || phase.get() == TimerPhase::Running
                                                 class:time-inspection=move || phase.get() == TimerPhase::Inspection
-                                                class:time-inspection-warning=move || phase.get() == TimerPhase::Inspection && inspection_elapsed_ms.get() >= 8_000.0 && inspection_elapsed_ms.get() < 12_000.0
-                                                class:time-inspection-critical=move || phase.get() == TimerPhase::Inspection && inspection_elapsed_ms.get() >= 12_000.0 && inspection_elapsed_ms.get() < 15_000.0
-                                                class:time-inspection-over=move || phase.get() == TimerPhase::Inspection && inspection_elapsed_ms.get() >= 15_000.0
+                                                class:time-inspection-warning=move || (phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get())) && inspection_elapsed_ms.get() >= 8_000.0 && inspection_elapsed_ms.get() < 12_000.0
+                                                class:time-inspection-critical=move || (phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get())) && inspection_elapsed_ms.get() >= 12_000.0 && inspection_elapsed_ms.get() < 15_000.0
+                                                class:time-inspection-over=move || (phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get())) && inspection_elapsed_ms.get() >= 15_000.0
                                             >
                                                 {timer_display}
                                             </div></div>
