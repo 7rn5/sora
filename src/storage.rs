@@ -7,8 +7,13 @@ use wasm_bindgen::prelude::*;
 const SOLVES_KEY: &str = "sora.solves.v1";
 const PREFERENCES_KEY: &str = "sora.preferences.v1";
 const SOLVES_POSTCARD_KEY: &str = "sora.solves.postcard.v1";
-const PREFERENCES_POSTCARD_KEY: &str = "sora.preferences.postcard.v1";
+const LEGACY_PREFERENCES_POSTCARD_KEY: &str = "sora.preferences.postcard.v1";
+const SOLVES_CHUNK_PREFIX: &str = "sora.solves.chunk.v2.";
+const SOLVES_CHUNK_COUNT_KEY: &str = "sora.solves.chunks.v2";
+const PREFERENCES_POSTCARD_KEY: &str = "sora.preferences.postcard.v2";
 const STORAGE_FORMAT_VERSION: u8 = 1;
+const PREFERENCES_STORAGE_VERSION: u8 = 2;
+const MAX_SOLVES_PER_CHUNK: usize = 100;
 
 #[derive(Serialize, Deserialize)]
 struct CompactSolve {
@@ -26,6 +31,13 @@ struct CompactSolve {
 #[derive(Serialize, Deserialize)]
 struct CompactSolveHistory {
     version: u8,
+    solves: Vec<CompactSolve>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct CompactSolveChunk {
+    version: u8,
+    index: u32,
     solves: Vec<CompactSolve>,
 }
 
@@ -68,6 +80,131 @@ struct CompactPreferences {
     preferences: Preferences,
     saved_scrambles: Vec<CompactSavedScramble>,
     saved_algorithms: Vec<CompactSavedAlgorithm>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct LegacyCompactPreferences<P> {
+    version: u8,
+    preferences: P,
+    saved_scrambles: Vec<CompactSavedScramble>,
+    saved_algorithms: Vec<CompactSavedAlgorithm>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct LegacyPreferencesWithScale {
+    background_color: String,
+    surface_color: String,
+    text_color: String,
+    muted_color: String,
+    accent_color: String,
+    border_color: String,
+    timer_color: String,
+    scramble_color: String,
+    timer_surface_color: String,
+    button_color: String,
+    button_text_color: String,
+    selection_color: String,
+    success_color: String,
+    warning_color: String,
+    danger_color: String,
+    inspection_enabled: bool,
+    inspection_vibration_enabled: bool,
+    metronome_vibration_enabled: bool,
+    metronome_bpm: u16,
+    compact_mode: bool,
+    show_scramble_diagram: bool,
+    timer_background: Option<String>,
+    image_orientation: String,
+    sessions: Vec<crate::models::Session>,
+    saved_scrambles: Vec<SavedScramble>,
+    saved_algorithms: Vec<SavedAlgorithm>,
+    active_session_id: String,
+    active_puzzle_key: String,
+    target_single_ms: Option<u64>,
+    target_ao5_ms: Option<u64>,
+    daily_solve_goal: u32,
+    ui_font: String,
+    timer_font: String,
+    heading_font: String,
+    scramble_font_scale: u8,
+    timer_layout: crate::preferences::TimerLayout,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct LegacyPreferencesWithoutScale {
+    background_color: String,
+    surface_color: String,
+    text_color: String,
+    muted_color: String,
+    accent_color: String,
+    border_color: String,
+    timer_color: String,
+    scramble_color: String,
+    timer_surface_color: String,
+    button_color: String,
+    button_text_color: String,
+    selection_color: String,
+    success_color: String,
+    warning_color: String,
+    danger_color: String,
+    inspection_enabled: bool,
+    inspection_vibration_enabled: bool,
+    metronome_vibration_enabled: bool,
+    metronome_bpm: u16,
+    compact_mode: bool,
+    show_scramble_diagram: bool,
+    timer_background: Option<String>,
+    image_orientation: String,
+    sessions: Vec<crate::models::Session>,
+    saved_scrambles: Vec<SavedScramble>,
+    saved_algorithms: Vec<SavedAlgorithm>,
+    active_session_id: String,
+    active_puzzle_key: String,
+    target_single_ms: Option<u64>,
+    target_ao5_ms: Option<u64>,
+    daily_solve_goal: u32,
+    ui_font: String,
+    timer_font: String,
+    heading_font: String,
+    timer_layout: crate::preferences::TimerLayout,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct LegacyPreferencesBeforeTimerLayout {
+    background_color: String,
+    surface_color: String,
+    text_color: String,
+    muted_color: String,
+    accent_color: String,
+    border_color: String,
+    timer_color: String,
+    scramble_color: String,
+    timer_surface_color: String,
+    button_color: String,
+    button_text_color: String,
+    selection_color: String,
+    success_color: String,
+    warning_color: String,
+    danger_color: String,
+    inspection_enabled: bool,
+    inspection_vibration_enabled: bool,
+    metronome_vibration_enabled: bool,
+    metronome_bpm: u16,
+    compact_mode: bool,
+    show_scramble_diagram: bool,
+    timer_background: Option<String>,
+    image_orientation: String,
+    sessions: Vec<crate::models::Session>,
+    saved_scrambles: Vec<SavedScramble>,
+    saved_algorithms: Vec<SavedAlgorithm>,
+    active_session_id: String,
+    active_puzzle_key: String,
+    target_single_ms: Option<u64>,
+    target_ao5_ms: Option<u64>,
+    daily_solve_goal: u32,
+    ui_font: String,
+    timer_font: String,
+    heading_font: String,
 }
 
 impl TryFrom<&Solve> for CompactSolve {
@@ -209,7 +346,7 @@ impl TryFrom<&Preferences> for CompactPreferences {
         let mut preferences = preferences.clone();
         preferences.saved_scrambles.clear();
         preferences.saved_algorithms.clear();
-        Ok(Self { version: STORAGE_FORMAT_VERSION, preferences, saved_scrambles, saved_algorithms })
+        Ok(Self { version: PREFERENCES_STORAGE_VERSION, preferences, saved_scrambles, saved_algorithms })
     }
 }
 
@@ -217,7 +354,7 @@ impl TryFrom<CompactPreferences> for Preferences {
     type Error = String;
 
     fn try_from(compact: CompactPreferences) -> Result<Self, Self::Error> {
-        if compact.version != STORAGE_FORMAT_VERSION {
+        if compact.version != PREFERENCES_STORAGE_VERSION {
             return Err(format!("未対応の設定保存形式です: {}", compact.version));
         }
         let mut preferences = compact.preferences;
@@ -369,26 +506,56 @@ export async function soraIdbClear() {
         transaction.onabort = () => reject(transaction.error || new Error("IndexedDBの全削除が中断されました"));
     });
 }
+export async function soraIdbReplaceSolveChunks(chunks) {
+    const db = await soraOpenDb();
+    await new Promise((resolve, reject) => {
+        const transaction = db.transaction("records", "readwrite");
+        const store = transaction.objectStore("records");
+        const keysRequest = store.getAllKeys();
+        keysRequest.onsuccess = () => {
+            for (const key of keysRequest.result) {
+                if (typeof key === "string" && key.startsWith("sora.solves.chunk.v2.")) {
+                    store.delete(key);
+                }
+            }
+            for (let index = 0; index < chunks.length; index += 1) {
+                store.put(chunks[index], "sora.solves.chunk.v2." + index);
+            }
+            store.put(chunks.length, "sora.solves.chunks.v2");
+        };
+        keysRequest.onerror = () => transaction.abort();
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error || new Error("履歴チャンクの保存に失敗しました"));
+        transaction.onabort = () => reject(transaction.error || new Error("履歴チャンクの保存が中断されました"));
+    });
+}
 export async function soraIdbEstimate() {
     const db = await soraOpenDb();
     const dataUsage = await new Promise((resolve, reject) => {
         const transaction = db.transaction("records", "readonly");
         const store = transaction.objectStore("records");
-        const solveRequest = store.get("sora.solves.postcard.v1");
-        const preferenceRequest = store.get("sora.preferences.postcard.v1");
-        let solveBytes = 0;
-        let preferenceBytes = 0;
-        solveRequest.onsuccess = () => {
-            const value = solveRequest.result;
-            solveBytes = ArrayBuffer.isView(value) ? value.byteLength :
-                value instanceof ArrayBuffer ? value.byteLength : 0;
+        const keysRequest = store.getAllKeys();
+        let totalBytes = 0;
+        keysRequest.onsuccess = () => {
+            const keys = keysRequest.result.filter(key =>
+                typeof key === "string" &&
+                (key.startsWith("sora.solves.chunk.v2.") ||
+                 key === "sora.solves.chunks.v2" ||
+                 key === "sora.preferences.postcard.v2" ||
+                 key === "sora.solves.postcard.v1" ||
+                 key === "sora.preferences.postcard.v1")
+            );
+            for (const key of keys) {
+                const request = store.get(key);
+                request.onsuccess = () => {
+                    const value = request.result;
+                    if (ArrayBuffer.isView(value)) totalBytes += value.byteLength;
+                    else if (value instanceof ArrayBuffer) totalBytes += value.byteLength;
+                    else if (typeof value === "number") totalBytes += 8;
+                };
+            }
         };
-        preferenceRequest.onsuccess = () => {
-            const value = preferenceRequest.result;
-            preferenceBytes = ArrayBuffer.isView(value) ? value.byteLength :
-                value instanceof ArrayBuffer ? value.byteLength : 0;
-        };
-        transaction.oncomplete = () => resolve(solveBytes + preferenceBytes);
+        transaction.oncomplete = () => resolve(totalBytes);
         transaction.onerror = () => reject(transaction.error || new Error("保存データ容量を読み取れません"));
         transaction.onabort = () => reject(transaction.error || new Error("保存データ容量の読み取りが中断されました"));
     });
@@ -413,6 +580,9 @@ extern "C" {
 
     #[wasm_bindgen(catch, js_name = soraIdbClear)]
     async fn idb_clear() -> Result<(), wasm_bindgen::JsValue>;
+
+    #[wasm_bindgen(catch, js_name = soraIdbReplaceSolveChunks)]
+    async fn idb_replace_solve_chunks(chunks: &js_sys::Array) -> Result<(), wasm_bindgen::JsValue>;
 
     #[wasm_bindgen(catch, js_name = soraIdbEstimate)]
     async fn idb_estimate() -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>;
@@ -448,6 +618,70 @@ async fn save_postcard<T: Serialize>(key: &str, value: &T) -> Result<(), String>
     write_idb_bytes(key, bytes).await
 }
 
+async fn load_chunked_solves_async() -> Result<Option<Vec<Solve>>, String> {
+    let count_value = idb_get(SOLVES_CHUNK_COUNT_KEY)
+        .await
+        .map_err(|error| format!("履歴チャンク数を読み込めません: {error:?}"))?;
+    if count_value.is_null() || count_value.is_undefined() {
+        return Ok(None);
+    }
+    let count = count_value
+        .as_f64()
+        .filter(|value| value.is_finite() && *value >= 0.0 && value.fract() == 0.0)
+        .ok_or_else(|| "履歴チャンク数が正しくありません".to_string())? as usize;
+    if count > 10_000_000 {
+        return Err("履歴チャンク数が上限を超えています".to_string());
+    }
+
+    let mut solves = Vec::new();
+    for index in 0..count {
+        let key = format!("{SOLVES_CHUNK_PREFIX}{index}");
+        let bytes = read_idb_bytes(&key)
+            .await?
+            .ok_or_else(|| format!("履歴チャンク{}が見つかりません", index + 1))?;
+        let chunk: CompactSolveChunk = postcard::from_bytes(&bytes)
+            .map_err(|error| format!("履歴チャンク{}を解析できません: {error}", index + 1))?;
+        if chunk.version != STORAGE_FORMAT_VERSION
+            || chunk.index != index as u32
+            || chunk.solves.len() > MAX_SOLVES_PER_CHUNK
+            || (index + 1 < count && chunk.solves.len() != MAX_SOLVES_PER_CHUNK)
+        {
+            return Err(format!("履歴チャンク{}の形式が正しくありません", index + 1));
+        }
+        let decoded = chunk.solves.into_iter().map(Solve::try_from).collect::<Result<Vec<_>, _>>()?;
+        solves.extend(decoded);
+    }
+    Ok(Some(solves))
+}
+
+async fn save_solves_chunked_async(solves: &[Solve]) -> Result<(), String> {
+    let chunks = solves
+        .chunks(MAX_SOLVES_PER_CHUNK)
+        .enumerate()
+        .map(|(index, solves)| {
+            let compact = solves.iter().map(CompactSolve::try_from).collect::<Result<Vec<_>, _>>()?;
+            postcard::to_allocvec(&CompactSolveChunk {
+                version: STORAGE_FORMAT_VERSION,
+                index: index as u32,
+                solves: compact,
+            })
+            .map_err(|error| format!("履歴チャンクを生成できません: {error}"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let encoded_chunks = js_sys::Array::new();
+    for chunk in chunks {
+        encoded_chunks.push(&js_sys::Uint8Array::from(chunk.as_slice()));
+    }
+    idb_replace_solve_chunks(&encoded_chunks)
+        .await
+        .map_err(|error| format!("履歴チャンクをIndexedDBへ保存できません: {error:?}"))?;
+    idb_delete(SOLVES_POSTCARD_KEY)
+        .await
+        .map_err(|error| format!("旧履歴データを整理できません: {error:?}"))?;
+    Ok(())
+}
+
 async fn migrate_old_postcard<T: for<'de> Deserialize<'de> + Serialize>(
     old_key: &str,
     new_key: &str,
@@ -481,9 +715,22 @@ fn decode_solves(history: CompactSolveHistory) -> Result<Vec<Solve>, String> {
 }
 
 async fn load_solves_async() -> Vec<Solve> {
+    match load_chunked_solves_async().await {
+        Ok(Some(solves)) => {
+            remove_legacy_keys(SOLVES_POSTCARD_KEY, SOLVES_KEY);
+            return solves;
+        }
+        Ok(None) => {}
+        Err(error) => log_storage_error("分割されたIndexedDB履歴を読み込めません", &error),
+    }
+
+    // Keep the original monolithic record until every replacement chunk is committed.
     match load_postcard::<CompactSolveHistory>(SOLVES_POSTCARD_KEY).await {
         Ok(Some(history)) => match decode_solves(history) {
             Ok(solves) => {
+                if let Err(error) = save_solves_chunked_async(&solves).await {
+                    log_storage_error("旧履歴の分割移行に失敗しました", &error);
+                }
                 remove_legacy_keys(SOLVES_POSTCARD_KEY, SOLVES_KEY);
                 return solves;
             }
@@ -501,6 +748,9 @@ async fn load_solves_async() -> Vec<Solve> {
     {
         Ok(Some(history)) => match decode_solves(history) {
             Ok(solves) => {
+                if let Err(error) = save_solves_chunked_async(&solves).await {
+                    log_storage_error("旧Postcard履歴の分割移行に失敗しました", &error);
+                }
                 remove_legacy_keys("sora.solves.postcard.v1", SOLVES_KEY);
                 return solves;
             }
@@ -512,8 +762,8 @@ async fn load_solves_async() -> Vec<Solve> {
 
     match read_legacy_json::<Vec<Solve>>(SOLVES_KEY) {
         Ok(Some(solves)) => {
-            if let Err(error) = save_solves_async(&solves).await {
-                log_storage_error("旧JSON履歴のIndexedDB移行に失敗しました", &error);
+            if let Err(error) = save_solves_chunked_async(&solves).await {
+                log_storage_error("旧JSON履歴の分割移行に失敗しました", &error);
             } else {
                 remove_legacy_keys("sora.solves.postcard.v1", SOLVES_KEY);
             }
@@ -527,40 +777,112 @@ async fn load_solves_async() -> Vec<Solve> {
     }
 }
 
+fn restore_legacy_preferences<P: Serialize>(
+    legacy: LegacyCompactPreferences<P>,
+) -> Result<Preferences, String> {
+    if legacy.version != STORAGE_FORMAT_VERSION {
+        return Err(format!("未対応の旧設定保存形式です: {}", legacy.version));
+    }
+    let mut preferences: Preferences = serde_json::from_value(
+        serde_json::to_value(legacy.preferences)
+            .map_err(|error| format!("旧設定を変換できません: {error}"))?,
+    )
+    .map_err(|error| format!("旧設定を現在の形式へ変換できません: {error}"))?;
+    preferences.saved_scrambles = legacy
+        .saved_scrambles
+        .into_iter()
+        .map(SavedScramble::try_from)
+        .collect::<Result<Vec<_>, _>>()?;
+    preferences.saved_algorithms = legacy
+        .saved_algorithms
+        .into_iter()
+        .map(SavedAlgorithm::try_from)
+        .collect::<Result<Vec<_>, _>>()?;
+    preferences.validate_for_storage()?;
+    Ok(preferences)
+}
+
+fn decode_legacy_preferences(bytes: &[u8]) -> Result<Preferences, String> {
+    if let Ok(value) = postcard::from_bytes::<CompactPreferences>(bytes) {
+        if value.version == STORAGE_FORMAT_VERSION {
+            let mut preferences = value.preferences;
+            preferences.saved_scrambles = value.saved_scrambles.into_iter()
+                .map(SavedScramble::try_from).collect::<Result<Vec<_>, _>>()?;
+            preferences.saved_algorithms = value.saved_algorithms.into_iter()
+                .map(SavedAlgorithm::try_from).collect::<Result<Vec<_>, _>>()?;
+            if preferences.validate_for_storage().is_ok() {
+                return Ok(preferences);
+            }
+        }
+    }
+    if let Ok(value) = postcard::from_bytes::<LegacyCompactPreferences<LegacyPreferencesWithScale>>(bytes) {
+        if let Ok(preferences) = restore_legacy_preferences(value) {
+            return Ok(preferences);
+        }
+    }
+    if let Ok(value) = postcard::from_bytes::<LegacyCompactPreferences<LegacyPreferencesWithoutScale>>(bytes) {
+        if let Ok(preferences) = restore_legacy_preferences(value) {
+            return Ok(preferences);
+        }
+    }
+    if let Ok(value) = postcard::from_bytes::<LegacyCompactPreferences<LegacyPreferencesBeforeTimerLayout>>(bytes) {
+        if let Ok(preferences) = restore_legacy_preferences(value) {
+            return Ok(preferences);
+        }
+    }
+    Err("既知の旧Postcard設定形式に一致しません".to_string())
+}
+
 async fn load_preferences_async() -> Preferences {
     match load_postcard::<CompactPreferences>(PREFERENCES_POSTCARD_KEY).await {
         Ok(Some(compact)) => match Preferences::try_from(compact).and_then(|preferences| {
             preferences.validate_for_storage()?;
             Ok(preferences)
         }) {
-            Ok(preferences) => {
-                remove_legacy_keys(PREFERENCES_POSTCARD_KEY, PREFERENCES_KEY);
-                return preferences;
-            }
+            Ok(preferences) => return preferences,
             Err(error) => log_storage_error("IndexedDB設定を復元できません", &error),
         },
         Ok(None) => {}
         Err(error) => log_storage_error("IndexedDB設定を読み込めません", &error),
     }
 
-    match migrate_old_postcard::<CompactPreferences>(
-        "sora.preferences.postcard.v1",
-        PREFERENCES_POSTCARD_KEY,
-    )
-    .await
-    {
-        Ok(Some(compact)) => match Preferences::try_from(compact).and_then(|preferences| {
-            preferences.validate_for_storage()?;
-            Ok(preferences)
-        }) {
+    match read_idb_bytes(LEGACY_PREFERENCES_POSTCARD_KEY).await {
+        Ok(Some(bytes)) => match decode_legacy_preferences(&bytes) {
             Ok(preferences) => {
-                remove_legacy_keys("sora.preferences.postcard.v1", PREFERENCES_KEY);
+                match save_preferences_async(&preferences).await {
+                    Ok(()) => {
+                        if let Err(error) = idb_delete(LEGACY_PREFERENCES_POSTCARD_KEY).await {
+                            log_storage_error("旧IndexedDB設定を整理できません", &format!("{error:?}"));
+                        }
+                        remove_legacy_keys(LEGACY_PREFERENCES_POSTCARD_KEY, PREFERENCES_KEY);
+                    }
+                    Err(error) => log_storage_error("旧設定の移行に失敗しました", &error),
+                }
                 return preferences;
             }
-            Err(error) => log_storage_error("旧Postcard設定を復元できません", &error),
+            Err(error) => log_storage_error("旧IndexedDB設定を復元できません", &error),
         },
         Ok(None) => {}
-        Err(error) => log_storage_error("旧Postcard設定の移行に失敗しました", &error),
+        Err(error) => log_storage_error("旧IndexedDB設定を読み込めません", &error),
+    }
+
+    let legacy_local = browser_storage().and_then(|storage| {
+        storage
+            .get_item(LEGACY_PREFERENCES_POSTCARD_KEY)
+            .map_err(|error| format!("旧Postcard設定を読み込めません: {error:?}"))
+    });
+    if let Ok(Some(encoded)) = legacy_local {
+        match decode_legacy_base64(&encoded).and_then(|bytes| decode_legacy_preferences(&bytes)) {
+            Ok(preferences) => {
+                if let Err(error) = save_preferences_async(&preferences).await {
+                    log_storage_error("旧LocalStorage設定の移行に失敗しました", &error);
+                } else {
+                    remove_legacy_keys(LEGACY_PREFERENCES_POSTCARD_KEY, PREFERENCES_KEY);
+                }
+                return preferences;
+            }
+            Err(error) => log_storage_error("旧LocalStorage設定を復元できません", &error),
+        }
     }
 
     let mut preferences = match read_legacy_json::<Preferences>(PREFERENCES_KEY) {
@@ -583,19 +905,13 @@ async fn load_preferences_async() -> Preferences {
     if let Err(error) = save_preferences_async(&preferences).await {
         log_storage_error("旧JSON設定のIndexedDB移行に失敗しました", &error);
     } else {
-        remove_legacy_keys("sora.preferences.postcard.v1", PREFERENCES_KEY);
+        remove_legacy_keys(LEGACY_PREFERENCES_POSTCARD_KEY, PREFERENCES_KEY);
     }
     preferences
 }
 
 async fn save_solves_async(solves: &[Solve]) -> Result<(), String> {
-    let compact_solves =
-        solves.iter().map(CompactSolve::try_from).collect::<Result<Vec<_>, _>>()?;
-    save_postcard(
-        SOLVES_POSTCARD_KEY,
-        &CompactSolveHistory { version: STORAGE_FORMAT_VERSION, solves: compact_solves },
-    )
-    .await
+    save_solves_chunked_async(solves).await
 }
 
 async fn save_preferences_async(preferences: &Preferences) -> Result<(), String> {
@@ -608,11 +924,7 @@ pub async fn load_initial_data() -> (Vec<Solve>, Preferences) {
 }
 
 pub async fn save_solves(solves: Vec<Solve>) -> Result<(), String> {
-    let compact_solves =
-        solves.iter().map(CompactSolve::try_from).collect::<Result<Vec<_>, _>>()?;
-    drop(solves);
-    let value = CompactSolveHistory { version: STORAGE_FORMAT_VERSION, solves: compact_solves };
-    save_postcard(SOLVES_POSTCARD_KEY, &value).await
+    save_solves_chunked_async(&solves).await
 }
 
 pub async fn save_preferences(preferences: &Preferences) -> Result<(), String> {
@@ -622,9 +934,12 @@ pub async fn save_preferences(preferences: &Preferences) -> Result<(), String> {
 
 /// Removes only the solve history. Preferences and saved algorithms remain untouched.
 pub async fn clear_solves() -> Result<(), String> {
+    idb_replace_solve_chunks(&js_sys::Array::new())
+        .await
+        .map_err(|error| format!("分割履歴データを削除できません: {error:?}"))?;
     idb_delete(SOLVES_POSTCARD_KEY)
         .await
-        .map_err(|error| format!("履歴データを削除できません: {error:?}"))?;
+        .map_err(|error| format!("旧履歴データを削除できません: {error:?}"))?;
     if let Ok(storage) = browser_storage() {
         let _ = storage.remove_item(SOLVES_KEY);
         let _ = storage.remove_item(SOLVES_POSTCARD_KEY);
