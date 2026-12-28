@@ -1,5 +1,11 @@
 use crate::models::Penalty;
 
+/// Minimum hold duration before a release can start inspection or a solve.
+pub const HOLD_DURATION_MS: f64 = 400.0;
+
+/// Ignore stop input briefly after a new solve starts to prevent accidental stops.
+pub const STOP_GUARD_MS: f64 = 250.0;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TimerPhase {
     #[default]
@@ -14,8 +20,8 @@ pub enum TimerPhase {
 /// The recorded duration is always derived from performance.now(), never from this interval.
 pub fn refresh_interval_ms(phase: TimerPhase) -> i32 {
     match phase {
-        TimerPhase::Running | TimerPhase::Inspection => 16,
-        TimerPhase::Idle | TimerPhase::Armed | TimerPhase::Stopped => 250,
+        TimerPhase::Armed | TimerPhase::Running | TimerPhase::Inspection => 16,
+        TimerPhase::Idle | TimerPhase::Stopped => 250,
     }
 }
 
@@ -31,6 +37,16 @@ pub fn elapsed_since(started_at_ms: f64, now_ms: f64) -> f64 {
     } else {
         0.0
     }
+}
+
+/// Returns true after the required hold duration has elapsed.
+pub fn hold_is_ready(armed_at_ms: f64, now_ms: f64) -> bool {
+    elapsed_since(armed_at_ms, now_ms) >= HOLD_DURATION_MS
+}
+
+/// Returns whether a running timer may be stopped without triggering the start guard.
+pub fn stop_is_allowed(started_at_ms: f64, now_ms: f64) -> bool {
+    elapsed_since(started_at_ms, now_ms) >= STOP_GUARD_MS
 }
 
 pub fn format_time_ms(milliseconds: u64) -> String {
@@ -160,11 +176,23 @@ mod tests {
 
     #[test]
     fn refresh_interval_is_fast_only_while_timing() {
+        assert_eq!(refresh_interval_ms(TimerPhase::Armed), 16);
         assert_eq!(refresh_interval_ms(TimerPhase::Running), 16);
         assert_eq!(refresh_interval_ms(TimerPhase::Inspection), 16);
         assert_eq!(refresh_interval_ms(TimerPhase::Idle), 250);
-        assert_eq!(refresh_interval_ms(TimerPhase::Armed), 250);
         assert_eq!(refresh_interval_ms(TimerPhase::Stopped), 250);
+    }
+
+    #[test]
+    fn hold_and_stop_guards_use_monotonic_elapsed_time() {
+        assert!(!hold_is_ready(100.0, 499.9));
+        assert!(hold_is_ready(100.0, 500.0));
+        assert!(!hold_is_ready(100.0, 99.0));
+        assert!(!hold_is_ready(f64::NAN, 1_000.0));
+
+        assert!(!stop_is_allowed(100.0, 349.9));
+        assert!(stop_is_allowed(100.0, 350.0));
+        assert!(!stop_is_allowed(100.0, 99.0));
     }
 
     #[test]
