@@ -154,18 +154,6 @@ fn restore_legacy_preferences<P: Serialize>(
 }
 
 pub(super) fn decode(bytes: &[u8]) -> Result<Preferences, String> {
-    if let Ok(value) = postcard::from_bytes::<CompactPreferences>(bytes) {
-        if value.version == STORAGE_FORMAT_VERSION {
-            let mut preferences = value.preferences;
-            preferences.saved_scrambles = value.saved_scrambles.into_iter()
-                .map(SavedScramble::try_from).collect::<Result<Vec<_>, _>>()?;
-            preferences.saved_algorithms = value.saved_algorithms.into_iter()
-                .map(SavedAlgorithm::try_from).collect::<Result<Vec<_>, _>>()?;
-            if preferences.validate_for_storage().is_ok() {
-                return Ok(preferences);
-            }
-        }
-    }
     if let Ok(value) = postcard::from_bytes::<LegacyCompactPreferences<LegacyPreferencesWithScale>>(bytes) {
         if let Ok(preferences) = restore_legacy_preferences(value) {
             return Ok(preferences);
@@ -178,6 +166,17 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Preferences, String> {
     }
     if let Ok(value) = postcard::from_bytes::<LegacyCompactPreferences<LegacyPreferencesBeforeTimerLayout>>(bytes) {
         if let Ok(preferences) = restore_legacy_preferences(value) {
+            return Ok(preferences);
+        }
+    }
+    if let Ok(value) = postcard::from_bytes::<CompactPreferences>(bytes) {
+        if value.version == STORAGE_FORMAT_VERSION {
+            let mut preferences = value.preferences;
+            preferences.saved_scrambles = value.saved_scrambles.into_iter()
+                .map(SavedScramble::try_from).collect::<Result<Vec<_>, _>>()?;
+            preferences.saved_algorithms = value.saved_algorithms.into_iter()
+                .map(SavedAlgorithm::try_from).collect::<Result<Vec<_>, _>>()?;
+            preferences.validate_for_storage()?;
             return Ok(preferences);
         }
     }
