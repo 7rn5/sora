@@ -5062,7 +5062,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     </section>
                                     <section class="panel tool-card">
                                         <div class="tool-icon">"⌨"</div><h2>"キーボード操作"</h2>
-                                        <div class="shortcut-row"><span>"Space"</span><strong>"400ms以上押して離すと開始 / 計測中は任意キーで停止"</strong></div>
+                                        <div class="shortcut-row"><span>"Space"</span><strong>"400ms以上押して離すと開始 / 計測中はCtrl + Enter以外のキーで停止"</strong></div>
                                         <div class="shortcut-row"><span>"Ctrl / ⌘ + 1 / 2 / 3"</span><strong>"直近の記録をOK / +2 / DNFに設定"</strong></div>
                                         <div class="shortcut-row"><span>"Alt + ← / →"</span><strong>"スクランブル履歴を切り替え"</strong></div>
                                         <div class="shortcut-row"><span>"Ctrl / ⌘ + Enter"</span><strong>"計測中に区間タイムを記録"</strong></div>
