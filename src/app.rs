@@ -3491,7 +3491,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 class:time-inspection=move || phase.get() == TimerPhase::Inspection
                                                 class:time-inspection-warning=move || { let elapsed = inspection_elapsed_ms.get(); (phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get())) && (8_000.0..12_000.0).contains(&elapsed) }
                                                 class:time-inspection-critical=move || { let elapsed = inspection_elapsed_ms.get(); (phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get())) && (12_000.0..15_000.0).contains(&elapsed) }
-                                                class:time-inspection-over=move || (phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get())) && inspection_elapsed_ms.get() >= 15_000.0
+                                                class:time-inspection-over=move || { let elapsed = inspection_elapsed_ms.get(); (phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get())) && (15_000.0..f64::INFINITY).contains(&elapsed) }
                                             >
                                                 {timer_display}
                                             </div></div>
