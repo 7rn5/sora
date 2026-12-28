@@ -5,7 +5,7 @@ mod liquid_glass;
 mod navigation;
 mod solve_actions;
 use helpers::*;
-use keyboard::is_interactive_target;
+use keyboard::{is_interactive_element, is_interactive_target};
 use layout::{timer_layout_preview_style, timer_layout_style};
 use liquid_glass::LiquidGlassCanvas;
 use navigation::{mobile_nav_key_at_point, mobile_nav_key_from_event, MobileTabIcon};
@@ -61,6 +61,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let (inspection_started_at, set_inspection_started_at) = signal(0.0_f64);
     let (inspection_elapsed_ms, set_inspection_elapsed_ms) = signal(0.0_f64);
     let (armed_from_inspection, set_armed_from_inspection) = signal(false);
+    let (armed_started_at_ms, set_armed_started_at_ms) = signal(0.0_f64);
+    let (hold_ready, set_hold_ready) = signal(false);
+    let (pointer_armed_id, set_pointer_armed_id) = signal(None::<i32>);
     let (pending_penalty, set_pending_penalty) = signal(Penalty::None);
     let (active_page, set_active_page) = signal(Page::Timer);
     let (mobile_nav_pressed, set_mobile_nav_pressed) = signal(String::new());
@@ -135,6 +138,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let tick_inspection_elapsed = set_inspection_elapsed_ms;
     let tick_previous_inspection_elapsed = inspection_elapsed_ms;
     let tick_inspection_started = inspection_started_at;
+    let tick_armed_started_at = armed_started_at_ms;
+    let tick_hold_ready = hold_ready;
+    let tick_set_hold_ready = set_hold_ready;
+    let tick_set_status_message = set_status_message;
     let tick_scramble = scramble;
     let tick_selected_puzzle = selected_puzzle;
     let tick_preferences = preferences;
@@ -181,6 +188,15 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     tick_set_metronome_beat.set(0);
                 }
             }
+            TimerPhase::Armed => {
+                let ready = timer::hold_is_ready(tick_armed_started_at.get_untracked(), now);
+                if tick_hold_ready.get_untracked() != ready {
+                    tick_set_hold_ready.set(ready);
+                    if ready {
+                        tick_set_status_message.set("準備完了・離すと計測開始".to_string());
+                    }
+                }
+            }
             TimerPhase::Inspection => {
                 last_metronome_beat = None;
                 tick_set_metronome_beat.set(0);
@@ -214,6 +230,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     );
                     tick_set_pending.set(Penalty::Dnf);
                     tick_set_phase.set(TimerPhase::Stopped);
+                    tick_set_status_message.set("インスペクション DNF".to_string());
                 }
             }
             _ => {
@@ -405,173 +422,63 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
     };
 
-    let on_key_down = move |event: KeyboardEvent| {
-        if is_interactive_target(&event) {
+    let stop_timer = move || {
+        if phase.get_untracked() != TimerPhase::Running {
             return;
         }
-        if event.alt_key()
-            && !event.repeat()
-            && matches!(event.code().as_str(), "ArrowLeft" | "ArrowRight")
-        {
-            if matches!(
-                phase.get_untracked(),
-                TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
-            ) {
-                return;
-            }
-            let history = scramble_history.get_untracked();
-            let index = scramble_history_index.get_untracked();
-            let next_index = if event.code() == "ArrowLeft" {
-                index.saturating_sub(1)
-            } else {
-                (index + 1).min(history.len().saturating_sub(1))
-            };
-            if let Some(previous) = history.get(next_index) {
-                set_scramble_history_index.set(next_index);
-                set_scramble.set(previous.clone());
-                set_status_message.set("スクランブル履歴を切り替えました".to_string());
-            }
-            event.prevent_default();
+        let now = browser_now();
+        if !timer::stop_is_allowed(started_at.get_untracked(), now) {
             return;
         }
-        if (event.ctrl_key() || event.meta_key())
-            && !event.repeat()
-            && matches!(
-                event.code().as_str(),
-                "Digit1" | "Digit2" | "Digit3" | "Numpad1" | "Numpad2" | "Numpad3"
-            )
-        {
-            let is_editable_target = event
-                .target()
-                .and_then(|target| target.dyn_into::<Element>().ok())
-                .is_some_and(|target| {
-                    matches!(target.tag_name().as_str(), "INPUT" | "TEXTAREA" | "SELECT")
-                        || target
-                            .get_attribute("contenteditable")
-                            .is_some_and(|value| value != "false")
-                });
-            if !is_editable_target
-                && !matches!(
-                    phase.get_untracked(),
-                    TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
-                )
-            {
-                let penalty = match event.code().as_str() {
-                    "Digit1" | "Numpad1" => Penalty::None,
-                    "Digit2" | "Numpad2" => Penalty::PlusTwo,
-                    _ => Penalty::Dnf,
-                };
-                let active_session_id = preferences.get_untracked().active_session_id;
-                let active_puzzle_key = selected_puzzle.get_untracked().key;
-                let latest_id = solves
-                    .get_untracked()
-                    .iter()
-                    .rev()
-                    .find(|solve| {
-                        solve.session_id == active_session_id
-                            && solve.puzzle_key == active_puzzle_key
-                    })
-                    .map(|solve| solve.id);
-                if let Some(solve_id) = latest_id {
-                    update_solve_penalty(
-                        solves,
-                        set_solves,
-                        set_solve_storage_error,
-                        solve_id,
-                        penalty,
-                    );
-                    let penalty_label = match penalty {
-                        Penalty::None => "OK",
-                        Penalty::PlusTwo => "+2",
-                        Penalty::Dnf => "DNF",
-                    };
-                    set_status_message.set(format!("直近の記録に{}を設定しました", penalty_label));
-                } else {
-                    set_status_message.set("変更できる記録がありません".to_string());
-                }
-            }
-            event.prevent_default();
+        let duration = timer::elapsed_since(started_at.get_untracked(), now) as u64;
+        set_hold_ready.set(false);
+        if duration == 0 {
+            set_elapsed_ms.set(0.0);
+            set_phase.set(TimerPhase::Stopped);
+            set_status_message.set("0秒の記録は保存できません".to_string());
             return;
         }
-        if event.code() == "Enter"
-            && !event.repeat()
-            && phase.get_untracked() == TimerPhase::Running
-        {
-            let is_editable_target = event
-                .target()
-                .and_then(|target| target.dyn_into::<Element>().ok())
-                .is_some_and(|target| {
-                    matches!(target.tag_name().as_str(), "INPUT" | "TEXTAREA" | "SELECT")
-                        || target
-                            .get_attribute("contenteditable")
-                            .is_some_and(|value| value != "false")
-                });
-            if !is_editable_target {
-                event.prevent_default();
-                match record_phase_split(phase, started_at, phase_splits_ms, set_phase_splits_ms) {
-                    Ok(count) => set_status_message.set(format!("第{}区間を記録しました", count)),
-                    Err(message) => set_status_message.set(message.to_string()),
-                }
-                return;
-            }
-        }
-
-        if event.code() != "Space" || event.repeat() {
-            return;
-        }
-        event.prevent_default();
-        match phase.get_untracked() {
-            TimerPhase::Running => {
-                let duration =
-                    timer::elapsed_since(started_at.get_untracked(), browser_now()) as u64;
-                if duration == 0 {
-                    set_elapsed_ms.set(0.0);
-                    set_phase.set(TimerPhase::Stopped);
-                    set_status_message.set("0秒の記録は保存できません".to_string());
-                } else {
-                    let is_new_personal_best = append_solve(
-                        solves,
-                        set_solves,
-                        set_solve_storage_error,
-                        duration,
-                        scramble.get_untracked(),
-                        selected_puzzle.get_untracked().key.to_string(),
-                        preferences.get_untracked().active_session_id.clone(),
-                        pending_penalty.get_untracked(),
-                        phase_splits_ms.get_untracked(),
-                    );
-                    set_elapsed_ms.set(duration as f64);
-                    set_phase.set(TimerPhase::Stopped);
-                    advance_scramble();
-                    set_status_message.set(if is_new_personal_best {
-                        "自己ベスト更新！".to_string()
-                    } else {
-                        "タイムを記録しました".to_string()
-                    });
-                }
-            }
-            TimerPhase::Idle | TimerPhase::Stopped => {
-                set_armed_from_inspection.set(false);
-                set_phase.set(TimerPhase::Armed);
-                set_status_message.set("離すと計測を開始します".to_string());
-            }
-            TimerPhase::Inspection => {
-                set_armed_from_inspection.set(true);
-                set_phase.set(TimerPhase::Armed);
-                set_status_message.set("離すと計測を開始します".to_string());
-            }
-            TimerPhase::Armed => {}
-        }
+        let is_new_personal_best = append_solve(
+            solves,
+            set_solves,
+            set_solve_storage_error,
+            duration,
+            scramble.get_untracked(),
+            selected_puzzle.get_untracked().key.to_string(),
+            preferences.get_untracked().active_session_id.clone(),
+            pending_penalty.get_untracked(),
+            phase_splits_ms.get_untracked(),
+        );
+        set_elapsed_ms.set(duration as f64);
+        set_phase.set(TimerPhase::Stopped);
+        advance_scramble();
+        set_status_message.set(if is_new_personal_best {
+            "自己ベスト更新！".to_string()
+        } else {
+            "タイムを記録しました".to_string()
+        });
     };
 
-    let on_key_up = move |event: KeyboardEvent| {
-        if event.code() != "Space" || phase.get_untracked() != TimerPhase::Armed {
+    let release_hold = move || {
+        if phase.get_untracked() != TimerPhase::Armed {
             return;
         }
-        event.prevent_default();
+        let now = browser_now();
+        let hold_elapsed = timer::elapsed_since(armed_started_at_ms.get_untracked(), now);
+        set_hold_ready.set(false);
+
+        if hold_elapsed < timer::HOLD_DURATION_MS {
+            set_phase.set(if armed_from_inspection.get_untracked() {
+                TimerPhase::Inspection
+            } else {
+                TimerPhase::Stopped
+            });
+            set_status_message.set("長押しが短いため開始しませんでした（400ms以上必要）".to_string());
+            return;
+        }
 
         if armed_from_inspection.get_untracked() {
-            let spent = timer::elapsed_since(inspection_started_at.get_untracked(), browser_now());
+            let spent = timer::elapsed_since(inspection_started_at.get_untracked(), now);
             let penalty = timer::inspection_penalty(spent);
             if penalty == Penalty::Dnf {
                 append_solve(
@@ -604,7 +511,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 });
             }
         } else if preferences.get_untracked().inspection_enabled {
-            set_inspection_started_at.set(browser_now());
+            set_inspection_started_at.set(now);
             set_inspection_elapsed_ms.set(0.0);
             set_phase.set(TimerPhase::Inspection);
             set_status_message.set("インスペクション".to_string());
@@ -621,83 +528,110 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
     };
 
-    let start_or_stop = move |_| match phase.get_untracked() {
-        TimerPhase::Running => {
-            let duration = timer::elapsed_since(started_at.get_untracked(), browser_now()) as u64;
-            if duration == 0 {
-                set_elapsed_ms.set(0.0);
-                set_phase.set(TimerPhase::Stopped);
-                set_status_message.set("0秒の記録は保存できません".to_string());
+    let on_key_down = move |event: KeyboardEvent| {
+        if phase.get_untracked() == TimerPhase::Running {
+            if event.repeat()
+                || matches!(
+                    event.code().as_str(),
+                    "ShiftLeft" | "ShiftRight" | "ControlLeft" | "ControlRight"
+                        | "AltLeft" | "AltRight" | "MetaLeft" | "MetaRight"
+                )
+            {
+                return;
+            }
+            event.prevent_default();
+            stop_timer();
+            return;
+        }
+
+        if is_interactive_target(&event) {
+            return;
+        }
+
+        if event.alt_key()
+            && !event.repeat()
+            && matches!(event.code().as_str(), "ArrowLeft" | "ArrowRight")
+        {
+            if matches!(phase.get_untracked(), TimerPhase::Armed | TimerPhase::Inspection) {
+                return;
+            }
+            let history = scramble_history.get_untracked();
+            let index = scramble_history_index.get_untracked();
+            let next_index = if event.code() == "ArrowLeft" {
+                index.saturating_sub(1)
             } else {
-                let is_new_personal_best = append_solve(
-                    solves,
-                    set_solves,
-                    set_solve_storage_error,
-                    duration,
-                    scramble.get_untracked(),
-                    selected_puzzle.get_untracked().key.to_string(),
-                    preferences.get_untracked().active_session_id.clone(),
-                    pending_penalty.get_untracked(),
-                    phase_splits_ms.get_untracked(),
-                );
-                set_elapsed_ms.set(duration as f64);
-                set_phase.set(TimerPhase::Stopped);
-                advance_scramble();
-                set_status_message.set(if is_new_personal_best {
-                    "自己ベスト更新！".to_string()
+                (index + 1).min(history.len().saturating_sub(1))
+            };
+            if let Some(previous) = history.get(next_index) {
+                set_scramble_history_index.set(next_index);
+                set_scramble.set(previous.clone());
+                set_status_message.set("スクランブル履歴を切り替えました".to_string());
+            }
+            event.prevent_default();
+            return;
+        }
+
+        if (event.ctrl_key() || event.meta_key())
+            && !event.repeat()
+            && matches!(
+                event.code().as_str(),
+                "Digit1" | "Digit2" | "Digit3" | "Numpad1" | "Numpad2" | "Numpad3"
+            )
+        {
+            if !matches!(phase.get_untracked(), TimerPhase::Armed | TimerPhase::Inspection) {
+                let penalty = match event.code().as_str() {
+                    "Digit1" | "Numpad1" => Penalty::None,
+                    "Digit2" | "Numpad2" => Penalty::PlusTwo,
+                    _ => Penalty::Dnf,
+                };
+                let active_session_id = preferences.get_untracked().active_session_id;
+                let active_puzzle_key = selected_puzzle.get_untracked().key;
+                let latest_id = solves
+                    .get_untracked()
+                    .iter()
+                    .rev()
+                    .find(|solve| {
+                        solve.session_id == active_session_id
+                            && solve.puzzle_key == active_puzzle_key
+                    })
+                    .map(|solve| solve.id);
+                if let Some(solve_id) = latest_id {
+                    update_solve_penalty(solves, set_solves, set_solve_storage_error, solve_id, penalty);
+                    let penalty_label = match penalty {
+                        Penalty::None => "OK",
+                        Penalty::PlusTwo => "+2",
+                        Penalty::Dnf => "DNF",
+                    };
+                    set_status_message.set(format!("直近の記録に{}を設定しました", penalty_label));
                 } else {
-                    "タイムを記録しました".to_string()
-                });
+                    set_status_message.set("変更できる記録がありません".to_string());
+                }
             }
+            event.prevent_default();
+            return;
         }
-        TimerPhase::Inspection => {
-            let spent = timer::elapsed_since(inspection_started_at.get_untracked(), browser_now());
-            let penalty = timer::inspection_penalty(spent);
-            if penalty == Penalty::Dnf {
-                append_solve(
-                    solves,
-                    set_solves,
-                    set_solve_storage_error,
-                    0,
-                    scramble.get_untracked(),
-                    selected_puzzle.get_untracked().key.to_string(),
-                    preferences.get_untracked().active_session_id.clone(),
-                    Penalty::Dnf,
-                    Vec::new(),
-                );
-                set_phase.set(TimerPhase::Stopped);
-                set_pending_penalty.set(Penalty::Dnf);
-                set_status_message.set("インスペクション DNF".to_string());
-            } else {
-                start_timer(
-                    set_phase,
-                    set_started_at,
-                    set_elapsed_ms,
-                    set_pending_penalty,
-                    penalty,
-                    set_phase_splits_ms,
-                );
-                set_status_message.set("計測中".to_string());
+
+        if event.code() != "Space" || event.repeat() {
+            return;
+        }
+        event.prevent_default();
+        match phase.get_untracked() {
+            TimerPhase::Idle | TimerPhase::Stopped | TimerPhase::Inspection => {
+                set_armed_from_inspection.set(phase.get_untracked() == TimerPhase::Inspection);
+                set_armed_started_at_ms.set(browser_now());
+                set_hold_ready.set(false);
+                set_phase.set(TimerPhase::Armed);
+                set_status_message.set("400ms以上押し続けて、準備完了後に離してください".to_string());
             }
+            TimerPhase::Armed | TimerPhase::Running => {}
         }
-        _ => {
-            if preferences.get_untracked().inspection_enabled {
-                set_inspection_started_at.set(browser_now());
-                set_inspection_elapsed_ms.set(0.0);
-                set_phase.set(TimerPhase::Inspection);
-                set_status_message.set("インスペクション".to_string());
-            } else {
-                start_timer(
-                    set_phase,
-                    set_started_at,
-                    set_elapsed_ms,
-                    set_pending_penalty,
-                    Penalty::None,
-                    set_phase_splits_ms,
-                );
-                set_status_message.set("計測中".to_string());
-            }
+    };
+    let on_key_up = move |event: KeyboardEvent| {
+        if event.code() != "Space" || phase.get_untracked() != TimerPhase::Armed {
+            return;
         }
+        event.prevent_default();
+        release_hold();
     };
 
     let previous_scramble = move |_| {
@@ -3193,11 +3127,21 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         <main
             class="app-shell"
             class:timer-page-active=move || active_page.get() == Page::Timer
+            class:timer-focus=move || active_page.get() == Page::Timer && phase.get() == TimerPhase::Running
             class:compact=move || preferences.get().compact_mode
             style=theme_style
             tabindex="0"
             on:keydown=on_key_down
             on:keyup=on_key_up
+            on:pointerdown=move |event: PointerEvent| {
+                if active_page.get_untracked() == Page::Timer
+                    && event.is_primary()
+                    && event.button() == 0
+                    && phase.get_untracked() == TimerPhase::Running
+                {
+                    stop_timer();
+                }
+            }
         >
             <header class="topbar">
                 <div class="topbar-left">
@@ -3293,9 +3237,61 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
                 <div
                     class="main-content"
-                    on:click=move |event: web_sys::MouseEvent| {
-                        if active_page.get_untracked() == Page::Timer {
-                            start_or_stop(event);
+                    on:pointerdown=move |event: PointerEvent| {
+                        if active_page.get_untracked() != Page::Timer
+                            || !event.is_primary()
+                            || event.button() != 0
+                            || !matches!(
+                                phase.get_untracked(),
+                                TimerPhase::Idle | TimerPhase::Stopped | TimerPhase::Inspection
+                            )
+                        {
+                            return;
+                        }
+                        let Some(target) = event.target().and_then(|target| target.dyn_into::<Element>().ok()) else {
+                            return;
+                        };
+                        if target.closest(".timer-stage").ok().flatten().is_some()
+                            || is_interactive_element(&target)
+                        {
+                            return;
+                        }
+                        event.prevent_default();
+                        if let Some(element) = event.current_target().and_then(|target| target.dyn_into::<Element>().ok()) {
+                            let _ = element.set_pointer_capture(event.pointer_id());
+                        }
+                        set_pointer_armed_id.set(Some(event.pointer_id()));
+                        set_armed_from_inspection.set(phase.get_untracked() == TimerPhase::Inspection);
+                        set_armed_started_at_ms.set(browser_now());
+                        set_hold_ready.set(false);
+                        set_phase.set(TimerPhase::Armed);
+                        set_status_message.set("400ms以上押し続けて、準備完了後に離してください".to_string());
+                    }
+                    on:pointerup=move |event: PointerEvent| {
+                        if !event.is_primary()
+                            || pointer_armed_id.get_untracked() != Some(event.pointer_id())
+                        {
+                            return;
+                        }
+                        set_pointer_armed_id.set(None);
+                        if phase.get_untracked() == TimerPhase::Armed {
+                            event.prevent_default();
+                            release_hold();
+                        }
+                    }
+                    on:pointercancel=move |event: PointerEvent| {
+                        if pointer_armed_id.get_untracked() != Some(event.pointer_id()) {
+                            return;
+                        }
+                        set_pointer_armed_id.set(None);
+                        if phase.get_untracked() == TimerPhase::Armed {
+                            set_hold_ready.set(false);
+                            set_phase.set(if armed_from_inspection.get_untracked() {
+                                TimerPhase::Inspection
+                            } else {
+                                TimerPhase::Stopped
+                            });
+                            set_status_message.set("待機をキャンセルしました".to_string());
                         }
                     }
                 >
@@ -3333,101 +3329,36 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 let Some(target) = event.target().and_then(|target| target.dyn_into::<Element>().ok()) else {
                                                     return;
                                                 };
-                                                if matches!(target.tag_name().as_str(), "BUTTON" | "INPUT" | "TEXTAREA" | "SELECT" | "A") {
+                                                if is_interactive_element(&target) {
                                                     return;
                                                 }
-                                                if matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed) {
-                                                    if phase.get_untracked() == TimerPhase::Running {
-                                                        let duration = timer::elapsed_since(started_at.get_untracked(), browser_now()) as u64;
-                                                        if duration == 0 {
-                                                            set_elapsed_ms.set(0.0);
-                                                            set_phase.set(TimerPhase::Stopped);
-                                                            set_status_message.set("0秒の記録は保存できません".to_string());
-                                                        } else {
-                                                            let is_new_personal_best = append_solve(
-                                                                solves,
-                                                                set_solves,
-                                                                set_solve_storage_error,
-                                                                duration,
-                                                                scramble.get_untracked(),
-                                                                selected_puzzle.get_untracked().key.to_string(),
-                                                                preferences.get_untracked().active_session_id.clone(),
-                                                                pending_penalty.get_untracked(),
-                                                                phase_splits_ms.get_untracked(),
-                                                            );
-                                                            set_elapsed_ms.set(duration as f64);
-                                                            set_phase.set(TimerPhase::Stopped);
-                                                            advance_scramble();
-                                                            set_status_message.set(if is_new_personal_best {
-                                                                "自己ベスト更新！".to_string()
-                                                            } else {
-                                                                "タイムを記録しました".to_string()
-                                                            });
-                                                        }
-                                                    }
+                                                if phase.get_untracked() == TimerPhase::Running {
+                                                    stop_timer();
+                                                    return;
+                                                }
+                                                if phase.get_untracked() == TimerPhase::Armed {
                                                     return;
                                                 }
                                                 event.prevent_default();
                                                 if let Some(element) = event.current_target().and_then(|target| target.dyn_into::<Element>().ok()) {
                                                     let _ = element.set_pointer_capture(event.pointer_id());
                                                 }
-                                                match phase.get_untracked() {
-                                                    TimerPhase::Idle | TimerPhase::Stopped => {
-                                                        set_armed_from_inspection.set(false);
-                                                        set_phase.set(TimerPhase::Armed);
-                                                        set_status_message.set("離すと計測を開始します".to_string());
-                                                    }
-                                                    TimerPhase::Inspection => {
-                                                        set_armed_from_inspection.set(true);
-                                                        set_phase.set(TimerPhase::Armed);
-                                                        set_status_message.set("離すと計測を開始します".to_string());
-                                                    }
-                                                    _ => {}
-                                                }
+                                                set_armed_from_inspection.set(phase.get_untracked() == TimerPhase::Inspection);
+                                                set_armed_started_at_ms.set(browser_now());
+                                                set_hold_ready.set(false);
+                                                set_phase.set(TimerPhase::Armed);
+                                                set_status_message.set("400ms以上押し続けて、準備完了後に離してください".to_string());
                                             }
                                             on:pointerup=move |event: PointerEvent| {
                                                 if !event.is_primary() || phase.get_untracked() != TimerPhase::Armed {
                                                     return;
                                                 }
                                                 event.prevent_default();
-                                                if armed_from_inspection.get_untracked() {
-                                                    let spent = timer::elapsed_since(inspection_started_at.get_untracked(), browser_now());
-                                                    let penalty = timer::inspection_penalty(spent);
-                                                    if penalty == Penalty::Dnf {
-                                                        append_solve(
-                                                            solves,
-                                                            set_solves,
-                                                            set_solve_storage_error,
-                                                            0,
-                                                            scramble.get_untracked(),
-                                                            selected_puzzle.get_untracked().key.to_string(),
-                                                            preferences.get_untracked().active_session_id.clone(),
-                                                            Penalty::Dnf,
-                                                            Vec::new(),
-                                                        );
-                                                        set_phase.set(TimerPhase::Stopped);
-                                                        set_pending_penalty.set(Penalty::Dnf);
-                                                        set_status_message.set("インスペクション DNF".to_string());
-                                                    } else {
-                                                        start_timer(set_phase, set_started_at, set_elapsed_ms, set_pending_penalty, penalty, set_phase_splits_ms);
-                                                        set_status_message.set(if penalty == Penalty::PlusTwo {
-                                                            "計測中 · +2".to_string()
-                                                        } else {
-                                                            "計測中".to_string()
-                                                        });
-                                                    }
-                                                } else if preferences.get_untracked().inspection_enabled {
-                                                    set_inspection_started_at.set(browser_now());
-                                                    set_inspection_elapsed_ms.set(0.0);
-                                                    set_phase.set(TimerPhase::Inspection);
-                                                    set_status_message.set("インスペクション".to_string());
-                                                } else {
-                                                    start_timer(set_phase, set_started_at, set_elapsed_ms, set_pending_penalty, Penalty::None, set_phase_splits_ms);
-                                                    set_status_message.set("計測中".to_string());
-                                                }
+                                                release_hold();
                                             }
                                             on:pointercancel=move |_| {
                                                 if phase.get_untracked() == TimerPhase::Armed {
+                                                    set_hold_ready.set(false);
                                                     set_phase.set(if armed_from_inspection.get_untracked() {
                                                         TimerPhase::Inspection
                                                     } else {
@@ -3468,18 +3399,33 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 <div><span>"avg:"</span><strong>{mean_display}</strong></div>
                                                 <div><span>"pb:"</span><strong>{best_display}</strong></div>
                                             </div></div>
-                                            <div class="timer-layout-item timer-layout-status" style=move || timer_layout_style(&preferences.get(), "status")><div class="timer-status">
+                                            <div class="timer-layout-item timer-layout-status" style=move || timer_layout_style(&preferences.get(), "status")><div class="timer-status" role="status" aria-live="polite">
                                                 <span class="status-line"></span>
                                                 <span>{move || if phase.get() == TimerPhase::Inspection { "インスペクション".to_string() } else { status_message.get() }}</span>
-                                                {move || if phase.get() == TimerPhase::Inspection && inspection_elapsed_ms.get() >= 15_000.0 {
-                                                    view! { <span class="penalty-warning">"+2 判定"</span> }.into_any()
+                                                {move || if phase.get() == TimerPhase::Inspection {
+                                                    let elapsed = inspection_elapsed_ms.get();
+                                                    if elapsed >= 17_000.0 {
+                                                        view! { <span class="inspection-alert inspection-alert-dnf">"DNF"</span> }.into_any()
+                                                    } else if elapsed >= 15_000.0 {
+                                                        view! { <span class="inspection-alert inspection-alert-dnf">"+2 判定"</span> }.into_any()
+                                                    } else if elapsed >= 12_000.0 {
+                                                        view! { <span class="inspection-alert inspection-alert-critical">"12秒警告"</span> }.into_any()
+                                                    } else if elapsed >= 8_000.0 {
+                                                        view! { <span class="inspection-alert inspection-alert-warning">"8秒警告"</span> }.into_any()
+                                                    } else {
+                                                        view! {}.into_any()
+                                                    }
                                                 } else { view! {}.into_any() }}
                                             </div></div>
                                             <div class="timer-layout-item timer-layout-timer" style=move || timer_layout_style(&preferences.get(), "timer")><div
                                                 class="time-readout"
                                                 class:time-armed=move || phase.get() == TimerPhase::Armed
+                                                class:time-hold-ready=move || phase.get() == TimerPhase::Armed && hold_ready.get()
                                                 class:time-running=move || phase.get() == TimerPhase::Running
                                                 class:time-inspection=move || phase.get() == TimerPhase::Inspection
+                                                class:time-inspection-warning=move || phase.get() == TimerPhase::Inspection && inspection_elapsed_ms.get() >= 8_000.0 && inspection_elapsed_ms.get() < 12_000.0
+                                                class:time-inspection-critical=move || phase.get() == TimerPhase::Inspection && inspection_elapsed_ms.get() >= 12_000.0 && inspection_elapsed_ms.get() < 15_000.0
+                                                class:time-inspection-over=move || phase.get() == TimerPhase::Inspection && inspection_elapsed_ms.get() >= 15_000.0
                                             >
                                                 {timer_display}
                                             </div></div>
