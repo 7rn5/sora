@@ -164,7 +164,6 @@ struct GlassFrame {
     velocity_x: f32,
     scale: f32,
     last_frame: f64,
-    last_snapshot: f64,
     reduced_motion: bool,
     tint: [f32; 3],
     accent: [f32; 3],
@@ -242,7 +241,7 @@ impl LiquidGlassController {
 
         let backdrop_ready = Rc::new(Cell::new(false));
         let backdrop_dirty = Rc::new(Cell::new(false));
-        let snapshot_requested = Rc::new(Cell::new(false));
+        let snapshot_requested = Rc::new(Cell::new(true));
         let ready_onload = backdrop_ready.clone();
         let dirty_onload = backdrop_dirty.clone();
         let gl_onload = gl.clone();
@@ -351,7 +350,6 @@ impl LiquidGlassController {
             velocity_x: 0.0,
             scale: 1.0,
             last_frame: 0.0,
-            last_snapshot: -2000.0,
             reduced_motion,
             tint,
             accent,
@@ -415,7 +413,7 @@ impl LiquidGlassController {
         ] {
             let wake_for_event = wake.clone();
             let snapshot_for_event = snapshot_requested.clone();
-            let refresh_snapshot = matches!(event_name, "click" | "pointerup" | "transitionend");
+            let refresh_snapshot = matches!(event_name, "click" | "pointerup");
             let handler = Closure::wrap(Box::new(move |_event: web_sys::Event| {
                 if refresh_snapshot {
                     snapshot_for_event.set(true);
@@ -620,7 +618,6 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) -> bool {
             0,
         );
         frame.gl.bind_framebuffer(WebGl2RenderingContext::FRAMEBUFFER, None);
-        frame.last_snapshot = -2000.0;
     }
 
     let window = match web_sys::window() {
@@ -661,7 +658,7 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) -> bool {
         frame.scale += (1.0 + drag_target * 0.075 - frame.scale) * (1.0 - (-delta * 18.0).exp());
     }
 
-    if frame.snapshot_requested.replace(false) || timestamp - frame.last_snapshot > 1000.0 {
+    if frame.snapshot_requested.replace(false) {
         let viewport_width = window
             .inner_width()
             .ok()
@@ -685,7 +682,6 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) -> bool {
             dpr,
         ) {
             frame.image.set_src(&svg_data_url(&svg));
-            frame.last_snapshot = timestamp;
         }
     }
 
