@@ -413,7 +413,7 @@ impl LiquidGlassController {
         ] {
             let wake_for_event = wake.clone();
             let snapshot_for_event = snapshot_requested.clone();
-            let refresh_snapshot = matches!(event_name, "click" | "pointerup");
+            let refresh_snapshot = false;
             let handler = Closure::wrap(Box::new(move |_event: web_sys::Event| {
                 if refresh_snapshot {
                     snapshot_for_event.set(true);
@@ -426,6 +426,37 @@ impl LiquidGlassController {
                 true,
             )?;
             event_handlers.push(handler);
+        }
+
+        // Refresh the backdrop after the page transition, not during the navigation click.
+        // This keeps the expensive DOM snapshot work out of the input/route-update critical path.
+        if let Some(main_content) = window
+            .document()
+            .and_then(|document| document.query_selector(".main-content").ok().flatten())
+        {
+            let wake_for_page = wake.clone();
+            let snapshot_for_page = snapshot_requested.clone();
+            let page_animation_handler = Closure::wrap(Box::new(move |event: web_sys::Event| {
+                let is_page_root = event
+                    .target()
+                    .and_then(|target| target.dyn_into::<Element>().ok())
+                    .and_then(|element| element.get_attribute("class"))
+                    .map(|class_name| {
+                        class_name.split_whitespace().any(|class_name| {
+                            matches!(class_name, "timer-view" | "content-page")
+                        })
+                    })
+                    .unwrap_or(false);
+                if is_page_root {
+                    snapshot_for_page.set(true);
+                    wake_for_page();
+                }
+            }) as Box<dyn FnMut(web_sys::Event)>);
+            main_content.add_event_listener_with_callback(
+                "animationend",
+                page_animation_handler.as_ref().unchecked_ref(),
+            )?;
+            event_handlers.push(page_animation_handler);
         }
 
         let wake_for_resize = wake.clone();
