@@ -156,6 +156,7 @@ struct GlassFrame {
     _image_onload: Closure<dyn FnMut()>,
     backdrop_ready: Rc<Cell<bool>>,
     backdrop_dirty: Rc<Cell<bool>>,
+    snapshot_requested: Rc<Cell<bool>>,
     width: u32,
     height: u32,
     dpr: f64,
@@ -241,6 +242,7 @@ impl LiquidGlassController {
 
         let backdrop_ready = Rc::new(Cell::new(false));
         let backdrop_dirty = Rc::new(Cell::new(false));
+        let snapshot_requested = Rc::new(Cell::new(false));
         let ready_onload = backdrop_ready.clone();
         let dirty_onload = backdrop_dirty.clone();
         let gl_onload = gl.clone();
@@ -341,6 +343,7 @@ impl LiquidGlassController {
             _image_onload: image_onload,
             backdrop_ready,
             backdrop_dirty,
+            snapshot_requested: snapshot_requested.clone(),
             width: 0,
             height: 0,
             dpr: 1.0,
@@ -411,7 +414,12 @@ impl LiquidGlassController {
             "transitioncancel",
         ] {
             let wake_for_event = wake.clone();
+            let snapshot_for_event = snapshot_requested.clone();
+            let refresh_snapshot = matches!(event_name, "click" | "pointerup" | "transitionend");
             let handler = Closure::wrap(Box::new(move |_event: web_sys::Event| {
+                if refresh_snapshot {
+                    snapshot_for_event.set(true);
+                }
                 wake_for_event();
             }) as Box<dyn FnMut(web_sys::Event)>);
             nav.add_event_listener_with_callback_and_bool(
@@ -423,7 +431,9 @@ impl LiquidGlassController {
         }
 
         let wake_for_resize = wake.clone();
+        let snapshot_for_resize = snapshot_requested.clone();
         let resize_handler = Closure::wrap(Box::new(move |_event: web_sys::Event| {
+            snapshot_for_resize.set(true);
             wake_for_resize();
         }) as Box<dyn FnMut(web_sys::Event)>);
         window.add_event_listener_with_callback(
@@ -651,7 +661,7 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) -> bool {
         frame.scale += (1.0 + drag_target * 0.075 - frame.scale) * (1.0 - (-delta * 18.0).exp());
     }
 
-    if timestamp - frame.last_snapshot > 1000.0 {
+    if frame.snapshot_requested.replace(false) || timestamp - frame.last_snapshot > 1000.0 {
         let viewport_width = window
             .inner_width()
             .ok()
