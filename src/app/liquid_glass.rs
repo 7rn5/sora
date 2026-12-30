@@ -681,6 +681,7 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) -> bool {
             viewport_height,
             dpr,
         ) {
+            frame.backdrop_ready.set(false);
             frame.image.set_src(&svg_data_url(&svg));
         }
     }
