@@ -412,12 +412,7 @@ impl LiquidGlassController {
             "transitioncancel",
         ] {
             let wake_for_event = wake.clone();
-            let snapshot_for_event = snapshot_requested.clone();
-            let refresh_snapshot = false;
             let handler = Closure::wrap(Box::new(move |_event: web_sys::Event| {
-                if refresh_snapshot {
-                    snapshot_for_event.set(true);
-                }
                 wake_for_event();
             }) as Box<dyn FnMut(web_sys::Event)>);
             nav.add_event_listener_with_callback_and_bool(
