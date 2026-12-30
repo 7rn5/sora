@@ -329,7 +329,7 @@ impl LiquidGlassController {
 
         let frame = GlassFrame {
             canvas,
-            nav,
+            nav: nav.clone(),
             gl,
             blur,
             glass,
