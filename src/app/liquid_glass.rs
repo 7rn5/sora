@@ -178,6 +178,7 @@ impl Drop for GlassFrame {
 struct AnimationLoop {
     callback: Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>>,
     frame_id: Rc<Cell<i32>>,
+    _event_handlers: Vec<Closure<dyn FnMut(web_sys::Event)>>,
 }
 
 impl Drop for AnimationLoop {
@@ -361,13 +362,16 @@ impl LiquidGlassController {
         let frame_id_for_callback = frame_id.clone();
 
         let animation_callback = Closure::wrap(Box::new(move |timestamp: f64| {
-            render_frame(&mut state_for_callback.borrow_mut(), timestamp);
+            frame_id_for_callback.set(0);
+            let keep_running = render_frame(&mut state_for_callback.borrow_mut(), timestamp);
 
-            if let Some(callback) = weak_callback.upgrade() {
-                if let Some(window) = web_sys::window() {
-                    if let Some(next_frame) = callback.borrow().as_ref() {
-                        if let Ok(id) = window.request_animation_frame(next_frame.as_ref().unchecked_ref()) {
-                            frame_id_for_callback.set(id);
+            if keep_running {
+                if let Some(callback) = weak_callback.upgrade() {
+                    if let Some(window) = web_sys::window() {
+                        if let Some(next_frame) = callback.borrow().as_ref() {
+                            if let Ok(id) = window.request_animation_frame(next_frame.as_ref().unchecked_ref()) {
+                                frame_id_for_callback.set(id);
+                            }
                         }
                     }
                 }
@@ -375,12 +379,69 @@ impl LiquidGlassController {
         }) as Box<dyn FnMut(f64)>);
 
         *callback.borrow_mut() = Some(animation_callback);
+
+        let weak_callback_for_events = Rc::downgrade(&callback);
+        let frame_id_for_events = frame_id.clone();
+        let window_for_events = window.clone();
+        let wake: Rc<dyn Fn()> = Rc::new(move || {
+            if frame_id_for_events.get() != 0 {
+                return;
+            }
+            let Some(callback) = weak_callback_for_events.upgrade() else {
+                return;
+            };
+            let callback_ref = callback.borrow();
+            let Some(next_frame) = callback_ref.as_ref() else {
+                return;
+            };
+            if let Ok(id) = window_for_events.request_animation_frame(next_frame.as_ref().unchecked_ref()) {
+                frame_id_for_events.set(id);
+            }
+        });
+
+        let mut event_handlers = Vec::new();
+        for event_name in [
+            "pointerdown",
+            "pointermove",
+            "pointerup",
+            "pointercancel",
+            "click",
+            "transitionrun",
+            "transitionend",
+            "transitioncancel",
+        ] {
+            let wake_for_event = wake.clone();
+            let handler = Closure::wrap(Box::new(move |_event: web_sys::Event| {
+                wake_for_event();
+            }) as Box<dyn FnMut(web_sys::Event)>);
+            nav.add_event_listener_with_callback_and_bool(
+                event_name,
+                handler.as_ref().unchecked_ref(),
+                true,
+            )?;
+            event_handlers.push(handler);
+        }
+
+        let wake_for_resize = wake.clone();
+        let resize_handler = Closure::wrap(Box::new(move |_event: web_sys::Event| {
+            wake_for_resize();
+        }) as Box<dyn FnMut(web_sys::Event)>);
+        window.add_event_listener_with_callback(
+            "resize",
+            resize_handler.as_ref().unchecked_ref(),
+        )?;
+        event_handlers.push(resize_handler);
+
         if let Some(first_frame) = callback.borrow().as_ref() {
             frame_id.set(window.request_animation_frame(first_frame.as_ref().unchecked_ref())?);
         }
 
         Ok(Self {
-            _animation: AnimationLoop { callback, frame_id },
+            _animation: AnimationLoop {
+                callback,
+                frame_id,
+                _event_handlers: event_handlers,
+            },
         })
     }
 }
@@ -502,10 +563,10 @@ fn configure_texture(gl: &WebGl2RenderingContext, texture: &WebGlTexture) {
     );
 }
 
-fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
+fn render_frame(frame: &mut GlassFrame, timestamp: f64) -> bool {
     let bounds = frame.nav.get_bounding_client_rect();
     if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
-        return;
+        return false;
     }
 
     let dpr = web_sys::window()
@@ -554,11 +615,11 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
 
     let window = match web_sys::window() {
         Some(window) => window,
-        None => return,
+        None => return false,
     };
     let computed = match window.get_computed_style(&frame.nav) {
         Ok(Some(style)) => style,
-        _ => return,
+        _ => return false,
     };
 
     frame.tint = css_color(&computed, "--surface", frame.tint);
@@ -621,7 +682,7 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
     if !frame.backdrop_ready.get() {
         frame.gl.clear_color(0.02, 0.03, 0.05, 0.0);
         frame.gl.clear(WebGl2RenderingContext::COLOR_BUFFER_BIT);
-        return;
+        return true;
     }
 
     let gl = &frame.gl;
@@ -714,6 +775,16 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) {
     gl.clear_color(0.0, 0.0, 0.0, 0.0);
     gl.clear(WebGl2RenderingContext::COLOR_BUFFER_BIT);
     gl.draw_arrays(WebGl2RenderingContext::TRIANGLE_STRIP, 0, 4);
+
+    if frame.reduced_motion {
+        return false;
+    }
+
+    let target_scale = 1.0 + drag_target * 0.075;
+    let position_is_moving = (target_x - frame.current_x).abs() > 0.15
+        || frame.velocity_x.abs() > 0.15;
+    let scale_is_moving = (target_scale - frame.scale).abs() > 0.001;
+    dragging || position_is_moving || scale_is_moving
 }
 
 // Adapted from the DOM-to-canvas snapshot approach used by
