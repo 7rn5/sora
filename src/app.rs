@@ -29,6 +29,72 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+const FONT_OPTIONS: &[&str] = &[
+    "Google Sans",
+    "Roboto Mono",
+    "Oswald",
+    "Arial",
+    "Helvetica",
+    "Verdana",
+    "Tahoma",
+    "Trebuchet MS",
+    "Georgia",
+    "Times New Roman",
+    "Garamond",
+    "Palatino Linotype",
+    "Courier New",
+    "Consolas",
+    "Menlo",
+    "Monaco",
+    "SF Pro Display",
+    "Segoe UI",
+    "Calibri",
+    "Candara",
+    "Bahnschrift",
+    "Impact",
+    "Century Gothic",
+    "Yu Gothic",
+    "Meiryo",
+    "Hiragino Kaku Gothic ProN",
+    "Noto Sans JP",
+    "Noto Serif JP",
+    "BIZ UDPGothic",
+    "MS Gothic",
+    "MS Mincho",
+];
+
+#[component]
+fn FontPicker(label: &'static str, value: Signal<String>, on_change: Callback<String>) -> impl IntoView {
+    let (open, set_open) = signal(false);
+    let selected_style = move || format!("font-family:'{}',sans-serif", value.get());
+    view! {
+        <div class="font-picker">
+            <button type="button" class="font-picker-trigger" aria-label=label aria-haspopup="listbox"
+                aria-expanded=move || open.get().to_string()
+                on:click=move |_| set_open.update(|is_open| *is_open = !*is_open)>
+                <span class="font-picker-current" style=selected_style>{move || value.get()}</span>
+                <span class="font-picker-chevron" aria-hidden="true">"⌄"</span>
+            </button>
+            <Show when=move || open.get()>
+                <div class="font-picker-menu" role="listbox" aria-label=label>
+                    <For each=|| FONT_OPTIONS.iter().copied().collect::<Vec<_>>() key=|font| (*font).to_string() children=move |font| {
+                        let option_style = format!("font-family:'{}',sans-serif", font);
+                        let is_selected = move || value.get() == font;
+                        view! {
+                            <button type="button" class="font-picker-option" class:active=is_selected role="option"
+                                aria-selected=is_selected style=option_style
+                                on:click=move |_| { on_change.run(font.to_string()); set_open.set(false); }>
+                                <span>{font}</span>
+                                <Show when=is_selected><span class="font-picker-check" aria-hidden="true">"✓"</span></Show>
+                            </button>
+                        }
+                    } />
+                </div>
+            </Show>
+        </div>
+    }
+}
+
 #[component]
 pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl IntoView {
     let (solves, set_solves) = signal(initial_solves);
@@ -5313,91 +5379,13 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <div class="settings-card-heading"><div class="settings-symbol">"Aa"</div><div><h2>"フォント"</h2><p>"画面全体・タイマー・見出しのフォントを個別に変更できます。選択内容はこのブラウザーに保存されます。"</p></div></div>
                                     <div class="setting-row">
                                         <div><strong>"基本フォント"</strong><small>"メニュー、説明文、設定項目などに使用します。"</small></div>
-                                        <select class="select-input" aria-label="基本フォント"
-                                            prop:value=move || preferences.get().ui_font
-                                            on:change=move |event| {
-                                                let value = event_target_value(&event);
-                                                if matches!(value.as_str(), "Google Sans" | "Roboto Mono" | "Oswald" | "Arial" | "Helvetica" | "Verdana" | "Tahoma" | "Trebuchet MS" | "Georgia" | "Times New Roman" | "Garamond" | "Palatino Linotype" | "Courier New" | "Consolas" | "Menlo" | "Monaco" | "SF Pro Display" | "Segoe UI" | "Calibri" | "Candara" | "Bahnschrift" | "Impact" | "Century Gothic" | "Yu Gothic" | "Meiryo" | "Hiragino Kaku Gothic ProN" | "Noto Sans JP" | "Noto Serif JP" | "BIZ UDPGothic" | "MS Gothic" | "MS Mincho") {
-                                                    update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.ui_font = value);
-                                                }
-                                            }
-                                        >
-                                            <option value="Google Sans">"Google Sans"</option>
-                                            <option value="Roboto Mono">"Roboto Mono"</option>
-                                            <option value="Oswald">"Oswald"</option>
-                                            <option value="Arial">"Arial"</option>
-                                            <option value="Helvetica">"Helvetica"</option>
-                                            <option value="Verdana">"Verdana"</option>
-                                            <option value="Tahoma">"Tahoma"</option>
-                                            <option value="Trebuchet MS">"Trebuchet MS"</option>
-                                            <option value="Georgia">"Georgia"</option>
-                                            <option value="Times New Roman">"Times New Roman"</option>
-                                            <option value="Garamond">"Garamond"</option>
-                                            <option value="Palatino Linotype">"Palatino Linotype"</option>
-                                            <option value="Courier New">"Courier New"</option>
-                                            <option value="Consolas">"Consolas"</option>
-                                            <option value="Menlo">"Menlo"</option>
-                                            <option value="Monaco">"Monaco"</option>
-                                            <option value="SF Pro Display">"SF Pro Display"</option>
-                                            <option value="Segoe UI">"Segoe UI"</option>
-                                            <option value="Calibri">"Calibri"</option>
-                                            <option value="Candara">"Candara"</option>
-                                            <option value="Bahnschrift">"Bahnschrift"</option>
-                                            <option value="Impact">"Impact"</option>
-                                            <option value="Century Gothic">"Century Gothic"</option>
-                                            <option value="Yu Gothic">"Yu Gothic"</option>
-                                            <option value="Meiryo">"Meiryo"</option>
-                                            <option value="Hiragino Kaku Gothic ProN">"Hiragino Kaku Gothic ProN"</option>
-                                            <option value="Noto Sans JP">"Noto Sans JP"</option>
-                                            <option value="Noto Serif JP">"Noto Serif JP"</option>
-                                            <option value="BIZ UDPGothic">"BIZ UDPGothic"</option>
-                                            <option value="MS Gothic">"MS Gothic"</option>
-                                            <option value="MS Mincho">"MS Mincho"</option>
-                                        </select>
+                                        <FontPicker label="基本フォント" value=Signal::derive(move || preferences.get().ui_font.clone())
+                                            on_change=Callback::new(move |value: String| update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| current.ui_font = value)) />
                                     </div>
                                     <div class="setting-row">
                                         <div><strong>"タイマーフォント"</strong><small>"タイム、数値、スクランブルなどに使用します。"</small></div>
-                                        <select class="select-input" aria-label="タイマーフォント"
-                                            prop:value=move || preferences.get().timer_font
-                                            on:change=move |event| {
-                                                let value = event_target_value(&event);
-                                                if matches!(value.as_str(), "Google Sans" | "Roboto Mono" | "Oswald" | "Arial" | "Helvetica" | "Verdana" | "Tahoma" | "Trebuchet MS" | "Georgia" | "Times New Roman" | "Garamond" | "Palatino Linotype" | "Courier New" | "Consolas" | "Menlo" | "Monaco" | "SF Pro Display" | "Segoe UI" | "Calibri" | "Candara" | "Bahnschrift" | "Impact" | "Century Gothic" | "Yu Gothic" | "Meiryo" | "Hiragino Kaku Gothic ProN" | "Noto Sans JP" | "Noto Serif JP" | "BIZ UDPGothic" | "MS Gothic" | "MS Mincho") {
-                                                    update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.timer_font = value);
-                                                }
-                                            }
-                                        >
-                                            <option value="Google Sans">"Google Sans"</option>
-                                            <option value="Roboto Mono">"Roboto Mono"</option>
-                                            <option value="Oswald">"Oswald"</option>
-                                            <option value="Arial">"Arial"</option>
-                                            <option value="Helvetica">"Helvetica"</option>
-                                            <option value="Verdana">"Verdana"</option>
-                                            <option value="Tahoma">"Tahoma"</option>
-                                            <option value="Trebuchet MS">"Trebuchet MS"</option>
-                                            <option value="Georgia">"Georgia"</option>
-                                            <option value="Times New Roman">"Times New Roman"</option>
-                                            <option value="Garamond">"Garamond"</option>
-                                            <option value="Palatino Linotype">"Palatino Linotype"</option>
-                                            <option value="Courier New">"Courier New"</option>
-                                            <option value="Consolas">"Consolas"</option>
-                                            <option value="Menlo">"Menlo"</option>
-                                            <option value="Monaco">"Monaco"</option>
-                                            <option value="SF Pro Display">"SF Pro Display"</option>
-                                            <option value="Segoe UI">"Segoe UI"</option>
-                                            <option value="Calibri">"Calibri"</option>
-                                            <option value="Candara">"Candara"</option>
-                                            <option value="Bahnschrift">"Bahnschrift"</option>
-                                            <option value="Impact">"Impact"</option>
-                                            <option value="Century Gothic">"Century Gothic"</option>
-                                            <option value="Yu Gothic">"Yu Gothic"</option>
-                                            <option value="Meiryo">"Meiryo"</option>
-                                            <option value="Hiragino Kaku Gothic ProN">"Hiragino Kaku Gothic ProN"</option>
-                                            <option value="Noto Sans JP">"Noto Sans JP"</option>
-                                            <option value="Noto Serif JP">"Noto Serif JP"</option>
-                                            <option value="BIZ UDPGothic">"BIZ UDPGothic"</option>
-                                            <option value="MS Gothic">"MS Gothic"</option>
-                                            <option value="MS Mincho">"MS Mincho"</option>
-                                        </select>
+                                        <FontPicker label="タイマーフォント" value=Signal::derive(move || preferences.get().timer_font.clone())
+                                            on_change=Callback::new(move |value: String| update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| current.timer_font = value)) />
                                     </div>
                                     <div class="setting-row scramble-font-size-setting">
                                         <div>
@@ -5442,47 +5430,8 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     </div>
                                     <div class="setting-row">
                                         <div><strong>"見出しフォント"</strong><small>"ページタイトルや各カードの見出しに使用します。"</small></div>
-                                        <select class="select-input" aria-label="見出しフォント"
-                                            prop:value=move || preferences.get().heading_font
-                                            on:change=move |event| {
-                                                let value = event_target_value(&event);
-                                                if matches!(value.as_str(), "Google Sans" | "Roboto Mono" | "Oswald" | "Arial" | "Helvetica" | "Verdana" | "Tahoma" | "Trebuchet MS" | "Georgia" | "Times New Roman" | "Garamond" | "Palatino Linotype" | "Courier New" | "Consolas" | "Menlo" | "Monaco" | "SF Pro Display" | "Segoe UI" | "Calibri" | "Candara" | "Bahnschrift" | "Impact" | "Century Gothic" | "Yu Gothic" | "Meiryo" | "Hiragino Kaku Gothic ProN" | "Noto Sans JP" | "Noto Serif JP" | "BIZ UDPGothic" | "MS Gothic" | "MS Mincho") {
-                                                    update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.heading_font = value);
-                                                }
-                                            }
-                                        >
-                                            <option value="Google Sans">"Google Sans"</option>
-                                            <option value="Roboto Mono">"Roboto Mono"</option>
-                                            <option value="Oswald">"Oswald"</option>
-                                            <option value="Arial">"Arial"</option>
-                                            <option value="Helvetica">"Helvetica"</option>
-                                            <option value="Verdana">"Verdana"</option>
-                                            <option value="Tahoma">"Tahoma"</option>
-                                            <option value="Trebuchet MS">"Trebuchet MS"</option>
-                                            <option value="Georgia">"Georgia"</option>
-                                            <option value="Times New Roman">"Times New Roman"</option>
-                                            <option value="Garamond">"Garamond"</option>
-                                            <option value="Palatino Linotype">"Palatino Linotype"</option>
-                                            <option value="Courier New">"Courier New"</option>
-                                            <option value="Consolas">"Consolas"</option>
-                                            <option value="Menlo">"Menlo"</option>
-                                            <option value="Monaco">"Monaco"</option>
-                                            <option value="SF Pro Display">"SF Pro Display"</option>
-                                            <option value="Segoe UI">"Segoe UI"</option>
-                                            <option value="Calibri">"Calibri"</option>
-                                            <option value="Candara">"Candara"</option>
-                                            <option value="Bahnschrift">"Bahnschrift"</option>
-                                            <option value="Impact">"Impact"</option>
-                                            <option value="Century Gothic">"Century Gothic"</option>
-                                            <option value="Yu Gothic">"Yu Gothic"</option>
-                                            <option value="Meiryo">"Meiryo"</option>
-                                            <option value="Hiragino Kaku Gothic ProN">"Hiragino Kaku Gothic ProN"</option>
-                                            <option value="Noto Sans JP">"Noto Sans JP"</option>
-                                            <option value="Noto Serif JP">"Noto Serif JP"</option>
-                                            <option value="BIZ UDPGothic">"BIZ UDPGothic"</option>
-                                            <option value="MS Gothic">"MS Gothic"</option>
-                                            <option value="MS Mincho">"MS Mincho"</option>
-                                        </select>
+                                        <FontPicker label="見出しフォント" value=Signal::derive(move || preferences.get().heading_font.clone())
+                                            on_change=Callback::new(move |value: String| update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| current.heading_font = value)) />
                                     </div>
                                 </section>
 
