@@ -127,19 +127,21 @@ fn ChoicePicker(
                         each=move || options.get()
                         key=|(key, _)| key.clone()
                         children=move |(key, option_label)| {
-                            let selected_key = key.clone();
+                            let active_key = key.clone();
+                            let aria_key = key.clone();
+                            let check_key = key.clone();
                             let click_key = key;
                             view! {
                                 <button type="button" class="choice-picker-option"
-                                    class:active=move || value.get() == selected_key
+                                    class:active=move || value.get() == active_key
                                     role="option"
-                                    aria-selected=move || value.get() == selected_key
+                                    aria-selected=move || value.get() == aria_key
                                     on:click=move |_| {
                                         on_change.run(click_key.clone());
                                         set_open.set(false);
                                     }>
                                     <span>{option_label.clone()}</span>
-                                    <Show when=move || value.get() == selected_key>
+                                    <Show when=move || value.get() == check_key>
                                         <span class="choice-picker-check" aria-hidden="true">"✓"</span>
                                     </Show>
                                 </button>
@@ -5402,7 +5404,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <ChoicePicker label="メトロノームのBPM" class_name="select-input metronome-bpm-select"
                                             value=Signal::derive(move || preferences.get().metronome_bpm.to_string())
                                             options=Signal::derive(|| [60,80,90,100,110,120,130,140,150,160,180,200].into_iter().map(|bpm| (bpm.to_string(),format!("{bpm} BPM"))).collect())
-                                            on_change=Callback::new(move |raw| match raw.parse::<u16>() {
+                                            on_change=Callback::new(move |raw: String| match raw.parse::<u16>() {
                                                 Ok(bpm) if (30..=240).contains(&bpm) => update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.metronome_bpm = bpm),
                                                 _ => set_status_message.set("BPMは30〜240の範囲で設定してください".to_string()),
                                             }) />
