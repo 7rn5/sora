@@ -5349,6 +5349,13 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             <small>"スクランブル手順の文字サイズをピクセル単位で指定します。"</small>
                                         </div>
                                         <div class="scramble-font-size-control">
+                                            <button
+                                                class="setting-stepper-button"
+                                                type="button"
+                                                aria-label="スクランブル文字サイズを1px小さくする"
+                                                title="1 px 小さくする"
+                                                on:click=move |_| update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.scramble_font_size_px = current.scramble_font_size_px.saturating_sub(1).max(12))
+                                            >"−"</button>
                                             <input
                                                 class="scramble-font-size-slider"
                                                 type="range"
@@ -5365,6 +5372,13 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                     }
                                                 }
                                             />
+                                            <button
+                                                class="setting-stepper-button"
+                                                type="button"
+                                                aria-label="スクランブル文字サイズを1px大きくする"
+                                                title="1 px 大きくする"
+                                                on:click=move |_| update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.scramble_font_size_px = current.scramble_font_size_px.saturating_add(1).min(200))
+                                            >"+"</button>
                                             <strong>{move || format!("{} px", preferences.get().scramble_font_size_px)}</strong>
                                         </div>
                                     </div>
