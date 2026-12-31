@@ -3368,7 +3368,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let timer_area_observer = std::rc::Rc::new(std::cell::RefCell::new(None::<TimerAreaObserver>));
     {
         let observer_slot = timer_area_observer.clone();
-        on_mount(move || {
+        Effect::new(move |_| {
             match TimerAreaObserver::install() {
                 Ok(observer) => {
                     *observer_slot.borrow_mut() = Some(observer);
