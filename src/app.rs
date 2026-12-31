@@ -1316,42 +1316,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         preferences.get().saved_algorithms.into_iter().find(|algorithm| algorithm.id == id)
     };
 
-    let start_due_algorithm = move |_: web_sys::MouseEvent| {
-        let now = wall_clock_ms();
-        let next = preferences
-            .get_untracked()
-            .saved_algorithms
-            .into_iter()
-            .filter(|algorithm| algorithm.due_at_ms <= now)
-            .min_by_key(|algorithm| (algorithm.due_at_ms, algorithm.name.to_lowercase()));
-        if let Some(algorithm) = next {
-            set_practice_algorithm_id.set(Some(algorithm.id));
-            set_practice_algorithm_revealed.set(false);
-            set_status_message.set("アルゴリズム練習を開始しました".to_string());
-        } else {
-            set_status_message.set("復習が必要なアルゴリズムはありません".to_string());
-        }
-    };
-    let start_random_due_algorithm = move |_: web_sys::MouseEvent| {
-        let now = wall_clock_ms();
-        let due = preferences
-            .get_untracked()
-            .saved_algorithms
-            .into_iter()
-            .filter(|algorithm| algorithm.due_at_ms <= now)
-            .collect::<Vec<_>>();
-        if due.is_empty() {
-            set_status_message.set("復習が必要なアルゴリズムはありません".to_string());
-            return;
-        }
-        let index = (js_sys::Math::random() * due.len() as f64).floor() as usize;
-        if let Some(algorithm) = due.get(index.min(due.len() - 1)) {
-            set_practice_algorithm_id.set(Some(algorithm.id.clone()));
-            set_practice_algorithm_revealed.set(false);
-            set_status_message.set("ランダム復習を開始しました".to_string());
-        }
-    };
-
     let remove_algorithm = move |algorithm_id: String| {
         let Some(window) = web_sys::window() else {
             return;
