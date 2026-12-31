@@ -28,6 +28,8 @@ use web_sys::{Element, Event, FileReader, HtmlInputElement, KeyboardEvent, Mouse
 thread_local! {
     static TIMER_TICK_CALLBACK: std::cell::RefCell<Option<Closure<dyn FnMut()>>> =
         const { std::cell::RefCell::new(None) };
+    static TIMER_AREA_OBSERVER: std::cell::RefCell<Option<TimerAreaObserver>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 const FONT_OPTIONS: &[&str] = &[
@@ -3365,21 +3367,22 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     // Measure the real timer viewport after the first render and keep it current.
     // ResizeObserver handles element-size changes; MutationObserver reattaches it
     // when Leptos replaces the page contents.
-    let timer_area_observer = std::rc::Rc::new(std::cell::RefCell::new(None::<TimerAreaObserver>));
     {
-        let observer_slot = timer_area_observer.clone();
         Effect::new(move |_| {
             match TimerAreaObserver::install() {
                 Ok(observer) => {
-                    *observer_slot.borrow_mut() = Some(observer);
+                    TIMER_AREA_OBSERVER.with(|slot| {
+                        slot.borrow_mut().replace(observer);
+                    });
                 }
                 Err(error) => web_sys::console::error_1(&error),
             }
         });
 
-        let observer_slot = timer_area_observer.clone();
-        on_cleanup(move || {
-            observer_slot.borrow_mut().take();
+        on_cleanup(|| {
+            TIMER_AREA_OBSERVER.with(|slot| {
+                slot.borrow_mut().take();
+            });
         });
     }
 
