@@ -77,18 +77,22 @@ fn FontPicker(label: &'static str, value: Signal<String>, on_change: Callback<St
             </button>
             <Show when=move || open.get()>
                 <div class="font-picker-menu" role="listbox" aria-label=label>
-                    <For each=|| FONT_OPTIONS.iter().copied().collect::<Vec<_>>() key=|font| (*font).to_string() children=move |font| {
-                        let option_style = format!("font-family:'{}',sans-serif", font);
-                        let is_selected = move || value.get() == font;
-                        view! {
-                            <button type="button" class="font-picker-option" class:active=is_selected role="option"
-                                aria-selected=is_selected style=option_style
-                                on:click=move |_| { on_change.run(font.to_string()); set_open.set(false); }>
-                                <span>{font}</span>
-                                <Show when=is_selected><span class="font-picker-check" aria-hidden="true">"✓"</span></Show>
-                            </button>
-                        }
-                    } />
+                    <For
+                        each={move || FONT_OPTIONS.iter().copied().collect::<Vec<_>>()}
+                        key={|font| (*font).to_string()}
+                        children={move |font| {
+                            let option_style = format!("font-family:'{}',sans-serif", font);
+                            let is_selected = move || value.get() == font;
+                            view! {
+                                <button type="button" class="font-picker-option" class:active=is_selected role="option"
+                                    aria-selected=is_selected style=option_style
+                                    on:click=move |_| { on_change.run(font.to_string()); set_open.set(false); }>
+                                    <span>{font}</span>
+                                    <Show when=is_selected><span class="font-picker-check" aria-hidden="true">"✓"</span></Show>
+                                </button>
+                            }
+                        }}
+                    />
                 </div>
             </Show>
         </div>
