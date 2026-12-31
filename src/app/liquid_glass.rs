@@ -92,19 +92,17 @@ void main() {
 
     vec2 refracted_uv = clamp(v_uv + bend, vec2(0.002), vec2(0.998));
     vec3 sharp = texture(u_backdrop, refracted_uv).rgb;
-    vec3 blurred = gaussian_vertical(refracted_uv);
 
-    float panel_blur = mix(0.36, 0.56, outer_mask);
-    vec3 panel_color = mix(sharp, blurred, panel_blur);
-    panel_color = mix(panel_color, u_tint, 0.12);
+    // Temporary diagnostic mode: disable all blur sampling while preserving
+    // the glass tint, refraction, rim lighting, and lens movement.
+    vec3 panel_color = mix(sharp, u_tint, 0.12);
     panel_color += vec3(0.025);
 
     float chroma = 0.0012 + u_drag * 0.0008;
     vec3 red_sample = texture(u_backdrop, clamp(refracted_uv + radial_direction * chroma, vec2(0.002), vec2(0.998))).rgb;
     vec3 blue_sample = texture(u_backdrop, clamp(refracted_uv - radial_direction * chroma, vec2(0.002), vec2(0.998))).rgb;
     vec3 refracted = vec3(red_sample.r, sharp.g, blue_sample.b);
-    vec3 lens_color = mix(refracted, blurred, 0.66);
-    lens_color = mix(lens_color, u_tint, 0.16);
+    vec3 lens_color = mix(refracted, u_tint, 0.16);
 
     float rim = exp(-pow((radial - 0.90) * 17.0, 2.0));
     float upper_light = exp(-pow((local.y - 0.83) * 11.0, 2.0))
@@ -731,29 +729,10 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) -> bool {
     let gl = &frame.gl;
     gl.viewport(0, 0, frame.width as i32, frame.height as i32);
 
-    if frame.backdrop_dirty.replace(false) {
-        gl.bind_framebuffer(
-            WebGl2RenderingContext::FRAMEBUFFER,
-            Some(&frame.framebuffer),
-        );
-        gl.use_program(Some(&frame.blur.program));
-        gl.active_texture(WebGl2RenderingContext::TEXTURE0);
-        gl.bind_texture(
-            WebGl2RenderingContext::TEXTURE_2D,
-            Some(&frame.backdrop_texture),
-        );
-        if let Some(location) = &frame.blur.source {
-            gl.uniform1i(Some(location), 0);
-        }
-        if let Some(location) = &frame.blur.direction {
-            gl.uniform2f(Some(location), 1.0 / frame.width as f32, 0.0);
-        }
-        gl.draw_arrays(WebGl2RenderingContext::TRIANGLE_STRIP, 0, 4);
-    
-        gl.bind_framebuffer(WebGl2RenderingContext::FRAMEBUFFER, None);
-    } else {
-        gl.bind_framebuffer(WebGl2RenderingContext::FRAMEBUFFER, None);
-    }
+    // Temporary diagnostic mode: skip the separable WebGL blur pass.
+    // Keep the original framebuffer and shader resources intact for easy re-enable.
+    frame.backdrop_dirty.set(false);
+    gl.bind_framebuffer(WebGl2RenderingContext::FRAMEBUFFER, None);
     gl.use_program(Some(&frame.glass.program));
     gl.active_texture(WebGl2RenderingContext::TEXTURE0);
     gl.bind_texture(
