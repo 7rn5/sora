@@ -1992,8 +1992,9 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 .layout-preview-penalty .timer-penalty-actions { margin:0; }
 .layout-preview-penalty .timer-penalty-actions button { min-width:48px; min-height:30px; padding:4px 9px; }
 .layout-preview-diagram { width:min(24%,220px); }
-.layout-preview-diagram .scramble-diagram { max-width:100%; max-height:130px; overflow:hidden; }
-.layout-preview-diagram .scramble-diagram svg { display:block; max-width:100%; max-height:130px; }
+.layout-preview-diagram .timer-scramble-diagram { position:static; inset:auto; display:flex; align-items:center; justify-content:center; width:100%; max-height:none; overflow:visible; pointer-events:none; }
+.layout-preview-diagram .timer-scramble-diagram .scramble-diagram { display:flex; align-items:center; justify-content:center; width:100%; max-width:100%; max-height:none; min-width:0; padding:0; overflow:visible; }
+.layout-preview-diagram .timer-scramble-diagram .scramble-diagram svg { display:block; width:auto; max-width:100%; height:auto; max-height:none; }
 .layout-preview-metronome .metronome-indicator { margin:0; }
 .layout-preview-splits .phase-split-readout { font:10px var(--mono); white-space:nowrap; }
 .layout-preview-controls .timer-controls { margin:0; }
