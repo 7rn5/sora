@@ -127,8 +127,9 @@ fn ChoicePicker(
                         each=move || options.get()
                         key=|(key, _)| key.clone()
                         children=move |(key, option_label)| {
-                            let selected = move || value.get() == key;
-                            let click_key = key.clone();
+                            let selected_key = key.clone();
+                            let selected = move || value.get() == selected_key;
+                            let click_key = key;
                             view! {
                                 <button type="button" class="choice-picker-option"
                                     class:active=selected role="option" aria-selected=selected
