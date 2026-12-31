@@ -3,8 +3,8 @@ use crate::models::Penalty;
 /// Minimum hold duration before a release can start inspection or a solve.
 pub const HOLD_DURATION_MS: f64 = 400.0;
 
-/// Ignore stop input briefly after a new solve starts to prevent accidental stops.
-pub const STOP_GUARD_MS: f64 = 250.0;
+/// A running solve can be stopped immediately, including during its first 250 ms.
+pub const STOP_GUARD_MS: f64 = 0.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TimerPhase {
@@ -219,8 +219,8 @@ mod tests {
         assert!(!hold_is_ready(100.0, 99.0));
         assert!(!hold_is_ready(f64::NAN, 1_000.0));
 
-        assert!(!stop_is_allowed(100.0, 349.9));
-        assert!(stop_is_allowed(100.0, 350.0));
+        assert!(stop_is_allowed(100.0, 100.0));
+        assert!(stop_is_allowed(100.0, 100.1));
         assert!(!stop_is_allowed(100.0, 99.0));
     }
 
