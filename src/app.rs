@@ -100,6 +100,57 @@ fn FontPicker(label: &'static str, value: Signal<String>, on_change: Callback<St
 }
 
 #[component]
+fn ChoicePicker(
+    label: &'static str,
+    class_name: &'static str,
+    value: Signal<String>,
+    options: Signal<Vec<(String, String)>>,
+    on_change: Callback<String>,
+) -> impl IntoView {
+    let (open, set_open) = signal(false);
+    let selected_label = move || {
+        let current = value.get();
+        options.get().into_iter().find(|(key, _)| *key == current)
+            .map(|(_, label)| label).unwrap_or_else(|| current)
+    };
+    view! {
+        <div class="choice-picker">
+            <button type="button" class=class_name aria-label=label aria-haspopup="listbox"
+                aria-expanded=move || open.get().to_string()
+                on:click=move |_| set_open.update(|shown| *shown = !*shown)>
+                <span class="choice-picker-current">{selected_label}</span>
+                <span class="choice-picker-chevron" aria-hidden="true">"⌄"</span>
+            </button>
+            <Show when=move || open.get()>
+                <div class="choice-picker-menu" role="listbox" aria-label=label>
+                    <For
+                        each=move || options.get()
+                        key=|(key, _)| key.clone()
+                        children=move |(key, option_label)| {
+                            let selected = move || value.get() == key;
+                            let click_key = key.clone();
+                            view! {
+                                <button type="button" class="choice-picker-option"
+                                    class:active=selected role="option" aria-selected=selected
+                                    on:click=move |_| {
+                                        on_change.run(click_key.clone());
+                                        set_open.set(false);
+                                    }>
+                                    <span>{option_label.clone()}</span>
+                                    <Show when=selected>
+                                        <span class="choice-picker-check" aria-hidden="true">"✓"</span>
+                                    </Show>
+                                </button>
+                            }
+                        }
+                    />
+                </div>
+            </Show>
+        </div>
+    }
+}
+
+#[component]
 pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl IntoView {
     let (solves, set_solves) = signal(initial_solves);
     let initial_puzzle = PUZZLES
@@ -3302,22 +3353,12 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     <img class="topbar-brand-logo" src="/sora_logo_light.svg" alt="sora" />
                     <span class="topbar-brand-word">"sora"</span>
                     <span class="topbar-divider" style:display=move || if active_page.get() == Page::Timer { "inline-block" } else { "none" }></span>
-                    <select
-                        class="topbar-puzzle-select"
-                        aria-label="パズルを切り替え"
-                        style:display=move || if active_page.get() == Page::Timer { "inline-flex" } else { "none" }
-                        prop:value=move || selected_puzzle.get().key.to_string()
-                        on:change=move |event| {
-                            let key = event_target_value(&event);
-                            if let Some(choice) = PUZZLES.iter().copied().find(|choice| choice.key == key) {
-                                select_puzzle(choice);
-                            }
-                        }
-                    >
-                        {PUZZLES.iter().map(|choice| view! {
-                            <option value=choice.key.to_string()>{choice.label}</option>
-                        }).collect_view()}
-                    </select>
+                    <ChoicePicker label="パズルを切り替え" class_name="topbar-puzzle-select"
+                        value=Signal::derive(move || selected_puzzle.get().key.to_string())
+                        options=Signal::derive(|| PUZZLES.iter().map(|choice| (choice.key.to_string(), choice.label.to_string())).collect())
+                        on_change=Callback::new(move |key| {
+                            if let Some(choice) = PUZZLES.iter().copied().find(|choice| choice.key == key) { select_puzzle(choice); }
+                        }) />
                 </div>
                 <div class="topbar-status" role="status" aria-live="polite" aria-atomic="true">{move || status_message.get()}</div>
             </header>
@@ -3812,30 +3853,17 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <div class="algorithm-form-row">
                                             <label class="algorithm-field">
                                                 <span>"カテゴリ"</span>
-                                                <select
-                                                    class="select-input"
-                                                    prop:value=move || algorithm_category.get()
-                                                    on:change=move |event| set_algorithm_category.set(event_target_value(&event))
-                                                >
-                                                    <option value="OLL">"OLL"</option>
-                                                    <option value="PLL">"PLL"</option>
-                                                    <option value="F2L">"F2L"</option>
-                                                    <option value="ZBLL">"ZBLL"</option>
-                                                    <option value="CLL">"CLL"</option>
-                                                    <option value="Other">"その他"</option>
-                                                </select>
+                                                <ChoicePicker label="アルゴリズムカテゴリ" class_name="select-input"
+                                                    value=Signal::derive(move || algorithm_category.get())
+                                                    options=Signal::derive(|| vec![("OLL".into(),"OLL".into()),("PLL".into(),"PLL".into()),("F2L".into(),"F2L".into()),("ZBLL".into(),"ZBLL".into()),("CLL".into(),"CLL".into()),("Other".into(),"その他".into())])
+                                                    on_change=Callback::new(move |v| set_algorithm_category.set(v)) />
                                             </label>
                                             <label class="algorithm-field">
                                                 <span>"種目"</span>
-                                                <select
-                                                    class="select-input"
-                                                    prop:value=move || algorithm_puzzle_key.get()
-                                                    on:change=move |event| set_algorithm_puzzle_key.set(event_target_value(&event))
-                                                >
-                                                    {PUZZLES.iter().map(|puzzle| {
-                                                        view! { <option value=puzzle.key>{puzzle.label}</option> }
-                                                    }).collect_view()}
-                                                </select>
+                                                <ChoicePicker label="パズル" class_name="select-input"
+                                                    value=Signal::derive(move || algorithm_puzzle_key.get())
+                                                    options=Signal::derive(|| PUZZLES.iter().map(|p| (p.key.to_string(),p.label.to_string())).collect())
+                                                    on_change=Callback::new(move |v| set_algorithm_puzzle_key.set(v)) />
                                             </label>
                                         </div>
                                         <label class="algorithm-field">
@@ -4003,29 +4031,14 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 prop:value=move || algorithm_search.get()
                                                 on:input=move |event| set_algorithm_search.set(event_target_value(&event))
                                             />
-                                            <select
-                                                class="select-input"
-                                                prop:value=move || algorithm_category_filter.get()
-                                                on:change=move |event| set_algorithm_category_filter.set(event_target_value(&event))
-                                            >
-                                                <option value="all">"全カテゴリ"</option>
-                                                <option value="OLL">"OLL"</option>
-                                                <option value="PLL">"PLL"</option>
-                                                <option value="F2L">"F2L"</option>
-                                                <option value="ZBLL">"ZBLL"</option>
-                                                <option value="CLL">"CLL"</option>
-                                                <option value="Other">"その他"</option>
-                                            </select>
-                                            <select
-                                                class="select-input algorithm-due-filter"
-                                                aria-label="復習状態で絞り込み"
-                                                prop:value=move || algorithm_due_filter.get()
-                                                on:change=move |event| set_algorithm_due_filter.set(event_target_value(&event))
-                                            >
-                                                <option value="all">"全状態"</option>
-                                                <option value="due">"復習待ち"</option>
-                                                <option value="scheduled">"予定あり"</option>
-                                            </select>
+                                            <ChoicePicker label="カテゴリで絞り込み" class_name="select-input"
+                                                value=Signal::derive(move || algorithm_category_filter.get())
+                                                options=Signal::derive(|| vec![("all".into(),"全カテゴリ".into()),("OLL".into(),"OLL".into()),("PLL".into(),"PLL".into()),("F2L".into(),"F2L".into()),("ZBLL".into(),"ZBLL".into()),("CLL".into(),"CLL".into()),("Other".into(),"その他".into())])
+                                                on_change=Callback::new(move |v| set_algorithm_category_filter.set(v)) />
+                                            <ChoicePicker label="復習状態で絞り込み" class_name="select-input algorithm-due-filter"
+                                                value=Signal::derive(move || algorithm_due_filter.get())
+                                                options=Signal::derive(|| vec![("all".into(),"全状態".into()),("due".into(),"復習待ち".into()),("scheduled".into(),"予定あり".into())])
+                                                on_change=Callback::new(move |v| set_algorithm_due_filter.set(v)) />
                                         </div>
                                     </div>
                                     {move || {
