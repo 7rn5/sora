@@ -6,7 +6,7 @@ mod navigation;
 mod solve_actions;
 use helpers::*;
 use keyboard::{is_interactive_element, is_interactive_target};
-use layout::{timer_layout_preview_style, timer_layout_style};
+use layout::{timer_layout_preview_style, timer_layout_style, TimerAreaObserver};
 use liquid_glass::LiquidGlassCanvas;
 use navigation::{mobile_nav_key_at_point, mobile_nav_key_from_event, MobileTabIcon};
 use solve_actions::*;
@@ -3361,6 +3361,27 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         };
         format!("aspect-ratio:{window_size:.4};{position}")
     };
+
+    // Measure the real timer viewport after the first render and keep it current.
+    // ResizeObserver handles element-size changes; MutationObserver reattaches it
+    // when Leptos replaces the page contents.
+    let timer_area_observer = std::rc::Rc::new(std::cell::RefCell::new(None::<TimerAreaObserver>));
+    {
+        let observer_slot = timer_area_observer.clone();
+        on_mount(move || {
+            match TimerAreaObserver::install() {
+                Ok(observer) => {
+                    *observer_slot.borrow_mut() = Some(observer);
+                }
+                Err(error) => web_sys::console::error_1(&error),
+            }
+        });
+
+        let observer_slot = timer_area_observer.clone();
+        on_cleanup(move || {
+            observer_slot.borrow_mut().take();
+        });
+    }
 
     view! {
         <main
