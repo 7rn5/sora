@@ -2564,13 +2564,42 @@ body * {
 .scramble-font-size-control {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-width: min(220px, 48%);
+  gap: 9px;
+  min-width: min(260px, 52%);
 }
 .scramble-font-size-slider {
+  flex: 1 1 auto;
   width: 100%;
-  min-width: 90px;
+  min-width: 72px;
   accent-color: var(--accent);
+  cursor: pointer;
+}
+.setting-stepper-button {
+  display: inline-grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel, var(--app-bg)) 82%, transparent);
+  color: var(--text);
+  font: 600 18px/1 var(--ui-font, inherit);
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.setting-stepper-button:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--app-bg));
+}
+.setting-stepper-button:active {
+  transform: scale(0.94);
+}
+.setting-stepper-button:focus-visible,
+.scramble-font-size-slider:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 .scramble-font-size-control strong {
   min-width: 42px;
