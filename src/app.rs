@@ -3159,9 +3159,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             current.success_color,
             current.warning_color,
             current.danger_color,
-            if matches!(current.ui_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.ui_font.as_str() } else { "Google Sans" },
-            if matches!(current.timer_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.timer_font.as_str() } else { "Roboto Mono" },
-            if matches!(current.heading_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") { current.heading_font.as_str() } else { "Oswald" },
+            if matches!(current.ui_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald" | "Arial" | "Helvetica" | "Verdana" | "Tahoma" | "Trebuchet MS" | "Georgia" | "Times New Roman" | "Garamond" | "Palatino Linotype" | "Courier New" | "Consolas" | "Menlo" | "Monaco" | "SF Pro Display" | "Segoe UI" | "Calibri" | "Candara" | "Bahnschrift" | "Impact" | "Century Gothic" | "Yu Gothic" | "Meiryo" | "Hiragino Kaku Gothic ProN" | "Noto Sans JP" | "Noto Serif JP" | "BIZ UDPGothic" | "MS Gothic" | "MS Mincho") { current.ui_font.as_str() } else { "Google Sans" },
+            if matches!(current.timer_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald" | "Arial" | "Helvetica" | "Verdana" | "Tahoma" | "Trebuchet MS" | "Georgia" | "Times New Roman" | "Garamond" | "Palatino Linotype" | "Courier New" | "Consolas" | "Menlo" | "Monaco" | "SF Pro Display" | "Segoe UI" | "Calibri" | "Candara" | "Bahnschrift" | "Impact" | "Century Gothic" | "Yu Gothic" | "Meiryo" | "Hiragino Kaku Gothic ProN" | "Noto Sans JP" | "Noto Serif JP" | "BIZ UDPGothic" | "MS Gothic" | "MS Mincho") { current.timer_font.as_str() } else { "Roboto Mono" },
+            if matches!(current.heading_font.as_str(), "Google Sans" | "Roboto Mono" | "Oswald" | "Arial" | "Helvetica" | "Verdana" | "Tahoma" | "Trebuchet MS" | "Georgia" | "Times New Roman" | "Garamond" | "Palatino Linotype" | "Courier New" | "Consolas" | "Menlo" | "Monaco" | "SF Pro Display" | "Segoe UI" | "Calibri" | "Candara" | "Bahnschrift" | "Impact" | "Century Gothic" | "Yu Gothic" | "Meiryo" | "Hiragino Kaku Gothic ProN" | "Noto Sans JP" | "Noto Serif JP" | "BIZ UDPGothic" | "MS Gothic" | "MS Mincho") { current.heading_font.as_str() } else { "Oswald" },
             current.scramble_font_size_px.clamp(12, 200)
         )
     };
@@ -5317,7 +5317,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             prop:value=move || preferences.get().ui_font
                                             on:change=move |event| {
                                                 let value = event_target_value(&event);
-                                                if matches!(value.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") {
+                                                if matches!(value.as_str(), "Google Sans" | "Roboto Mono" | "Oswald" | "Arial" | "Helvetica" | "Verdana" | "Tahoma" | "Trebuchet MS" | "Georgia" | "Times New Roman" | "Garamond" | "Palatino Linotype" | "Courier New" | "Consolas" | "Menlo" | "Monaco" | "SF Pro Display" | "Segoe UI" | "Calibri" | "Candara" | "Bahnschrift" | "Impact" | "Century Gothic" | "Yu Gothic" | "Meiryo" | "Hiragino Kaku Gothic ProN" | "Noto Sans JP" | "Noto Serif JP" | "BIZ UDPGothic" | "MS Gothic" | "MS Mincho") {
                                                     update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.ui_font = value);
                                                 }
                                             }
@@ -5325,6 +5325,34 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             <option value="Google Sans">"Google Sans"</option>
                                             <option value="Roboto Mono">"Roboto Mono"</option>
                                             <option value="Oswald">"Oswald"</option>
+                                            <option value="Arial">"Arial"</option>
+                                            <option value="Helvetica">"Helvetica"</option>
+                                            <option value="Verdana">"Verdana"</option>
+                                            <option value="Tahoma">"Tahoma"</option>
+                                            <option value="Trebuchet MS">"Trebuchet MS"</option>
+                                            <option value="Georgia">"Georgia"</option>
+                                            <option value="Times New Roman">"Times New Roman"</option>
+                                            <option value="Garamond">"Garamond"</option>
+                                            <option value="Palatino Linotype">"Palatino Linotype"</option>
+                                            <option value="Courier New">"Courier New"</option>
+                                            <option value="Consolas">"Consolas"</option>
+                                            <option value="Menlo">"Menlo"</option>
+                                            <option value="Monaco">"Monaco"</option>
+                                            <option value="SF Pro Display">"SF Pro Display"</option>
+                                            <option value="Segoe UI">"Segoe UI"</option>
+                                            <option value="Calibri">"Calibri"</option>
+                                            <option value="Candara">"Candara"</option>
+                                            <option value="Bahnschrift">"Bahnschrift"</option>
+                                            <option value="Impact">"Impact"</option>
+                                            <option value="Century Gothic">"Century Gothic"</option>
+                                            <option value="Yu Gothic">"Yu Gothic"</option>
+                                            <option value="Meiryo">"Meiryo"</option>
+                                            <option value="Hiragino Kaku Gothic ProN">"Hiragino Kaku Gothic ProN"</option>
+                                            <option value="Noto Sans JP">"Noto Sans JP"</option>
+                                            <option value="Noto Serif JP">"Noto Serif JP"</option>
+                                            <option value="BIZ UDPGothic">"BIZ UDPGothic"</option>
+                                            <option value="MS Gothic">"MS Gothic"</option>
+                                            <option value="MS Mincho">"MS Mincho"</option>
                                         </select>
                                     </div>
                                     <div class="setting-row">
@@ -5333,7 +5361,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             prop:value=move || preferences.get().timer_font
                                             on:change=move |event| {
                                                 let value = event_target_value(&event);
-                                                if matches!(value.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") {
+                                                if matches!(value.as_str(), "Google Sans" | "Roboto Mono" | "Oswald" | "Arial" | "Helvetica" | "Verdana" | "Tahoma" | "Trebuchet MS" | "Georgia" | "Times New Roman" | "Garamond" | "Palatino Linotype" | "Courier New" | "Consolas" | "Menlo" | "Monaco" | "SF Pro Display" | "Segoe UI" | "Calibri" | "Candara" | "Bahnschrift" | "Impact" | "Century Gothic" | "Yu Gothic" | "Meiryo" | "Hiragino Kaku Gothic ProN" | "Noto Sans JP" | "Noto Serif JP" | "BIZ UDPGothic" | "MS Gothic" | "MS Mincho") {
                                                     update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.timer_font = value);
                                                 }
                                             }
@@ -5341,6 +5369,34 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             <option value="Google Sans">"Google Sans"</option>
                                             <option value="Roboto Mono">"Roboto Mono"</option>
                                             <option value="Oswald">"Oswald"</option>
+                                            <option value="Arial">"Arial"</option>
+                                            <option value="Helvetica">"Helvetica"</option>
+                                            <option value="Verdana">"Verdana"</option>
+                                            <option value="Tahoma">"Tahoma"</option>
+                                            <option value="Trebuchet MS">"Trebuchet MS"</option>
+                                            <option value="Georgia">"Georgia"</option>
+                                            <option value="Times New Roman">"Times New Roman"</option>
+                                            <option value="Garamond">"Garamond"</option>
+                                            <option value="Palatino Linotype">"Palatino Linotype"</option>
+                                            <option value="Courier New">"Courier New"</option>
+                                            <option value="Consolas">"Consolas"</option>
+                                            <option value="Menlo">"Menlo"</option>
+                                            <option value="Monaco">"Monaco"</option>
+                                            <option value="SF Pro Display">"SF Pro Display"</option>
+                                            <option value="Segoe UI">"Segoe UI"</option>
+                                            <option value="Calibri">"Calibri"</option>
+                                            <option value="Candara">"Candara"</option>
+                                            <option value="Bahnschrift">"Bahnschrift"</option>
+                                            <option value="Impact">"Impact"</option>
+                                            <option value="Century Gothic">"Century Gothic"</option>
+                                            <option value="Yu Gothic">"Yu Gothic"</option>
+                                            <option value="Meiryo">"Meiryo"</option>
+                                            <option value="Hiragino Kaku Gothic ProN">"Hiragino Kaku Gothic ProN"</option>
+                                            <option value="Noto Sans JP">"Noto Sans JP"</option>
+                                            <option value="Noto Serif JP">"Noto Serif JP"</option>
+                                            <option value="BIZ UDPGothic">"BIZ UDPGothic"</option>
+                                            <option value="MS Gothic">"MS Gothic"</option>
+                                            <option value="MS Mincho">"MS Mincho"</option>
                                         </select>
                                     </div>
                                     <div class="setting-row scramble-font-size-setting">
@@ -5382,7 +5438,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 title="1 px 大きくする"
                                                 on:click=move |_| update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.scramble_font_size_px = current.scramble_font_size_px.saturating_add(1).min(200))
                                             >"+"</button>
-                                            <strong>{move || format!("{} px", preferences.get().scramble_font_size_px)}</strong>
                                         </div>
                                     </div>
                                     <div class="setting-row">
@@ -5391,7 +5446,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             prop:value=move || preferences.get().heading_font
                                             on:change=move |event| {
                                                 let value = event_target_value(&event);
-                                                if matches!(value.as_str(), "Google Sans" | "Roboto Mono" | "Oswald") {
+                                                if matches!(value.as_str(), "Google Sans" | "Roboto Mono" | "Oswald" | "Arial" | "Helvetica" | "Verdana" | "Tahoma" | "Trebuchet MS" | "Georgia" | "Times New Roman" | "Garamond" | "Palatino Linotype" | "Courier New" | "Consolas" | "Menlo" | "Monaco" | "SF Pro Display" | "Segoe UI" | "Calibri" | "Candara" | "Bahnschrift" | "Impact" | "Century Gothic" | "Yu Gothic" | "Meiryo" | "Hiragino Kaku Gothic ProN" | "Noto Sans JP" | "Noto Serif JP" | "BIZ UDPGothic" | "MS Gothic" | "MS Mincho") {
                                                     update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.heading_font = value);
                                                 }
                                             }
@@ -5399,6 +5454,34 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             <option value="Google Sans">"Google Sans"</option>
                                             <option value="Roboto Mono">"Roboto Mono"</option>
                                             <option value="Oswald">"Oswald"</option>
+                                            <option value="Arial">"Arial"</option>
+                                            <option value="Helvetica">"Helvetica"</option>
+                                            <option value="Verdana">"Verdana"</option>
+                                            <option value="Tahoma">"Tahoma"</option>
+                                            <option value="Trebuchet MS">"Trebuchet MS"</option>
+                                            <option value="Georgia">"Georgia"</option>
+                                            <option value="Times New Roman">"Times New Roman"</option>
+                                            <option value="Garamond">"Garamond"</option>
+                                            <option value="Palatino Linotype">"Palatino Linotype"</option>
+                                            <option value="Courier New">"Courier New"</option>
+                                            <option value="Consolas">"Consolas"</option>
+                                            <option value="Menlo">"Menlo"</option>
+                                            <option value="Monaco">"Monaco"</option>
+                                            <option value="SF Pro Display">"SF Pro Display"</option>
+                                            <option value="Segoe UI">"Segoe UI"</option>
+                                            <option value="Calibri">"Calibri"</option>
+                                            <option value="Candara">"Candara"</option>
+                                            <option value="Bahnschrift">"Bahnschrift"</option>
+                                            <option value="Impact">"Impact"</option>
+                                            <option value="Century Gothic">"Century Gothic"</option>
+                                            <option value="Yu Gothic">"Yu Gothic"</option>
+                                            <option value="Meiryo">"Meiryo"</option>
+                                            <option value="Hiragino Kaku Gothic ProN">"Hiragino Kaku Gothic ProN"</option>
+                                            <option value="Noto Sans JP">"Noto Sans JP"</option>
+                                            <option value="Noto Serif JP">"Noto Serif JP"</option>
+                                            <option value="BIZ UDPGothic">"BIZ UDPGothic"</option>
+                                            <option value="MS Gothic">"MS Gothic"</option>
+                                            <option value="MS Mincho">"MS Mincho"</option>
                                         </select>
                                     </div>
                                 </section>
