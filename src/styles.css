@@ -2037,13 +2037,15 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 .layout-preview-scramble-tools .icon-button { width:25px; height:25px; }
 
 
-/* Horizontal page transition: the newly selected page slides in from the right. */
+/* Direction-aware page transition: move with the selected navigation direction. */
 @keyframes sora-page-slide-in {
   from {
-    transform: translate3d(36px, 0, 0);
+    transform: translate3d(var(--sora-page-slide-from, 36px), 0, 0);
+    opacity: 0.82;
   }
   to {
     transform: translate3d(0, 0, 0);
+    opacity: 1;
   }
 }
 
