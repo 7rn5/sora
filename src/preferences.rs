@@ -19,7 +19,7 @@ pub struct TimerLayout {
 impl Default for TimerLayout {
     fn default() -> Self {
         let positions = [
-            ("scramble", 50, 10), ("scramble-tools", 80, 10), ("stats", 12, 40), ("status", 50, 27),
+            ("scramble", 50, 10), ("stats", 12, 40), ("status", 50, 27),
             ("timer", 50, 49), ("penalty", 50, 66), ("diagram", 12, 86),
             ("metronome", 88, 86), ("splits", 50, 78), ("controls", 50, 93),
         ].into_iter().map(|(key, x, y)| (key.to_string(), TimerElementPosition { x, y })).collect();
@@ -50,6 +50,8 @@ pub struct Preferences {
     pub metronome_vibration_enabled: bool,
     pub metronome_bpm: u16,
     pub compact_mode: bool,
+    pub show_milliseconds: bool,
+    pub scramble_click_action: String,
     pub show_scramble_diagram: bool,
     pub timer_background: Option<String>,
     pub image_orientation: String,
@@ -254,6 +256,10 @@ impl Preferences {
                 .map_err(|_| "アルゴリズムの手順が正しくありません".to_string())?;
         }
 
+        if !matches!(self.scramble_click_action.as_str(), "next" | "copy" | "previous") {
+            return Err("スクランブルクリック時の動作が正しくありません".to_string());
+        }
+
         Ok(())
     }
 
@@ -337,6 +343,8 @@ impl Default for Preferences {
             metronome_vibration_enabled: false,
             metronome_bpm: 100,
             compact_mode: false,
+            show_milliseconds: false,
+            scramble_click_action: "next".to_string(),
             show_scramble_diagram: false,
             timer_background: None,
             image_orientation: "landscape".to_string(),

@@ -67,6 +67,35 @@ pub fn format_time_ms(milliseconds: u64) -> String {
     }
 }
 
+    
+/// Formats a duration without discarding the millisecond digit.
+pub fn format_precise_time_ms(milliseconds: u64) -> String {
+    let total_seconds = milliseconds / 1_000;
+    let millisecond_part = milliseconds % 1_000;
+    let seconds_remainder = total_seconds % 60;
+    let total_minutes = total_seconds / 60;
+    let minutes_remainder = total_minutes % 60;
+    let hours = total_minutes / 60;
+
+    if hours > 0 {
+        format!("{hours}:{minutes_remainder:02}:{seconds_remainder:02}.{millisecond_part:03}")
+    } else if total_minutes > 0 {
+        format!("{total_minutes}:{seconds_remainder:02}.{millisecond_part:03}")
+    } else {
+        format!("{seconds_remainder}.{millisecond_part:03}")
+    }
+}
+
+/// Inspection countdown using the same three-digit precision as the main timer.
+pub fn format_precise_inspection(elapsed_ms: f64) -> String {
+    let elapsed = if elapsed_ms.is_finite() { elapsed_ms.max(0.0) as u64 } else { 0 };
+    if elapsed <= 15_000 {
+        format_precise_time_ms(15_000 - elapsed)
+    } else {
+        format!("+{}", format_precise_time_ms(elapsed - 15_000))
+    }
+}
+
 pub fn parse_time_ms(input: &str) -> Result<u64, String> {
     let value = input.trim();
     if value.is_empty() {

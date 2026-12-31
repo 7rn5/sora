@@ -1,3 +1,4 @@
+pub mod algorithm_diagram;
 pub mod compact_scramble;
 pub mod models;
 pub mod preferences;
