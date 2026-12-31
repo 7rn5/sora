@@ -2277,8 +2277,8 @@ body * {
     box-shadow:
       0 8px 26px color-mix(in srgb, #000 18%, transparent),
       inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent);
-    -webkit-backdrop-filter: blur(22px) saturate(1.65);
-    backdrop-filter: blur(22px) saturate(1.65);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     pointer-events: none;
   }
 
@@ -2302,8 +2302,8 @@ body * {
       inset 0 1px 1px color-mix(in srgb, #fff 56%, transparent),
       inset 0 -1px 1px color-mix(in srgb, var(--text) 10%, transparent),
       0 5px 15px color-mix(in srgb, #000 16%, transparent);
-    -webkit-backdrop-filter: blur(16px) saturate(1.8);
-    backdrop-filter: blur(16px) saturate(1.8);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     pointer-events: none;
     transform: translateY(0) scale(1);
     transition:
