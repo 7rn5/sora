@@ -128,17 +128,18 @@ fn ChoicePicker(
                         key=|(key, _)| key.clone()
                         children=move |(key, option_label)| {
                             let selected_key = key.clone();
-                            let selected = move || value.get() == selected_key;
                             let click_key = key;
                             view! {
                                 <button type="button" class="choice-picker-option"
-                                    class:active=selected role="option" aria-selected=selected
+                                    class:active=move || value.get() == selected_key
+                                    role="option"
+                                    aria-selected=move || value.get() == selected_key
                                     on:click=move |_| {
                                         on_change.run(click_key.clone());
                                         set_open.set(false);
                                     }>
                                     <span>{option_label.clone()}</span>
-                                    <Show when=selected>
+                                    <Show when=move || value.get() == selected_key>
                                         <span class="choice-picker-check" aria-hidden="true">"✓"</span>
                                     </Show>
                                 </button>
@@ -4720,7 +4721,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             <ChoicePicker label="タイム分布の幅" class_name="select-input"
                                                 value=Signal::derive(move || distribution_bucket_ms.get().to_string())
                                                 options=Signal::derive(|| vec![("2000".into(),"2秒".into()),("5000".into(),"5秒".into()),("10000".into(),"10秒".into())])
-                                                on_change=Callback::new(move |v| {
+                                                on_change=Callback::new(move |v: String| {
                                                     if let Ok(parsed) = v.parse::<u64>() { if matches!(parsed, 2_000 | 5_000 | 10_000) { set_distribution_bucket_ms.set(parsed); } }
                                                 }) />
                                         </label>
