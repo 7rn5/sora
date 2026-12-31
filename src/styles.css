@@ -1993,7 +1993,7 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 .layout-preview-penalty .timer-penalty-actions button { min-width:48px; min-height:30px; padding:4px 9px; }
 .layout-preview-diagram { width:min(24%,220px); }
 .layout-preview-diagram .timer-scramble-diagram { position:static; inset:auto; display:flex; align-items:center; justify-content:center; width:100%; max-height:none; overflow:visible; pointer-events:none; }
-.layout-preview-diagram .timer-scramble-diagram .scramble-diagram { display:flex; align-items:center; justify-content:center; width:100%; max-width:100%; max-height:none; min-width:0; padding:0; overflow:visible; }
+.layout-preview-diagram .timer-scramble-diagram .scramble-diagram { display:flex; align-items:center; justify-content:center; width:100%; max-width:100%; max-height:none; min-width:0; padding:8px 12px 4px; overflow:visible; }
 .layout-preview-diagram .timer-scramble-diagram .scramble-diagram svg { display:block; width:auto; max-width:100%; height:auto; max-height:none; }
 .layout-preview-metronome .metronome-indicator { margin:0; }
 .layout-preview-splits .phase-split-readout { font:10px var(--mono); white-space:nowrap; }
@@ -2011,6 +2011,7 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 }
 @media(max-width:560px) {
   .layout-preview-stage { height:clamp(420px,62vh,560px); min-height:420px; }
+  .layout-preview-diagram .timer-scramble-diagram .scramble-diagram { padding:4px 8px; }
   .layout-editor-toolbar { align-items:flex-start; flex-direction:column; }
   .layout-preview-item { max-width:94%; padding:0; }
   .layout-preview-label { font-size:8px; }
