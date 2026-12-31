@@ -84,11 +84,13 @@ impl TimerAreaObserver {
             refresh_timer_area_metrics();
         }) as Box<dyn FnMut(Event)>);
         let window_resize_listener = window_resize_callback.as_ref().unchecked_ref();
-        if let Err(error) = window.add_event_listener_with_callback("resize", window_resize_listener) {
-            web_sys::console::warn_1(&error);
-        }
-        if let Err(error) = window.add_event_listener_with_callback("orientationchange", window_resize_listener) {
-            web_sys::console::warn_1(&error);
+        if resize_observer.is_none() {
+            if let Err(error) = window.add_event_listener_with_callback("resize", window_resize_listener) {
+                web_sys::console::warn_1(&error);
+            }
+            if let Err(error) = window.add_event_listener_with_callback("orientationchange", window_resize_listener) {
+                web_sys::console::warn_1(&error);
+            }
         }
 
         let visual_viewport = window.visual_viewport();
@@ -155,8 +157,6 @@ fn observe_layout_targets(observer: &ResizeObserver, document: &Document) {
         ".left-rail",
         ".main-content",
         ".mobile-bottom-nav",
-        ".timer-panel",
-        ".timer-stage",
     ] {
         if let Ok(Some(element)) = document.query_selector(selector) {
             observer.observe(&element);
@@ -292,7 +292,7 @@ fn refresh_timer_area_metrics() {
                 // The height cap prevents oversized digits in short landscape windows.
                 let display_size = (area_width * 0.18)
                     .min(area_height * 0.32)
-                    .clamp(48.0, 220.0);
+                    .clamp(32.0, 220.0);
                 set_css_px(&stage_style, "--timer-display-size", display_size);
             }
         }
