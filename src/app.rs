@@ -66,6 +66,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let (pointer_armed_id, set_pointer_armed_id) = signal(None::<i32>);
     let (pending_penalty, set_pending_penalty) = signal(Penalty::None);
     let (active_page, set_active_page) = signal(Page::Timer);
+    let (page_slide_direction, set_page_slide_direction) = signal(1_i8);
     let (mobile_nav_pressed, set_mobile_nav_pressed) = signal(String::new());
     let (mobile_nav_drag_target, set_mobile_nav_drag_target) = signal(String::new());
     let (mobile_nav_pointer_id, set_mobile_nav_pointer_id) = signal(None::<i32>);
@@ -359,6 +360,18 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     };
 
     let navigate = move |page: Page| {
+        let page_index = |page: Page| match page {
+            Page::Timer => 0,
+            Page::Times | Page::Sessions | Page::Statistics => 1,
+            Page::ScrambleInput | Page::ScrambleLibrary | Page::AlgorithmTrainer => 2,
+            Page::ScrambleGenerator | Page::Tools => 3,
+            Page::Settings | Page::TimerLayout => 4,
+        };
+        let previous_index = page_index(active_page.get_untracked());
+        let next_index = page_index(page);
+        if next_index != previous_index {
+            set_page_slide_direction.set(if next_index > previous_index { 1 } else { -1 });
+        }
         set_editing_solve_id.set(None);
         set_manual_time.set(String::new());
         set_active_page.set(page);
@@ -3292,6 +3305,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
                 <div
                     class="main-content"
+                    style=move || format!("--sora-page-slide-from:{}px;", if page_slide_direction.get() < 0 { "-36" } else { "36" })
                     on:contextmenu=move |event: MouseEvent| event.prevent_default()
                     on:pointerdown=move |event: PointerEvent| {
                         if active_page.get_untracked() != Page::Timer
