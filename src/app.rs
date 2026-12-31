@@ -146,6 +146,8 @@ fn ChoicePicker(
                 <span class="choice-picker-chevron" aria-hidden="true">"⌄"</span>
             </button>
             <Show when=move || open.get()>
+                <div class="choice-picker-dismiss-layer" aria-hidden="true"
+                    on:click=move |_| set_open.set(false)></div>
                 <div class="choice-picker-menu" class:above=move || open_above.get() role="listbox" aria-label=label>
                     <For
                         each=move || options.get()
