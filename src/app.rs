@@ -4264,25 +4264,15 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <button class="secondary-button" disabled=move || visible_history_count() == 0 on:click=select_all_filtered_solves>"検索結果をすべて選択"</button>
                                     <button class="secondary-button" disabled=move || selected_solve_count() == 0 on:click=clear_solve_selection>"選択解除"</button>
                                     <button class="secondary-button" disabled=move || selected_solve_count() == 0 on:click=download_selected_csv>"選択した記録をCSV保存"</button>
-                                    <select
-                                        class="select-input bulk-target-session-select"
-                                        aria-label="選択した記録の移動先"
-                                        prop:value=move || bulk_target_session_id.get()
-                                        on:change=move |event| set_bulk_target_session_id.set(event_target_value(&event))
-                                    >
-                                        <option value="">"移動先セッション"</option>
-                                        {move || {
+                                    <ChoicePicker label="選択した記録の移動先" class_name="select-input bulk-target-session-select"
+                                        value=Signal::derive(move || bulk_target_session_id.get())
+                                        options=Signal::derive(move || {
                                             let active_id = preferences.get().active_session_id;
-                                            preferences.get_untracked().sessions.into_iter()
-                                                .filter(|session| session.id != active_id)
-                                                .map(|session| {
-                                                    let session_id = session.id;
-                                                    let session_name = session.name;
-                                                    view! { <option value=session_id>{session_name}</option> }
-                                                })
-                                                .collect_view()
-                                        }}
-                                    </select>
+                                            let mut values = vec![(String::new(),"移動先セッション".to_string())];
+                                            values.extend(preferences.get().sessions.into_iter().filter(|s| s.id != active_id).map(|s| (s.id,s.name)));
+                                            values
+                                        })
+                                        on_change=Callback::new(move |v| set_bulk_target_session_id.set(v)) />
                                     <button
                                         class="secondary-button"
                                         disabled=move || selected_solve_count() == 0 || bulk_target_session_id.get().is_empty() || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection)
