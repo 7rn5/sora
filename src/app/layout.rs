@@ -305,14 +305,34 @@ fn refresh_timer_area_metrics() {
     }
 }
 
+fn timer_layout_anchor_style(position: TimerElementPosition) -> String {
+    let x = position.x.min(100);
+    let y = position.y.min(100);
+    let (horizontal_side, horizontal_value, horizontal_transform) = if x == 50 {
+        ("left", 50, "-50%")
+    } else if x < 50 {
+        ("left", x, "0%")
+    } else {
+        ("right", 100 - x, "0%")
+    };
+    let (vertical_side, vertical_value, vertical_transform) = if y == 50 {
+        ("top", 50, "-50%")
+    } else if y < 50 {
+        ("top", y, "0%")
+    } else {
+        ("bottom", 100 - y, "0%")
+    };
+    format!("{horizontal_side}:{horizontal_value}%;{vertical_side}:{vertical_value}%;transform:translate({horizontal_transform},{vertical_transform});")
+}
+
 pub(super) fn timer_layout_style(preferences: &Preferences, key: &str) -> String {
     let fallback = TimerElementPosition { x: 50, y: 50 };
     let position = preferences.timer_layout.positions.get(key).copied().unwrap_or(fallback);
-    format!("left:{}%;top:{}%;", position.x.min(100), position.y.min(100))
+    timer_layout_anchor_style(position)
 }
 
 pub(super) fn timer_layout_preview_style(positions: &BTreeMap<String, TimerElementPosition>, key: &str) -> String {
     let fallback = TimerElementPosition { x: 50, y: 50 };
     let position = positions.get(key).copied().unwrap_or(fallback);
-    format!("left:{}%;top:{}%;", position.x.min(100), position.y.min(100))
+    timer_layout_anchor_style(position)
 }
