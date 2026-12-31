@@ -444,7 +444,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .app-shell,.topbar,.left-rail,.main-content{background:var(--app-bg);color:var(--text)}
 .topbar{min-height:64px}
 .topbar-center{font-size:12px;letter-spacing:.02em}
-.topbar-status{font-size:12px}
+
 .brand-word{font-size:16px}
 .nav-toggle{width:42px;height:42px;border-radius:10px}
 .left-rail button{min-height:48px;border-radius:9px}
@@ -969,8 +969,6 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 /* Sora UI refresh: timer-first layout, clearer hierarchy, and touch-friendly controls. */
 :root { --surface:#101010; --line:#303030; --muted:#b8b8b8; --timer-surface:#080808; }
 .topbar { min-height:64px; padding-inline:clamp(14px,2.4vw,28px); gap:18px; }
-.topbar-status { max-width:min(32vw,360px); line-height:1.5; }
-.app-shell.timer-page-active .topbar-status { display:none; }
 .nav-toggle { width:42px; height:42px; min-height:42px; border-radius:11px; }
 .workspace { min-height:0; }
 .left-rail button { min-height:48px; border-radius:10px; }
@@ -2023,25 +2021,6 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
 }
 
 
-/* Scramble navigation toolbar is now part of the movable timer-stage layout. */
-.timer-view .timer-layout-scramble-tools .panel-topline {
-  display:flex;
-  justify-content:center;
-  padding:0;
-  width:max-content;
-  max-width:100%;
-}
-.layout-preview-scramble-tools .scramble-tools {
-  gap:4px;
-  padding:5px 7px;
-  border:1px solid var(--line);
-  border-radius:8px;
-  background:color-mix(in srgb,var(--surface) 85%,transparent);
-}
-.layout-preview-scramble-tools .scramble-index { font-size:8px; }
-.layout-preview-scramble-tools .icon-button { width:25px; height:25px; }
-
-
 /* Direction-aware page transition: move with the selected navigation direction. */
 @keyframes sora-page-slide-in {
   from {
@@ -3025,8 +3004,7 @@ body * {
 .app-shell.timer-focus .mobile-bottom-nav,
 .app-shell.timer-focus .timer-page-heading,
 .app-shell.timer-focus .event-selector,
-.app-shell.timer-focus .side-stack,
-.app-shell.timer-focus .topbar-status {
+.app-shell.timer-focus .side-stack {
   position: absolute;
   width: 0;
   height: 0;
@@ -3071,7 +3049,6 @@ body * {
 
 .app-shell.timer-focus .timer-panel > .panel-topline,
 .app-shell.timer-focus .timer-panel .storage-save-error,
-.app-shell.timer-focus .timer-panel .timer-layout-scramble-tools,
 .app-shell.timer-focus .timer-panel .timer-layout-scramble,
 .app-shell.timer-focus .timer-panel .timer-layout-stats,
 .app-shell.timer-focus .timer-panel .timer-layout-status,
