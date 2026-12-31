@@ -2010,7 +2010,15 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
   .layout-preview-diagram { width:min(27%,150px); }
 }
 @media(max-width:560px) {
-  .layout-preview-stage { height:clamp(420px,62vh,560px); min-height:420px; }
+  /* Match the preview stage's horizontal bounds to the live timer stage.
+     The editor panel contributes 12px padding + 1px border on each side,
+     while the content page contributes 2px horizontal padding. */
+  .layout-preview-stage {
+    width:calc(100% + 30px);
+    margin-inline:-15px;
+    height:clamp(420px,62vh,560px);
+    min-height:420px;
+  }
   .layout-preview-diagram .timer-scramble-diagram .scramble-diagram { padding:4px 8px; }
   .layout-editor-toolbar { align-items:flex-start; flex-direction:column; }
   .layout-preview-item { max-width:94%; padding:0; }
