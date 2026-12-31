@@ -4165,50 +4165,18 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             set_history_page.set(0);
                                         }
                                     />
-                                    <select
-                                        class="select-input times-sort-select"
-                                        aria-label="記録の並べ替え"
-                                        prop:value=move || solve_sort.get()
-                                        on:change=move |event| {
-                                            set_solve_sort.set(event_target_value(&event));
-                                            set_history_page.set(0);
-                                        }
-                                    >
-                                        <option value="newest">"新しい順"</option>
-                                        <option value="oldest">"古い順"</option>
-                                        <option value="fastest">"速い順"</option>
-                                        <option value="slowest">"遅い順"</option>
-                                    </select>
-                                    <select
-                                        class="select-input times-penalty-select"
-                                        aria-label="ペナルティで絞り込み"
-                                        prop:value=move || solve_penalty_filter.get()
-                                        on:change=move |event| {
-                                            set_solve_penalty_filter.set(event_target_value(&event));
-                                            set_history_page.set(0);
-                                        }
-                                    >
-                                        <option value="all">"全ての記録"</option>
-                                        <option value="ok">"OKのみ"</option>
-                                        <option value="plus2">"+2のみ"</option>
-                                        <option value="dnf">"DNFのみ"</option>
-                                    </select>
-                                    <select
-                                        class="select-input times-date-select"
-                                        aria-label="期間で絞り込み"
-                                        prop:value=move || solve_date_filter.get()
-                                        on:change=move |event| {
-                                            set_solve_date_filter.set(event_target_value(&event));
-                                            set_history_page.set(0);
-                                        }
-                                    >
-                                        <option value="all">"全期間"</option>
-                                        <option value="today">"今日"</option>
-                                        <option value="7d">"直近7日"</option>
-                                        <option value="30d">"直近30日"</option>
-                                        <option value="90d">"直近90日"</option>
-                                        <option value="custom">"日付指定"</option>
-                                    </select>
+                                    <ChoicePicker label="記録の並べ替え" class_name="select-input times-sort-select"
+                                        value=Signal::derive(move || solve_sort.get())
+                                        options=Signal::derive(|| vec![("newest".into(),"新しい順".into()),("oldest".into(),"古い順".into()),("fastest".into(),"速い順".into()),("slowest".into(),"遅い順".into())])
+                                        on_change=Callback::new(move |v| { set_solve_sort.set(v); set_history_page.set(0); }) />
+                                    <ChoicePicker label="ペナルティで絞り込み" class_name="select-input times-penalty-select"
+                                        value=Signal::derive(move || solve_penalty_filter.get())
+                                        options=Signal::derive(|| vec![("all".into(),"全ての記録".into()),("ok".into(),"OKのみ".into()),("plus2".into(),"+2のみ".into()),("dnf".into(),"DNFのみ".into())])
+                                        on_change=Callback::new(move |v| { set_solve_penalty_filter.set(v); set_history_page.set(0); }) />
+                                    <ChoicePicker label="期間で絞り込み" class_name="select-input times-date-select"
+                                        value=Signal::derive(move || solve_date_filter.get())
+                                        options=Signal::derive(|| vec![("all".into(),"全期間".into()),("today".into(),"今日".into()),("7d".into(),"直近7日".into()),("30d".into(),"直近30日".into()),("90d".into(),"直近90日".into()),("custom".into(),"日付指定".into())])
+                                        on_change=Callback::new(move |v| { set_solve_date_filter.set(v); set_history_page.set(0); }) />
                                     {move || if solve_date_filter.get() == "custom" {
                                         view! {
                                             <div class="times-date-range">
@@ -4542,25 +4510,15 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             <div><h2>"セッションを統合"</h2><p>"別のセッションの記録を現在のセッションへまとめます。記録内容は保持され、統合元だけが一覧から削除されます。"</p></div>
                                         </div>
                                         <label class="session-form-label" for="merge-session-source">"統合するセッション"</label>
-                                        <select
-                                            id="merge-session-source"
-                                            class="select-input session-name-input"
-                                            prop:value=move || merge_source_session_id.get()
-                                            on:change=move |event| set_merge_source_session_id.set(event_target_value(&event))
-                                        >
-                                            <option value="">"統合元を選択"</option>
-                                            {move || {
+                                        <ChoicePicker label="統合元を選択" class_name="select-input session-name-input"
+                                            value=Signal::derive(move || merge_source_session_id.get())
+                                            options=Signal::derive(move || {
                                                 let active_id = preferences.get().active_session_id;
-                                                preferences.get_untracked().sessions.into_iter()
-                                                    .filter(|session| session.id != active_id)
-                                                    .map(|session| {
-                                                        let session_id = session.id;
-                                                        let session_name = session.name;
-                                                        view! { <option value=session_id>{session_name}</option> }
-                                                    })
-                                                    .collect_view()
-                                            }}
-                                        </select>
+                                                let mut values = vec![(String::new(),"統合元を選択".to_string())];
+                                                values.extend(preferences.get().sessions.into_iter().filter(|s| s.id != active_id).map(|s| (s.id,s.name)));
+                                                values
+                                            })
+                                            on_change=Callback::new(move |v| set_merge_source_session_id.set(v)) />
                                         <button
                                             class="secondary-button danger-button"
                                             disabled=move || merge_source_session_id.get().is_empty()
@@ -4608,15 +4566,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                 <div class="page-heading">
                                     <div><div class="eyebrow">"分析 / パフォーマンス"</div><h1>"統計"</h1><p>"記録の傾向と自己ベストをまとめて確認します。"</p></div>
                                     <div class="times-toolbar">
-                                        <select
-                                            class="select-input stats-scope-select"
-                                            aria-label="統計の集計範囲"
-                                            prop:value=move || stats_scope.get()
-                                            on:change=move |event| set_stats_scope.set(event_target_value(&event))
-                                        >
-                                            <option value="session">"現在のセッション"</option>
-                                            <option value="all">"全セッション"</option>
-                                        </select>
+                                        <ChoicePicker label="統計の集計範囲" class_name="select-input stats-scope-select"
+                                            value=Signal::derive(move || stats_scope.get())
+                                            options=Signal::derive(|| vec![("session".into(),"現在のセッション".into()),("all".into(),"全セッション".into())])
+                                            on_change=Callback::new(move |v| set_stats_scope.set(v)) />
                                         <button class="secondary-button" on:click=move |_| navigate(Page::Sessions)>"セッション管理"</button>
                                     </div>
                                 </div>
@@ -4631,22 +4584,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <div class="stat-tile panel custom-average-tile">
                                         <div class="custom-average-heading">
                                             <label for="custom-average-count">"カスタム平均"</label>
-                                            <select
-                                                id="custom-average-count"
-                                                class="select-input"
-                                                aria-label="カスタム平均の試技数"
-                                                prop:value=move || custom_average_count.get()
-                                                on:change=move |event| set_custom_average_count.set(event_target_value(&event))
-                                            >
-                                                <option value="5">"AO5"</option>
-                                                <option value="12">"AO12"</option>
-                                                <option value="25">"AO25"</option>
-                                                <option value="50">"AO50"</option>
-                                                <option value="100">"AO100"</option>
-                                                <option value="200">"AO200"</option>
-                                                <option value="500">"AO500"</option>
-                                                <option value="1000">"AO1000"</option>
-                                            </select>
+                                            <ChoicePicker label="カスタム平均の試技数" class_name="select-input"
+                                                value=Signal::derive(move || custom_average_count.get())
+                                                options=Signal::derive(|| vec![("5".into(),"AO5".into()),("12".into(),"AO12".into()),("25".into(),"AO25".into()),("50".into(),"AO50".into()),("100".into(),"AO100".into()),("200".into(),"AO200".into()),("500".into(),"AO500".into()),("1000".into(),"AO1000".into())])
+                                                on_change=Callback::new(move |v| set_custom_average_count.set(v)) />
                                         </div>
                                         <strong>{move || custom_average().map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong>
                                         <small>"選択した直近N回のWCA方式平均"</small>
@@ -4785,21 +4726,12 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <div class="side-heading"><span>"タイム分布"</span><span class="muted-count">"DNF除外"</span></div>
                                         <label class="distribution-size-control">
                                             <span>"幅"</span>
-                                            <select
-                                                class="select-input"
-                                                aria-label="タイム分布の幅"
-                                                prop:value=move || distribution_bucket_ms.get().to_string()
-                                                on:change=move |event| {
-                                                    let value = event_target_value(&event).parse::<u64>().unwrap_or(5_000);
-                                                    if matches!(value, 2_000 | 5_000 | 10_000) {
-                                                        set_distribution_bucket_ms.set(value);
-                                                    }
-                                                }
-                                            >
-                                                <option value="2000">"2秒"</option>
-                                                <option value="5000">"5秒"</option>
-                                                <option value="10000">"10秒"</option>
-                                            </select>
+                                            <ChoicePicker label="タイム分布の幅" class_name="select-input"
+                                                value=Signal::derive(move || distribution_bucket_ms.get().to_string())
+                                                options=Signal::derive(|| vec![("2000".into(),"2秒".into()),("5000".into(),"5秒".into()),("10000".into(),"10秒".into())])
+                                                on_change=Callback::new(move |v| {
+                                                    if let Ok(parsed) = v.parse::<u64>() { if matches!(parsed, 2_000 | 5_000 | 10_000) { set_distribution_bucket_ms.set(parsed); } }
+                                                }) />
                                         </label>
                                     </div>
                                     {move || {
@@ -5369,15 +5301,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     </div>
                                     <div class="setting-row">
                                         <div><strong>"画像の向き"</strong><small>"縦向き・横向きの画像に合わせて表示方法を切り替えます。"</small></div>
-                                        <select class="select-input" prop:value=move || preferences.get().image_orientation
-                                            on:change=move |event| {
-                                                let orientation = event_target_value(&event);
-                                                update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.image_orientation = orientation);
-                                            }
-                                        >
-                                            <option value="landscape">"横向き"</option>
-                                            <option value="portrait">"縦向き"</option>
-                                        </select>
+                                        <ChoicePicker label="画像の向き" class_name="select-input"
+                                            value=Signal::derive(move || preferences.get().image_orientation.clone())
+                                            options=Signal::derive(|| vec![("landscape".into(),"横向き".into()),("portrait".into(),"縦向き".into())])
+                                            on_change=Callback::new(move |orientation| update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.image_orientation = orientation)) />
                                     </div>
                                     <div class="setting-row">
                                         <div><strong>"背景画像"</strong><small>{move || if preferences.get().timer_background.is_some() { "画像を設定しています。" } else { "画像はまだ設定されていません。" }}</small></div>
@@ -5480,32 +5407,13 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     </div>
                                     <div class="setting-row">
                                         <div><strong>"メトロノームのテンポ"</strong><small>"1分あたりの拍数（BPM）を選択します。"</small></div>
-                                        <select
-                                            class="select-input metronome-bpm-select"
-                                            aria-label="メトロノームのBPM"
-                                            prop:value=move || preferences.get().metronome_bpm.to_string()
-                                            on:change=move |event| {
-                                                match event_target_value(&event).parse::<u16>() {
-                                                    Ok(bpm) if (30..=240).contains(&bpm) => {
-                                                        update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.metronome_bpm = bpm);
-                                                    }
-                                                    _ => set_status_message.set("BPMは30〜240の範囲で設定してください".to_string()),
-                                                }
-                                            }
-                                        >
-                                            <option value="60">"60 BPM"</option>
-                                            <option value="80">"80 BPM"</option>
-                                            <option value="90">"90 BPM"</option>
-                                            <option value="100">"100 BPM"</option>
-                                            <option value="110">"110 BPM"</option>
-                                            <option value="120">"120 BPM"</option>
-                                            <option value="130">"130 BPM"</option>
-                                            <option value="140">"140 BPM"</option>
-                                            <option value="150">"150 BPM"</option>
-                                            <option value="160">"160 BPM"</option>
-                                            <option value="180">"180 BPM"</option>
-                                            <option value="200">"200 BPM"</option>
-                                        </select>
+                                        <ChoicePicker label="メトロノームのBPM" class_name="select-input metronome-bpm-select"
+                                            value=Signal::derive(move || preferences.get().metronome_bpm.to_string())
+                                            options=Signal::derive(|| [60,80,90,100,110,120,130,140,150,160,180,200].into_iter().map(|bpm| (bpm.to_string(),format!("{bpm} BPM"))).collect())
+                                            on_change=Callback::new(move |raw| match raw.parse::<u16>() {
+                                                Ok(bpm) if (30..=240).contains(&bpm) => update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.metronome_bpm = bpm),
+                                                _ => set_status_message.set("BPMは30〜240の範囲で設定してください".to_string()),
+                                            }) />
                                     </div>
                                 </section>
                                 <div class="settings-version">
