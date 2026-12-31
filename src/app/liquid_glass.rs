@@ -429,36 +429,9 @@ impl LiquidGlassController {
             event_handlers.push(handler);
         }
 
-        // Refresh the backdrop after the page transition, not during the navigation click.
-        // This keeps the expensive DOM snapshot work out of the input/route-update critical path.
-        if let Some(main_content) = window
-            .document()
-            .and_then(|document| document.query_selector(".main-content").ok().flatten())
-        {
-            let wake_for_page = wake.clone();
-            let snapshot_for_page = snapshot_requested.clone();
-            let page_animation_handler = Closure::wrap(Box::new(move |event: web_sys::Event| {
-                let is_page_root = event
-                    .target()
-                    .and_then(|target| target.dyn_into::<Element>().ok())
-                    .and_then(|element| element.get_attribute("class"))
-                    .map(|class_name| {
-                        class_name.split_whitespace().any(|class_name| {
-                            matches!(class_name, "timer-view" | "content-page")
-                        })
-                    })
-                    .unwrap_or(false);
-                if is_page_root {
-                    snapshot_for_page.set(true);
-                    wake_for_page();
-                }
-            }) as Box<dyn FnMut(web_sys::Event)>);
-            main_content.add_event_listener_with_callback(
-                "animationend",
-                page_animation_handler.as_ref().unchecked_ref(),
-            )?;
-            event_handlers.push(page_animation_handler);
-        }
+        // Do not rebuild the full application DOM snapshot after every page transition.
+        // The navigation glass keeps its last backdrop until a resize requires a refresh.
+        // This avoids a large synchronous getComputedStyle/serialization pass at animation end.
 
         let wake_for_resize = wake.clone();
         let snapshot_for_resize = snapshot_requested.clone();
