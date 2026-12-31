@@ -259,7 +259,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let (preview_large, set_preview_large) = signal(false);
     let (selected_timer_layout_item, set_selected_timer_layout_item) = signal("scramble".to_string());
     let (layout_preview_positions, set_layout_preview_positions) = signal(preferences.get_untracked().timer_layout.positions.clone());
-    let (layout_preview_dragging, set_layout_preview_dragging) = signal(None::<(String, i32, f64, f64)>);
+    let (layout_preview_dragging, set_layout_preview_dragging) = signal(None::<(String, i32, f64, f64, f64, f64)>);
     let (preview_position, set_preview_position) = signal(None::<(i32, i32)>);
     let (preview_drag, set_preview_drag) = signal(None::<(i32, i32, i32, f64, f64)>);
     let (new_session_name, set_new_session_name) = signal(String::new());
@@ -5224,19 +5224,23 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             let item_bounds = target.get_bounding_client_rect();
                                             let offset_x = f64::from(event.client_x()) - (item_bounds.left() + item_bounds.width() / 2.0);
                                             let offset_y = f64::from(event.client_y()) - (item_bounds.top() + item_bounds.height() / 2.0);
-                                            set_layout_preview_dragging.set(Some((key, event.pointer_id(), offset_x, offset_y)));
+                                            set_layout_preview_dragging.set(Some((key, event.pointer_id(), offset_x, offset_y, item_bounds.width(), item_bounds.height())));
                                             let _ = stage.set_pointer_capture(event.pointer_id());
                                         }
                                         on:pointermove=move |event: PointerEvent| {
-                                            let Some((key, pointer_id, offset_x, offset_y)) = layout_preview_dragging.get_untracked() else { return; };
+                                            let Some((key, pointer_id, offset_x, offset_y, item_width, item_height)) = layout_preview_dragging.get_untracked() else { return; };
                                             if pointer_id != event.pointer_id() { return; }
                                             let Some(stage) = event.current_target().and_then(|target| target.dyn_into::<Element>().ok()) else { return; };
                                             let bounds = stage.get_bounding_client_rect();
                                             if bounds.width() <= 0.0 || bounds.height() <= 0.0 { return; }
                                             let center_x = f64::from(event.client_x()) - offset_x;
                                             let center_y = f64::from(event.client_y()) - offset_y;
-                                            let x = (((center_x - bounds.left()) / bounds.width()) * 100.0).round().clamp(0.0, 100.0) as u8;
-                                            let y = (((center_y - bounds.top()) / bounds.height()) * 100.0).round().clamp(0.0, 100.0) as u8;
+                                            let item_left = center_x - item_width / 2.0;
+                                            let item_right = center_x + item_width / 2.0;
+                                            let item_top = center_y - item_height / 2.0;
+                                            let item_bottom = center_y + item_height / 2.0;
+                                            let x = if center_x <= bounds.left() + bounds.width() / 2.0 { (((item_left - bounds.left()) / bounds.width()) * 100.0).round().clamp(0.0, 50.0) as u8 } else { (100.0 - ((bounds.right() - item_right) / bounds.width()) * 100.0).round().clamp(50.0, 100.0) as u8 };
+                                            let y = if center_y <= bounds.top() + bounds.height() / 2.0 { (((item_top - bounds.top()) / bounds.height()) * 100.0).round().clamp(0.0, 50.0) as u8 } else { (100.0 - ((bounds.bottom() - item_bottom) / bounds.height()) * 100.0).round().clamp(50.0, 100.0) as u8 };
                                             set_layout_preview_positions.update(|positions| {
                                                 if let Some(position) = positions.get_mut(&key) { position.x = x; position.y = y; }
                                             });
