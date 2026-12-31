@@ -108,21 +108,45 @@ fn ChoicePicker(
     on_change: Callback<String>,
 ) -> impl IntoView {
     let (open, set_open) = signal(false);
+    let (open_above, set_open_above) = signal(false);
+    let is_topbar_picker = class_name == "topbar-puzzle-select";
     let selected_label = move || {
         let current = value.get();
         options.get().into_iter().find(|(key, _)| *key == current)
             .map(|(_, label)| label).unwrap_or_else(|| current)
     };
     view! {
-        <div class="choice-picker">
+        <div class="choice-picker" class:topbar-choice-picker=is_topbar_picker>
             <button type="button" class=class_name aria-label=label aria-haspopup="listbox"
                 aria-expanded=move || open.get().to_string()
-                on:click=move |_| set_open.update(|shown| *shown = !*shown)>
+                on:click=move |event: web_sys::MouseEvent| {
+                    if !open.get_untracked() {
+                        let bounds = event.current_target()
+                            .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+                            .and_then(|button| button.parent_element())
+                            .map(|wrapper| wrapper.get_bounding_client_rect());
+                        let viewport_height = web_sys::window()
+                            .and_then(|window| window.inner_height().ok())
+                            .and_then(|height| height.as_f64())
+                            .unwrap_or(800.0);
+                        if let Some(bounds) = bounds {
+                            let estimated_menu_height = (options.get_untracked().len() as f64 * 38.0 + 12.0).min(340.0);
+                            let room_below = viewport_height - bounds.bottom();
+                            let room_above = bounds.top();
+                            set_open_above.set(room_below < estimated_menu_height + 12.0 && room_above > room_below);
+                        } else {
+                            set_open_above.set(false);
+                        }
+                        set_open.set(true);
+                    } else {
+                        set_open.set(false);
+                    }
+                }>
                 <span class="choice-picker-current">{selected_label}</span>
                 <span class="choice-picker-chevron" aria-hidden="true">"⌄"</span>
             </button>
             <Show when=move || open.get()>
-                <div class="choice-picker-menu" role="listbox" aria-label=label>
+                <div class="choice-picker-menu" class:above=move || open_above.get() role="listbox" aria-label=label>
                     <For
                         each=move || options.get()
                         key=|(key, _)| key.clone()
