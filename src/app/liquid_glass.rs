@@ -244,6 +244,10 @@ impl LiquidGlassController {
         let snapshot_requested = Rc::new(Cell::new(true));
         let ready_onload = backdrop_ready.clone();
         let dirty_onload = backdrop_dirty.clone();
+        // The image load callback wakes the demand-driven frame loop instead of
+        // keeping requestAnimationFrame alive while the snapshot is loading.
+        let wake_onload: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+        let wake_onload_ref = wake_onload.clone();
         let gl_onload = gl.clone();
         let texture_onload = backdrop_texture.clone();
         let nav_onload = nav.clone();
@@ -291,6 +295,9 @@ impl LiquidGlassController {
             let current_class = nav_onload.get_attribute("class").unwrap_or_default();
             if !current_class.split_whitespace().any(|name| name == "mobile-nav-webgl-active") {
                 nav_onload.set_class_name(&format!("{current_class} mobile-nav-webgl-active"));
+            }
+            if let Some(wake) = wake_onload_ref.borrow().as_ref() {
+                wake();
             }
         }) as Box<dyn FnMut()>);
         image.set_onload(Some(image_onload.as_ref().unchecked_ref()));
@@ -399,6 +406,7 @@ impl LiquidGlassController {
                 frame_id_for_events.set(id);
             }
         });
+        *wake_onload.borrow_mut() = Some(wake.clone());
 
         let mut event_handlers = Vec::new();
         for event_name in [
@@ -715,7 +723,9 @@ fn render_frame(frame: &mut GlassFrame, timestamp: f64) -> bool {
     if !frame.backdrop_ready.get() {
         frame.gl.clear_color(0.02, 0.03, 0.05, 0.0);
         frame.gl.clear(WebGl2RenderingContext::COLOR_BUFFER_BIT);
-        return true;
+        // The snapshot load callback calls wake() when the texture is ready.
+        // Do not burn a frame every refresh while waiting for the image.
+        return false;
     }
 
     let gl = &frame.gl;
