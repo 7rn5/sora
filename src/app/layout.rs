@@ -64,6 +64,7 @@ impl TimerAreaObserver {
             Ok(observer) => {
                 let mut options = MutationObserverInit::new();
                 options.set_child_list(true);
+                options.set_subtree(true);
                 let main_content_node: &Node = main_content.unchecked_ref();
                 match observer.observe_with_options(main_content_node, &options) {
                     Ok(()) => Some(observer),
