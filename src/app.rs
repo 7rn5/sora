@@ -11,6 +11,7 @@ use liquid_glass::LiquidGlassCanvas;
 use navigation::{mobile_nav_key_at_point, mobile_nav_key_from_event, MobileTabIcon};
 use solve_actions::*;
 
+use crate::algorithm_diagram;
 use crate::export;
 use crate::models::{BackupDocument, Penalty, SavedAlgorithm, SavedScramble, Session, Solve};
 use crate::preferences::Preferences;
@@ -851,7 +852,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         release_hold();
     };
 
-    let previous_scramble = move |_| {
+    let previous_scramble = move || {
         if matches!(
             phase.get_untracked(),
             TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
@@ -869,7 +870,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
             }
         }
     };
-    let generate_next = move |_: web_sys::MouseEvent| {
+    let generate_next = move || {
         if matches!(
             phase.get_untracked(),
             TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
@@ -913,6 +914,41 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                 }
             }
         });
+    };
+
+    let handle_scramble_click = move || {
+        if matches!(
+            phase.get_untracked(),
+            TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection
+        ) {
+            set_status_message.set("計測中はスクランブルを変更できません".to_string());
+            return;
+        }
+
+        match preferences.get_untracked().scramble_click_action.as_str() {
+            "copy" => {
+                copy_text(&scramble.get_untracked());
+                set_status_message.set("スクランブルをコピーしました".to_string());
+            }
+            "previous" => {
+                if scramble_history_index.get_untracked() > 0 {
+                    previous_scramble();
+                } else {
+                    set_status_message.set("前のスクランブルはありません".to_string());
+                }
+            }
+            _ => {
+                let history = scramble_history.get_untracked();
+                let index = scramble_history_index.get_untracked();
+                if let Some(next) = history.get(index.saturating_add(1)) {
+                    set_scramble_history_index.set(index + 1);
+                    set_scramble.set(next.clone());
+                    set_status_message.set("次のスクランブル".to_string());
+                } else {
+                    generate_next();
+                }
+            }
+        }
     };
 
     let select_puzzle = move |choice: PuzzleChoice| {
@@ -2361,12 +2397,21 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
     };
 
+    let format_ui_time = move |milliseconds: u64| {
+        if preferences.get().show_milliseconds {
+            timer::format_precise_time_ms(milliseconds)
+        } else {
+            timer::format_time_ms(milliseconds)
+        }
+    };
+
+    // The central timer always retains full millisecond precision, independently of the setting.
     let timer_display = move || match phase.get() {
-        TimerPhase::Inspection => timer::format_inspection(inspection_elapsed_ms.get()),
-        TimerPhase::Armed if armed_from_inspection.get() => timer::format_inspection(inspection_elapsed_ms.get()),
-        TimerPhase::Armed => "0.00".to_string(),
+        TimerPhase::Inspection => timer::format_precise_inspection(inspection_elapsed_ms.get()),
+        TimerPhase::Armed if armed_from_inspection.get() => timer::format_precise_inspection(inspection_elapsed_ms.get()),
+        TimerPhase::Armed => "0.000".to_string(),
         TimerPhase::Stopped if pending_penalty.get() == Penalty::Dnf => "DNF".to_string(),
-        _ => timer::format_time_ms(elapsed_ms.get().max(0.0) as u64),
+        _ => timer::format_precise_time_ms(elapsed_ms.get().max(0.0) as u64),
     };
 
     let puzzle_solves = move || {
@@ -3112,7 +3157,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
     let start_edit_solve = move |solve_id: u64, time_ms: u64| {
         set_editing_solve_id.set(Some(solve_id));
-        set_manual_time.set(timer::format_time_ms(time_ms));
+        set_manual_time.set(format_ui_time(time_ms));
         set_status_message.set("タイムを編集しています".to_string());
     };
 
@@ -3390,7 +3435,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                             if let Some(choice) = PUZZLES.iter().copied().find(|choice| choice.key == key) { select_puzzle(choice); }
                         }) />
                 </div>
-                <div class="topbar-status" role="status" aria-live="polite" aria-atomic="true">{move || status_message.get()}</div>
             </header>
 
             <section class="workspace" class:nav-expanded=move || sidebar_expanded.get()>
@@ -3589,31 +3633,24 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 }
                                             }
                                         >
-                                            <div class="timer-layout-item timer-layout-scramble-tools" style=move || timer_layout_style(&preferences.get(), "scramble-tools") on:pointerdown=move |event: PointerEvent| event.stop_propagation()>
-                                                <div class="panel-topline">
-                                            <div class="scramble-tools">
-                                                <span class="scramble-index">"履歴"</span>
-                                                <button class="icon-button" aria-label="前のスクランブル" title="前のスクランブル" disabled=move || scramble_history_index.get() == 0 on:click=previous_scramble>"‹"</button>
-                                                <button class="icon-button" aria-label="次のスクランブル" title="次のスクランブル" disabled=move || { scramble_history_index.get() + 1 >= scramble_history.get().len() } on:click=move |_: web_sys::MouseEvent| {
-                                                    if !matches!(phase.get_untracked(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) {
-                                                        let history = scramble_history.get_untracked();
-                                                        let index = scramble_history_index.get_untracked();
-                                                        if index + 1 < history.len() {
-                                                            let next_index = index + 1;
-                                                            if let Some(next) = history.get(next_index) {
-                                                                set_scramble_history_index.set(next_index);
-                                                                set_scramble.set(next.clone());
-                                                                set_status_message.set("次のスクランブル".to_string());
-                                                            }
+                                            <div class="timer-layout-item timer-layout-scramble" style=move || timer_layout_style(&preferences.get(), "scramble")><div
+                                                    class="scramble-text scramble-clickable"
+                                                    role="button"
+                                                    tabindex="0"
+                                                    aria-label="スクランブルをクリックして操作"
+                                                    on:pointerdown=move |event: PointerEvent| event.stop_propagation()
+                                                    on:click=move |event: MouseEvent| {
+                                                        event.stop_propagation();
+                                                        handle_scramble_click();
+                                                    }
+                                                    on:keydown=move |event: KeyboardEvent| {
+                                                        if event.key() == "Enter" || event.key() == " " {
+                                                            event.prevent_default();
+                                                            event.stop_propagation();
+                                                            handle_scramble_click();
                                                         }
                                                     }
-                                                }>"›"</button>
-                                                <button class="icon-button" aria-label="スクランブルをコピー" title="スクランブルをコピー" on:click=move |_| copy_text(&scramble.get_untracked())>"⧉"</button>
-                                                <button class="icon-button" aria-label="新しいスクランブル" title="新しいスクランブル" disabled=move || matches!(phase.get(), TimerPhase::Running | TimerPhase::Armed | TimerPhase::Inspection) on:click=generate_next>"↻"</button>
-                                            </div>
-                                        </div>
-                                            </div>
-                                            <div class="timer-layout-item timer-layout-scramble" style=move || timer_layout_style(&preferences.get(), "scramble")><div class="scramble-text">{scramble}</div></div>
+                                                >{scramble}</div></div>
                                             <div class="timer-layout-item timer-layout-stats" style=move || timer_layout_style(&preferences.get(), "stats")><div class="timer-side-stats" aria-label="セッション統計">
                                                 <div><span>"ao5:"</span><strong>{ao5_display}</strong></div>
                                                 <div><span>"ao12:"</span><strong>{ao12_display}</strong></div>
@@ -3649,7 +3686,24 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 class:time-inspection-over=move || { let elapsed = inspection_elapsed_ms.get(); (phase.get() == TimerPhase::Inspection || (phase.get() == TimerPhase::Armed && armed_from_inspection.get())) && (15_000.0..f64::INFINITY).contains(&elapsed) }
                                             >
                                                 {timer_display}
-                                            </div></div>
+                                            </div>
+                                                {move || {
+                                                    let previous = selected_solves().last().cloned();
+                                                    if let Some(previous) = previous {
+                                                        let label = previous.effective_time_ms()
+                                                            .map(timer::format_precise_time_ms)
+                                                            .unwrap_or_else(|| "DNF".to_string());
+                                                        view! {
+                                                            <div class="time-previous" aria-label="前回の記録">
+                                                                <span>"前回"</span>
+                                                                <strong>{label}</strong>
+                                                            </div>
+                                                        }.into_any()
+                                                    } else {
+                                                        view! {}.into_any()
+                                                    }
+                                                }}
+                                            </div>
                                             {move || {
                                                 let last_solve = selected_solves().last().cloned();
                                                 if let Some(last) = last_solve {
@@ -3688,7 +3742,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 let labels = phase_splits_ms.get().iter().enumerate().map(|(index, split)| {
                                                     let duration = split.saturating_sub(previous);
                                                     previous = *split;
-                                                    format!("{}: {}", index + 1, timer::format_time_ms(duration))
+                                                    format!("{}: {}", index + 1, format_ui_time(duration))
                                                 }).collect::<Vec<_>>();
                                                 if labels.is_empty() {
                                                     view! {}.into_any()
@@ -3944,6 +3998,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                     .unwrap_or("不明な種目");
                                                 let notes = algorithm.notes.clone();
                                                 let formula = algorithm.algorithm.clone();
+                                                let case_svg = algorithm_diagram::draw_case_svg(&formula);
                                                 let repetitions = algorithm.repetitions;
                                                 let interval_days = algorithm.interval_days;
                                                 let practice_attempts = algorithm.practice_attempts;
@@ -3981,6 +4036,12 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                         <strong>{algorithm_name}</strong>
                                                         <small>{puzzle_label}" · 連続成功 "{repetitions}" 回"</small>
                                                     </div>
+                                                    {case_svg.clone().map(|svg| view! {
+                                                        <div class="algorithm-case-visual">
+                                                            <div class="algorithm-case-diagram" inner_html=svg></div>
+                                                            <p class="algorithm-case-guide">"図はこの手順を実行する前のケースを示しています。上面を上、手前の面を正面にして構えます。"</p>
+                                                        </div>
+                                                    }.into_any()).unwrap_or_else(|| view! {}.into_any())}
                                                     <div class="practice-prompt">
                                                         <span>"このケースの手順を思い出してください"</span>
                                                         {move || if practice_algorithm_revealed.get() {
@@ -4020,17 +4081,30 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                     </div>
                                                 }.into_any()
                                             } else {
-                                                let total = preferences.get().saved_algorithms.len();
-                                                let due = due_algorithm_count();
                                                 view! {
-                                                    <div class="algorithm-practice-empty">
-                                                        <div class="practice-empty-icon">"▤"</div>
-                                                        <strong>{if total == 0 { "練習ケースがありません".to_string() } else if due == 0 { "復習待ちはありません".to_string() } else { "次のケースを準備できます".to_string() }}</strong>
-                                                        <p>{if total == 0 { "左側のフォームから、覚えたいアルゴリズムを登録してください。".to_string() } else if due == 0 { "登録したケースはすべて復習予定に入っています。".to_string() } else { format!("{}件のケースが復習予定です。", due) }}</p>
-                                                        <div class="algorithm-practice-start-actions">
-                                                            <button class="primary-button" disabled=due == 0 on:click=start_due_algorithm>"期限順で復習"</button>
-                                                            <button class="secondary-button" disabled=due == 0 on:click=start_random_due_algorithm>"ランダムに復習"</button>
+                                                    <div class="popular-algorithm-card">
+                                                        <div class="popular-algorithm-heading">
+                                                            <span class="session-pill">"CFOP · OLL 27"</span>
+                                                            <strong>"Sune（スーン）"</strong>
+                                                            <small>"3×3で広く使われるCFOP方式の代表的なOLLケース"</small>
                                                         </div>
+                                                        <div class="popular-algorithm-method">
+                                                            <span>"Cross"</span><i></i><span>"F2L"</span><i></i><span class="active">"OLL"</span><i></i><span>"PLL"</span>
+                                                        </div>
+                                                        <div class="algorithm-case-visual popular-algorithm-visual">
+                                                            <div class="algorithm-case-diagram" inner_html=algorithm_diagram::sune_case_svg()></div>
+                                                            <div class="algorithm-case-guide">
+                                                                <strong>"この向きで構える"</strong>
+                                                                <p>"黄色のクロスができていて、上面に黄色のコーナーが1つだけ見えるケースです。"</p>
+                                                                <p>"黄色を上、緑を正面にします。上面の黄色コーナーが左手前に来るように持ち、右手前のコーナーの黄色シールが正面に見える向きに合わせます。"</p>
+                                                            </div>
+                                                        </div>
+                                                        <div class="popular-algorithm-formula">
+                                                            <span>"アルゴリズム"</span>
+                                                            <code>"R U R' U R U2 R'"</code>
+                                                            <button class="secondary-button" on:click=move |_| copy_text("R U R' U R U2 R'")>"手順をコピー"</button>
+                                                        </div>
+                                                        <small class="algorithm-hint">"CFOPは Cross → F2L → OLL → PLL の4段階です。この教材はSuneのケースを例に、最後の層の向きをそろえるOLLを練習します。"</small>
                                                     </div>
                                                 }.into_any()
                                             }
@@ -4337,7 +4411,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 let tps_text = stats::turns_per_second_hundredths(solve)
                                                     .map(|tps| format!("TPS {:.2}", tps as f64 / 100.0));
                                                 let phase_summary = stats::phase_durations_ms(solve).iter().enumerate()
-                                                    .map(|(index, duration)| format!("{}: {}", index + 1, timer::format_time_ms(*duration)))
+                                                    .map(|(index, duration)| format!("{}: {}", index + 1, format_ui_time(*duration)))
                                                     .collect::<Vec<_>>().join(" / ");
                                                 let normalized_time = stats::normalized_time_ms(solve);
                                                 let is_personal_best = normalized_time.is_some_and(|time| Some(time) == personal_best_ms);
@@ -4615,7 +4689,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <div class="stat-tile panel"><span>"平均タイム"</span><strong>{mean_display}</strong><small>"DNFを除く平均"</small></div>
                                     <div class="stat-tile panel"><span>"平均TPS"</span><strong>{move || stat().mean_tps_hundredths.map(|value| format!("{:.2}", value as f64 / 100.0)).unwrap_or_else(|| "—".to_string())}</strong><small>"スクランブルの手数 / 計測時間"</small></div>
                                     <div class="stat-tile panel"><span>"ベストTPS"</span><strong>{move || stat().best_tps_hundredths.map(|value| format!("{:.2}", value as f64 / 100.0)).unwrap_or_else(|| "—".to_string())}</strong><small>"最も高い1試技のTPS"</small></div>
-                                    <div class="stat-tile panel"><span>"総計計測時間"</span><strong>{move || timer::format_time_ms(stat().total_time_ms)}</strong><small>"+2を含めない実計測時間"</small></div>
+                                    <div class="stat-tile panel"><span>"総計計測時間"</span><strong>{move || format_ui_time(stat().total_time_ms)}</strong><small>"+2を含めない実計測時間"</small></div>
                                     <div class="stat-tile panel"><span>"現在のMo3"</span><strong>{move || stat().mean3_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近3回・DNF時はDNF"</small></div>
                                     <div class="stat-tile panel"><span>"ベストMo3"</span><strong>{move || stat().best_mean3_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最良の平均3回"</small></div>
                                     <div class="stat-tile panel"><span>"ワーストMo3"</span><strong>{move || stat().worst_mean3_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最遅の平均3回"</small></div>
@@ -4635,9 +4709,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
 
                                     <div class="stat-tile panel"><span>"中央値"</span><strong>{move || stat().median_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"有効記録の中央値"</small></div>
                                     <div class="stat-tile panel"><span>"ワーストシングル"</span><strong>{move || stat().worst_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最も遅い有効タイム"</small></div>
-                                    <div class="stat-tile panel"><span>"次のシングルPB"</span><strong>{move || next_single_pb_target().map(|time| format!("≤ {}", timer::format_time_ms(time))).unwrap_or_else(|| "—".to_string())}</strong><small>"次の記録がこのタイム以下でPB"</small></div>
+                                    <div class="stat-tile panel"><span>"次のシングルPB"</span><strong>{move || next_single_pb_target().map(|time| format!("≤ {}", format_ui_time(time))).unwrap_or_else(|| "—".to_string())}</strong><small>"次の記録がこのタイム以下でPB"</small></div>
                                     <div class="stat-tile panel"><span>"次のAO5 PB"</span><strong>{move || match next_ao5_pb_target() {
-                                        Some(stats::NextAo5Target::Time(time)) => format!("≤ {}", timer::format_time_ms(time)),
+                                        Some(stats::NextAo5Target::Time(time)) => format!("≤ {}", format_ui_time(time)),
                                         Some(stats::NextAo5Target::Impossible) => "更新不可".to_string(),
                                         None => "—".to_string(),
                                     }}</strong><small>"次の5回平均でベストAO5を更新する目安"</small></div>
@@ -4648,7 +4722,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <strong>{move || preferences.get().target_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "未設定".to_string())}</strong>
                                         <small>{move || match (preferences.get().target_single_ms, stat().best_single_ms) {
                                             (Some(target), Some(best)) if best <= target => "達成".to_string(),
-                                            (Some(target), Some(best)) => format!("あと {}", timer::format_time_ms(best.saturating_sub(target))),
+                                            (Some(target), Some(best)) => format!("あと {}", format_ui_time(best.saturating_sub(target))),
                                             (Some(_), None) => "有効記録が必要".to_string(),
                                             (None, _) => "設定から目標を登録".to_string(),
                                         }}</small>
@@ -4658,7 +4732,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <strong>{move || preferences.get().target_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "未設定".to_string())}</strong>
                                         <small>{move || match (preferences.get().target_ao5_ms, stat().ao5_ms) {
                                             (Some(target), Some(current)) if current <= target => "達成".to_string(),
-                                            (Some(target), Some(current)) => format!("あと {}", timer::format_time_ms(current.saturating_sub(target))),
+                                            (Some(target), Some(current)) => format!("あと {}", format_ui_time(current.saturating_sub(target))),
                                             (Some(_), None) => "5回以上の記録が必要".to_string(),
                                             (None, _) => "設定から目標を登録".to_string(),
                                         }}</small>
@@ -4677,9 +4751,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         let last_7 = activity.last_7_solves;
                                         let last_30 = activity.last_30_solves;
                                         let today_solves = activity.today_solves;
-                                        let today_time = timer::format_time_ms(activity.today_time_ms);
-                                        let last_7_time = timer::format_time_ms(activity.last_7_time_ms);
-                                        let last_30_time = timer::format_time_ms(activity.last_30_time_ms);
+                                        let today_time = format_ui_time(activity.today_time_ms);
+                                        let last_7_time = format_ui_time(activity.last_7_time_ms);
+                                        let last_30_time = format_ui_time(activity.last_30_time_ms);
                                         let daily_goal = preferences.get().daily_solve_goal;
                                         let daily_goal_label = if daily_goal == 0 { "—".to_string() } else { daily_goal.to_string() };
                                         let daily_goal_progress = if daily_goal == 0 {
@@ -4763,10 +4837,10 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             buckets.iter().map(|(start, count)| {
                                                 let height = (*count as f64 / maximum * 100.0).max(6.0);
                                                 view! {
-                                                    <div class="distribution-column" title=format!("{}〜{} · {}件", timer::format_time_ms(*start), timer::format_time_ms(*start + 4_999), count)>
+                                                    <div class="distribution-column" title=format!("{}〜{} · {}件", format_ui_time(*start), format_ui_time(*start + 4_999), count)>
                                                         <div class="distribution-bar-wrap"><div class="distribution-bar" style=format!("height:{height:.1}%")></div></div>
                                                         <strong>{*count}</strong>
-                                                        <small>{timer::format_time_ms(*start)}</small>
+                                                        <small>{format_ui_time(*start)}</small>
                                                     </div>
                                                 }
                                             }).collect_view().into_any()
@@ -4783,7 +4857,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 let maximum = recent.iter().copied().max().unwrap_or(1).max(1) as f64;
                                                 recent.into_iter().enumerate().map(|(index, value)| {
                                                     let height = ((value as f64 / maximum) * 84.0).max(7.0);
-                                                    view! { <div class="chart-column" title=format!("{}回目 · {}", index + 1, timer::format_time_ms(value))><div class="chart-bar" style=format!("height:{height:.1}%")></div><span>{index + 1}</span></div> }
+                                                    view! { <div class="chart-column" title=format!("{}回目 · {}", index + 1, format_ui_time(value))><div class="chart-bar" style=format!("height:{height:.1}%")></div><span>{index + 1}</span></div> }
                                                 }).collect_view()
                                             }}
                                         </div>
@@ -4812,7 +4886,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                             Some(milliseconds) => {
                                                                 let height = (milliseconds as f64 / maximum * 84.0).max(7.0);
                                                                 view! {
-                                                                    <div class="chart-column" title=format!("AO5 · {}回目 · {}", index + 1, timer::format_time_ms(milliseconds))>
+                                                                    <div class="chart-column" title=format!("AO5 · {}回目 · {}", index + 1, format_ui_time(milliseconds))>
                                                                         <div class="chart-bar" style=format!("height:{height:.1}%")></div>
                                                                         <span>{index + 1}</span>
                                                                     </div>
@@ -4845,7 +4919,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                             Some(milliseconds) => {
                                                                 let height = (milliseconds as f64 / maximum * 84.0).max(7.0);
                                                                 view! {
-                                                                    <div class="chart-column" title=format!("AO12 · {}回目 · {}", index + 1, timer::format_time_ms(milliseconds))>
+                                                                    <div class="chart-column" title=format!("AO12 · {}回目 · {}", index + 1, format_ui_time(milliseconds))>
                                                                         <div class="chart-bar" style=format!("height:{height:.1}%")></div>
                                                                         <span>{index + 1}</span>
                                                                     </div>
@@ -4879,9 +4953,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             let total = points.len();
                                             let rows = points.into_iter().rev().take(10).map(|point| {
                                                 let date = local_date_label(point.timestamp_ms);
-                                                let time = timer::format_time_ms(point.time_ms);
+                                                let time = format_ui_time(point.time_ms);
                                                 let improvement = point.improvement_ms
-                                                    .map(|value| format!("-{}", timer::format_time_ms(value)))
+                                                    .map(|value| format!("-{}", format_ui_time(value)))
                                                     .unwrap_or_else(|| "初PB".to_string());
                                                 view! {
                                                     <div class="pb-progress-row">
@@ -5184,7 +5258,6 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         }
                                     >
                                         <div class="layout-preview-grid"></div>
-                                        <div data-layout-key="scramble-tools" class="layout-preview-item layout-preview-scramble-tools" class:layout-preview-selected=move || selected_timer_layout_item.get() == "scramble-tools" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "scramble-tools")><span class="layout-preview-label">"スクランブル履歴・操作"</span><div class="scramble-tools"><span class="scramble-index">"履歴"</span><button class="icon-button">"‹"</button><button class="icon-button">"›"</button><button class="icon-button">"⧉"</button><button class="icon-button">"↻"</button></div></div>
                                         <div data-layout-key="scramble" class="layout-preview-item layout-preview-scramble" class:layout-preview-selected=move || selected_timer_layout_item.get() == "scramble" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "scramble")><span class="layout-preview-label">"スクランブル手順"</span><div class="scramble-text">{scramble}</div></div>
                                         <div data-layout-key="stats" class="layout-preview-item layout-preview-stats" class:layout-preview-selected=move || selected_timer_layout_item.get() == "stats" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "stats")><span class="layout-preview-label">"統計"</span><div class="timer-side-stats"><div><span>"ao5:"</span><strong>{ao5_display}</strong></div><div><span>"ao12:"</span><strong>{ao12_display}</strong></div><div><span>"avg:"</span><strong>{mean_display}</strong></div><div><span>"pb:"</span><strong>{best_display}</strong></div></div></div>
                                         <div data-layout-key="status" class="layout-preview-item layout-preview-status" class:layout-preview-selected=move || selected_timer_layout_item.get() == "status" style=move || timer_layout_preview_style(&layout_preview_positions.get(), "status")><span class="layout-preview-label">"ステータス"</span><div class="timer-status"><span class="status-line"></span><span>{status_message}</span></div></div>
@@ -5406,6 +5479,26 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         <button class="toggle" class:toggle-on=move || preferences.get().compact_mode aria-label="コンパクト表示の切り替え"
                                             on:click=move |_| update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.compact_mode = !current.compact_mode)
                                         ><span></span></button>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"ミリ秒を表示"</strong><small>"履歴・統計などのタイムを3桁表示します。メインタイマーは常にミリ秒を表示します。"</small></div>
+                                        <button class="toggle" class:toggle-on=move || preferences.get().show_milliseconds aria-label="ミリ秒表示の切り替え"
+                                            on:click=move |_| update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.show_milliseconds = !current.show_milliseconds)
+                                        ><span></span></button>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div><strong>"スクランブルをクリックしたとき"</strong><small>"タイマー画面のスクランブル文字列をクリックしたときの動作を選択します。"</small></div>
+                                        <ChoicePicker label="スクランブルをクリックしたとき" class_name="select-input"
+                                            value=Signal::derive(move || preferences.get().scramble_click_action.clone())
+                                            options=Signal::derive(|| vec![
+                                                ("next".into(), "次のスクランブル".into()),
+                                                ("copy".into(), "スクランブルをコピー".into()),
+                                                ("previous".into(), "前のスクランブルを表示".into()),
+                                            ])
+                                            on_change=Callback::new(move |action: String| update_preferences(
+                                                preferences, set_preferences, set_preferences_storage_error,
+                                                move |current| current.scramble_click_action = action
+                                            )) />
                                     </div>
                                     <div class="setting-row">
                                         <div><strong>"インスペクション"</strong><small>"WCA形式の15秒インスペクションを有効にします。"</small></div>
