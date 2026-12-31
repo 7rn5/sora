@@ -3097,3 +3097,33 @@ body * {
 .app-shell.timer-page-active .main-content {
   touch-action: none;
 }
+
+/* Keep the live pixel value visible beside the scramble-size slider. */
+.scramble-font-size-control {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.scramble-font-size-control .scramble-font-size-value {
+  display: inline-flex;
+  flex: 0 0 54px;
+  min-width: 54px;
+  min-height: 30px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface, var(--app-bg)) 88%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  opacity: 1;
+  visibility: visible;
+}
+
