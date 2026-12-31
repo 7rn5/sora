@@ -2567,12 +2567,50 @@ body * {
   gap: 9px;
   min-width: min(260px, 52%);
 }
-.scramble-font-size-slider {
-  flex: 1 1 auto;
-  width: 100%;
+.scramble-font-size-input-wrap {
+  display: inline-flex;
+  flex: 1 1 92px;
   min-width: 72px;
-  accent-color: var(--accent);
-  cursor: pointer;
+  max-width: 116px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel, var(--app-bg)) 82%, transparent);
+  color: var(--text);
+  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+.scramble-font-size-input-wrap:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.scramble-font-size-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: 650 14px/1 var(--ui-font, inherit);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.scramble-font-size-input::-webkit-inner-spin-button,
+.scramble-font-size-input::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+.scramble-font-size-input-wrap span {
+  flex: 0 0 auto;
+  color: var(--muted, var(--text));
+  font-size: 11px;
+  font-weight: 600;
 }
 .setting-stepper-button {
   display: inline-grid;
@@ -2597,7 +2635,7 @@ body * {
   transform: scale(0.94);
 }
 .setting-stepper-button:focus-visible,
-.scramble-font-size-slider:focus-visible {
+.scramble-font-size-input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
