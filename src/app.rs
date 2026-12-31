@@ -5379,7 +5379,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 title="1 px 大きくする"
                                                 on:click=move |_| update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.scramble_font_size_px = current.scramble_font_size_px.saturating_add(1).min(200))
                                             >"+"</button>
-                                            <strong class="scramble-font-size-value">{move || format!("{} px", preferences.get().scramble_font_size_px)}</strong>
+                                            <strong>{move || format!("{} px", preferences.get().scramble_font_size_px)}</strong>
                                         </div>
                                     </div>
                                     <div class="setting-row">
