@@ -5356,22 +5356,25 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 title="1 px 小さくする"
                                                 on:click=move |_| update_preferences(preferences, set_preferences, set_preferences_storage_error, |current| current.scramble_font_size_px = current.scramble_font_size_px.saturating_sub(1).max(12))
                                             >"−"</button>
-                                            <input
-                                                class="scramble-font-size-slider"
-                                                type="range"
-                                                min="12"
-                                                max="200"
-                                                step="1"
-                                                aria-label="スクランブルの文字サイズ（px）"
-                                                prop:value=move || preferences.get().scramble_font_size_px.to_string()
-                                                on:input=move |event| {
-                                                    if let Ok(value) = event_target_value(&event).parse::<u16>() {
-                                                        if (12..=200).contains(&value) {
+                                            <label class="scramble-font-size-input-wrap">
+                                                <input
+                                                    class="scramble-font-size-input"
+                                                    type="number"
+                                                    min="12"
+                                                    max="200"
+                                                    step="1"
+                                                    inputmode="numeric"
+                                                    aria-label="スクランブルの文字サイズ（px）"
+                                                    prop:value=move || preferences.get().scramble_font_size_px.to_string()
+                                                    on:change=move |event| {
+                                                        if let Ok(value) = event_target_value(&event).trim().parse::<u16>() {
+                                                            let value = value.clamp(12, 200);
                                                             update_preferences(preferences, set_preferences, set_preferences_storage_error, move |current| current.scramble_font_size_px = value);
                                                         }
                                                     }
-                                                }
-                                            />
+                                                />
+                                                <span>"px"</span>
+                                            </label>
                                             <button
                                                 class="setting-stepper-button"
                                                 type="button"
