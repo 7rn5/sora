@@ -67,7 +67,7 @@ pub(super) fn local_datetime_label(timestamp_ms: u64) -> String {
 pub(super) fn solve_label(solve: &Solve) -> String {
     match solve.effective_time_ms() {
         Some(milliseconds) => {
-            format!("{}{}", timer::format_time_ms(milliseconds), solve.penalty.label())
+            format!("{}{}", timer::format_precise_time_ms(milliseconds), solve.penalty.label())
         }
         None => "DNF".to_string(),
     }

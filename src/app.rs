@@ -2370,12 +2370,23 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     };
 
     // The central timer always retains full millisecond precision, independently of the setting.
-    let timer_display = move || match phase.get() {
-        TimerPhase::Inspection => timer::format_precise_inspection(inspection_elapsed_ms.get()),
-        TimerPhase::Armed if armed_from_inspection.get() => timer::format_precise_inspection(inspection_elapsed_ms.get()),
-        TimerPhase::Armed => "0.000".to_string(),
-        TimerPhase::Stopped if pending_penalty.get() == Penalty::Dnf => "DNF".to_string(),
-        _ => timer::format_precise_time_ms(elapsed_ms.get().max(0.0) as u64),
+    let timer_display = move || {
+        let show_milliseconds = preferences.get().show_milliseconds;
+        let format_timer_time = |milliseconds: u64| {
+            if show_milliseconds { timer::format_precise_time_ms(milliseconds) }
+            else { timer::format_time_ms(milliseconds) }
+        };
+        let format_inspection_time = |elapsed_ms: f64| {
+            if show_milliseconds { timer::format_precise_inspection(elapsed_ms) }
+            else { timer::format_inspection(elapsed_ms) }
+        };
+        match phase.get() {
+            TimerPhase::Inspection => format_inspection_time(inspection_elapsed_ms.get()),
+            TimerPhase::Armed if armed_from_inspection.get() => format_inspection_time(inspection_elapsed_ms.get()),
+            TimerPhase::Armed => if show_milliseconds { "0.000" } else { "0.00" }.to_string(),
+            TimerPhase::Stopped if pending_penalty.get() == Penalty::Dnf => "DNF".to_string(),
+            _ => format_timer_time(elapsed_ms.get().max(0.0) as u64),
+        }
     };
 
     let puzzle_solves = move || {
@@ -4375,7 +4386,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 let tps_text = stats::turns_per_second_hundredths(solve)
                                                     .map(|tps| format!("TPS {:.2}", tps as f64 / 100.0));
                                                 let phase_summary = stats::phase_durations_ms(solve).iter().enumerate()
-                                                    .map(|(index, duration)| format!("{}: {}", index + 1, format_ui_time(*duration)))
+                                                    .map(|(index, duration)| format!("{}: {}", index + 1, timer::format_precise_time_ms(*duration)))
                                                     .collect::<Vec<_>>().join(" / ");
                                                 let normalized_time = stats::normalized_time_ms(solve);
                                                 let is_personal_best = normalized_time.is_some_and(|time| Some(time) == personal_best_ms);
