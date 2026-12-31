@@ -163,7 +163,7 @@ impl Preferences {
 
     /// Checks persisted settings before they are accepted during startup or migration.
     pub fn validate_for_storage(&self) -> Result<(), String> {
-        let valid_font = |font: &str| matches!(font, "Google Sans" | "Roboto Mono" | "Oswald");
+        let valid_font = |font: &str| matches!(font, "Google Sans" | "Roboto Mono" | "Oswald" | "Arial" | "Helvetica" | "Verdana" | "Tahoma" | "Trebuchet MS" | "Georgia" | "Times New Roman" | "Garamond" | "Palatino Linotype" | "Courier New" | "Consolas" | "Menlo" | "Monaco" | "SF Pro Display" | "Segoe UI" | "Calibri" | "Candara" | "Bahnschrift" | "Impact" | "Century Gothic" | "Yu Gothic" | "Meiryo" | "Hiragino Kaku Gothic ProN" | "Noto Sans JP" | "Noto Serif JP" | "BIZ UDPGothic" | "MS Gothic" | "MS Mincho");
         if !valid_font(&self.ui_font)
             || !valid_font(&self.timer_font)
             || !valid_font(&self.heading_font)
