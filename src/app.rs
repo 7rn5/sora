@@ -3234,11 +3234,11 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
         }
     };
     let best_display =
-        move || stat().best_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+        move || stat().best_single_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string());
     let ao5_display =
-        move || stat().ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+        move || stat().ao5_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string());
     let ao12_display =
-        move || stat().ao12_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+        move || stat().ao12_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string());
     let distribution =
         move || stats::time_distribution(&analysis_solves(), distribution_bucket_ms.get());
     let practice_activity = move || {
@@ -3260,7 +3260,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
     let next_ao5_pb_target = move || stats::next_ao5_target(&analysis_solves());
 
     let mean_display =
-        move || stat().mean_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+        move || stat().mean_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string());
 
     let clear_solve_history = move |_: web_sys::MouseEvent| {
         let confirmed = web_sys::window()
@@ -4003,7 +4003,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 let interval_days = algorithm.interval_days;
                                                 let practice_attempts = algorithm.practice_attempts;
                                                 let practice_best = algorithm.practice_best_time_ms
-                                                    .map(timer::format_time_ms)
+                                                    .map(format_ui_time)
                                                     .unwrap_or_else(|| "—".to_string());
                                                 let next_streak_milestone = [5_u32, 10, 25, 50].into_iter()
                                                     .find(|milestone| *milestone > repetitions);
@@ -4672,9 +4672,9 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <div class="stat-tile panel"><span>"ベストシングル"</span><strong>{best_display}</strong><small>"最速の有効タイム"</small></div>
                                     <div class="stat-tile panel"><span>"現在のAO5"</span><strong>{ao5_display}</strong><small>"直近5回の平均"</small></div>
                                     <div class="stat-tile panel"><span>"現在のAO12"</span><strong>{ao12_display}</strong><small>"直近12回の平均"</small></div>
-                                    <div class="stat-tile panel"><span>"現在のAO50"</span><strong>{move || stat().ao50_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近50回の平均"</small></div>
-                                    <div class="stat-tile panel"><span>"現在のAO100"</span><strong>{move || stat().ao100_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近100回の平均"</small></div>
-                                    <div class="stat-tile panel"><span>"現在のAO1000"</span><strong>{move || stat().ao1000_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近1,000回の平均"</small></div>
+                                    <div class="stat-tile panel"><span>"現在のAO50"</span><strong>{move || stat().ao50_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"直近50回の平均"</small></div>
+                                    <div class="stat-tile panel"><span>"現在のAO100"</span><strong>{move || stat().ao100_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"直近100回の平均"</small></div>
+                                    <div class="stat-tile panel"><span>"現在のAO1000"</span><strong>{move || stat().ao1000_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"直近1,000回の平均"</small></div>
                                     <div class="stat-tile panel custom-average-tile">
                                         <div class="custom-average-heading">
                                             <label for="custom-average-count">"カスタム平均"</label>
@@ -4683,43 +4683,43 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                                 options=Signal::derive(|| vec![("5".into(),"AO5".into()),("12".into(),"AO12".into()),("25".into(),"AO25".into()),("50".into(),"AO50".into()),("100".into(),"AO100".into()),("200".into(),"AO200".into()),("500".into(),"AO500".into()),("1000".into(),"AO1000".into())])
                                                 on_change=Callback::new(move |v| set_custom_average_count.set(v)) />
                                         </div>
-                                        <strong>{move || custom_average().map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong>
+                                        <strong>{move || custom_average().map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong>
                                         <small>"選択した直近N回のWCA方式平均"</small>
                                     </div>
                                     <div class="stat-tile panel"><span>"平均タイム"</span><strong>{mean_display}</strong><small>"DNFを除く平均"</small></div>
                                     <div class="stat-tile panel"><span>"平均TPS"</span><strong>{move || stat().mean_tps_hundredths.map(|value| format!("{:.2}", value as f64 / 100.0)).unwrap_or_else(|| "—".to_string())}</strong><small>"スクランブルの手数 / 計測時間"</small></div>
                                     <div class="stat-tile panel"><span>"ベストTPS"</span><strong>{move || stat().best_tps_hundredths.map(|value| format!("{:.2}", value as f64 / 100.0)).unwrap_or_else(|| "—".to_string())}</strong><small>"最も高い1試技のTPS"</small></div>
                                     <div class="stat-tile panel"><span>"総計計測時間"</span><strong>{move || format_ui_time(stat().total_time_ms)}</strong><small>"+2を含めない実計測時間"</small></div>
-                                    <div class="stat-tile panel"><span>"現在のMo3"</span><strong>{move || stat().mean3_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"直近3回・DNF時はDNF"</small></div>
-                                    <div class="stat-tile panel"><span>"ベストMo3"</span><strong>{move || stat().best_mean3_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最良の平均3回"</small></div>
-                                    <div class="stat-tile panel"><span>"ワーストMo3"</span><strong>{move || stat().worst_mean3_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最遅の平均3回"</small></div>
-                                    <div class="stat-tile panel"><span>"ベストAO5"</span><strong>{move || stat().best_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO5"</small></div>
-                                    <div class="stat-tile panel"><span>"ワーストAO5"</span><strong>{move || stat().worst_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO5"</small></div>
+                                    <div class="stat-tile panel"><span>"現在のMo3"</span><strong>{move || stat().mean3_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"直近3回・DNF時はDNF"</small></div>
+                                    <div class="stat-tile panel"><span>"ベストMo3"</span><strong>{move || stat().best_mean3_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"最良の平均3回"</small></div>
+                                    <div class="stat-tile panel"><span>"ワーストMo3"</span><strong>{move || stat().worst_mean3_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"最遅の平均3回"</small></div>
+                                    <div class="stat-tile panel"><span>"ベストAO5"</span><strong>{move || stat().best_ao5_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO5"</small></div>
+                                    <div class="stat-tile panel"><span>"ワーストAO5"</span><strong>{move || stat().worst_ao5_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO5"</small></div>
                                     <div class="stat-tile panel"><span>"DNF"</span><strong>{move || stat().dnf_count}</strong><small>"失格記録数"</small></div>
                                     <div class="stat-tile panel"><span>"DNF率"</span><strong>{move || stat().dnf_rate_tenths_percent.map(|rate| format!("{}.{:01}%", rate / 10, rate % 10)).unwrap_or_else(|| "—".to_string())}</strong><small>"全試技に占める割合"</small></div>
                                     <div class="stat-tile panel"><span>"有効記録"</span><strong>{move || analysis_solves().iter().filter(|solve| solve.penalty != Penalty::Dnf).count()}</strong><small>"DNFを除外"</small></div>
-                                    <div class="stat-tile panel"><span>"ベストAO12"</span><strong>{move || stat().best_ao12_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO12"</small></div>
-                                    <div class="stat-tile panel"><span>"ワーストAO12"</span><strong>{move || stat().worst_ao12_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO12"</small></div>
-                                    <div class="stat-tile panel"><span>"ベストAO50"</span><strong>{move || stat().best_ao50_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO50"</small></div>
-                                    <div class="stat-tile panel"><span>"ワーストAO50"</span><strong>{move || stat().worst_ao50_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO50"</small></div>
-                                    <div class="stat-tile panel"><span>"ベストAO100"</span><strong>{move || stat().best_ao100_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO100"</small></div>
-                                    <div class="stat-tile panel"><span>"ワーストAO100"</span><strong>{move || stat().worst_ao100_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO100"</small></div>
-                                    <div class="stat-tile panel"><span>"ベストAO1000"</span><strong>{move || stat().best_ao1000_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO1000"</small></div>
-                                    <div class="stat-tile panel"><span>"ワーストAO1000"</span><strong>{move || stat().worst_ao1000_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO1000"</small></div>
+                                    <div class="stat-tile panel"><span>"ベストAO12"</span><strong>{move || stat().best_ao12_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO12"</small></div>
+                                    <div class="stat-tile panel"><span>"ワーストAO12"</span><strong>{move || stat().worst_ao12_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO12"</small></div>
+                                    <div class="stat-tile panel"><span>"ベストAO50"</span><strong>{move || stat().best_ao50_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO50"</small></div>
+                                    <div class="stat-tile panel"><span>"ワーストAO50"</span><strong>{move || stat().worst_ao50_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO50"</small></div>
+                                    <div class="stat-tile panel"><span>"ベストAO100"</span><strong>{move || stat().best_ao100_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO100"</small></div>
+                                    <div class="stat-tile panel"><span>"ワーストAO100"</span><strong>{move || stat().worst_ao100_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO100"</small></div>
+                                    <div class="stat-tile panel"><span>"ベストAO1000"</span><strong>{move || stat().best_ao1000_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最良AO1000"</small></div>
+                                    <div class="stat-tile panel"><span>"ワーストAO1000"</span><strong>{move || stat().worst_ao1000_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"過去の最遅AO1000"</small></div>
 
-                                    <div class="stat-tile panel"><span>"中央値"</span><strong>{move || stat().median_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"有効記録の中央値"</small></div>
-                                    <div class="stat-tile panel"><span>"ワーストシングル"</span><strong>{move || stat().worst_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"最も遅い有効タイム"</small></div>
+                                    <div class="stat-tile panel"><span>"中央値"</span><strong>{move || stat().median_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"有効記録の中央値"</small></div>
+                                    <div class="stat-tile panel"><span>"ワーストシングル"</span><strong>{move || stat().worst_single_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"最も遅い有効タイム"</small></div>
                                     <div class="stat-tile panel"><span>"次のシングルPB"</span><strong>{move || next_single_pb_target().map(|time| format!("≤ {}", format_ui_time(time))).unwrap_or_else(|| "—".to_string())}</strong><small>"次の記録がこのタイム以下でPB"</small></div>
                                     <div class="stat-tile panel"><span>"次のAO5 PB"</span><strong>{move || match next_ao5_pb_target() {
                                         Some(stats::NextAo5Target::Time(time)) => format!("≤ {}", format_ui_time(time)),
                                         Some(stats::NextAo5Target::Impossible) => "更新不可".to_string(),
                                         None => "—".to_string(),
                                     }}</strong><small>"次の5回平均でベストAO5を更新する目安"</small></div>
-                                    <div class="stat-tile panel"><span>"標準偏差"</span><strong>{move || stat().stddev_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string())}</strong><small>"小さいほど安定"</small></div>
+                                    <div class="stat-tile panel"><span>"標準偏差"</span><strong>{move || stat().stddev_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string())}</strong><small>"小さいほど安定"</small></div>
                                     <div class="stat-tile panel"><span>"+2"</span><strong>{move || stat().plus_two_count}</strong><small>"ペナルティ件数"</small></div>
                                     <div class="stat-tile panel goal-stat-tile">
                                         <span>"目標シングル"</span>
-                                        <strong>{move || preferences.get().target_single_ms.map(timer::format_time_ms).unwrap_or_else(|| "未設定".to_string())}</strong>
+                                        <strong>{move || preferences.get().target_single_ms.map(format_ui_time).unwrap_or_else(|| "未設定".to_string())}</strong>
                                         <small>{move || match (preferences.get().target_single_ms, stat().best_single_ms) {
                                             (Some(target), Some(best)) if best <= target => "達成".to_string(),
                                             (Some(target), Some(best)) => format!("あと {}", format_ui_time(best.saturating_sub(target))),
@@ -4729,7 +4729,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     </div>
                                     <div class="stat-tile panel goal-stat-tile">
                                         <span>"目標AO5"</span>
-                                        <strong>{move || preferences.get().target_ao5_ms.map(timer::format_time_ms).unwrap_or_else(|| "未設定".to_string())}</strong>
+                                        <strong>{move || preferences.get().target_ao5_ms.map(format_ui_time).unwrap_or_else(|| "未設定".to_string())}</strong>
                                         <small>{move || match (preferences.get().target_ao5_ms, stat().ao5_ms) {
                                             (Some(target), Some(current)) if current <= target => "達成".to_string(),
                                             (Some(target), Some(current)) => format!("あと {}", format_ui_time(current.saturating_sub(target))),
@@ -4993,11 +4993,11 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                             view! { <div class="empty-state"><span>"区間タイムの記録がありません。計測中にCtrl + Enterで区間を記録すると分析できます。"</span></div> }.into_any()
                                         } else {
                                             let rows = phases.into_iter().map(|phase| {
-                                                let mean = phase.mean_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
-                                                let median = phase.median_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
-                                                let best = phase.best_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
-                                                let worst = phase.worst_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
-                                                let stddev = phase.stddev_ms.map(timer::format_time_ms).unwrap_or_else(|| "—".to_string());
+                                                let mean = phase.mean_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string());
+                                                let median = phase.median_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string());
+                                                let best = phase.best_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string());
+                                                let worst = phase.worst_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string());
+                                                let stddev = phase.stddev_ms.map(format_ui_time).unwrap_or_else(|| "—".to_string());
                                                 view! {
                                                     <div class="phase-stat-row">
                                                         <strong>{format!("区間 {}", phase.phase_number)}</strong>
@@ -5037,16 +5037,16 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                         } else {
                                             let rows = entries.into_iter().map(|entry| {
                                                 let best = entry.best_single_ms
-                                                    .map(timer::format_time_ms)
+                                                    .map(format_ui_time)
                                                     .unwrap_or_else(|| "—".to_string());
                                                 let mean = entry.mean_ms
-                                                    .map(timer::format_time_ms)
+                                                    .map(format_ui_time)
                                                     .unwrap_or_else(|| "—".to_string());
                                                 let ao5 = entry.ao5_ms
-                                                    .map(timer::format_time_ms)
+                                                    .map(format_ui_time)
                                                     .unwrap_or_else(|| "—".to_string());
                                                 let mean3 = entry.mean3_ms
-                                                    .map(timer::format_time_ms)
+                                                    .map(format_ui_time)
                                                     .unwrap_or_else(|| "—".to_string());
                                                 view! {
                                                     <div class="comparison-row">
