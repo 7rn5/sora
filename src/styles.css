@@ -1909,7 +1909,15 @@ input::placeholder,textarea::placeholder{color:#929292;opacity:1}
   .timer-view .timer-layout-diagram { width: min(27%, 150px); }
 }
 @media (max-width: 560px) {
-   .timer-view .timer-stage { height: auto; min-height: 0; }
+  /* Use the same horizontal coordinate bounds as the layout editor preview.
+     The live stage is inside the timer panel's border box, while the preview
+     stage is inside a padded editor card and is expanded to its outer bounds. */
+  .timer-view .timer-stage {
+    height: auto;
+    min-height: 0;
+    width: calc(100% + 4px);
+    margin-left: -2px;
+  }
   .timer-view .timer-layout-scramble { width: 82%; }
   .timer-view .timer-layout-stats { max-width: 29%; }
   .timer-view .timer-layout-diagram { width: min(30%, 112px); }
