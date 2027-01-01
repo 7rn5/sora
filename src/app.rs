@@ -3418,13 +3418,13 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                     >
                         {move || if sidebar_expanded.get() { "◧" } else { "☰" }}
                     </button>
-                    <a class="brand" href="/" aria-label="sora ホーム">
-                        <img class="brand-logo" src="/sora_logo_light.svg" alt="" aria-hidden="true" />
+                    <a class="brand" href="./" aria-label="sora ホーム">
+                        <img class="brand-logo" src="./sora_logo_light.svg" alt="" aria-hidden="true" />
                         <span class="brand-word">"sora"</span>
                     </a>
                 </div>
                 <div class="topbar-center">
-                    <img class="topbar-brand-logo" src="/sora_logo_light.svg" alt="sora" />
+                    <img class="topbar-brand-logo" src="./sora_logo_light.svg" alt="sora" />
                     <span class="topbar-brand-word">"sora"</span>
                     <span class="topbar-divider" style:display=move || if active_page.get() == Page::Timer { "inline-block" } else { "none" }></span>
                     <ChoicePicker label="パズルを切り替え" class_name="topbar-puzzle-select"
@@ -5536,7 +5536,7 @@ pub fn App(initial_solves: Vec<Solve>, loaded_preferences: Preferences) -> impl 
                                     <small>"sora"</small>
                                     <span>{env!("CARGO_PKG_VERSION").trim_end_matches(".0")}</span>
                                 </div>
-                                <div class="settings-legal-link"><a href="/terms.html" target="_blank" rel="noopener noreferrer">"利用規約"</a></div>
+                                <div class="settings-legal-link"><a href="./terms.html" target="_blank" rel="noopener noreferrer">"利用規約"</a></div>
                             </section>
 
                             <div
